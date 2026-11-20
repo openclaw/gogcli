@@ -12,6 +12,8 @@
 - Docs: list dropdown definitions and insert a selected option from an existing definition, with tab and batch support. (#1351) Thanks @lmjabreu.
 - Build: refresh the tracking worker security overrides, Node/pnpm pins, and Dockerfile frontend without changing the Go minimum. (#1344)
 
+- Drive: include the committed content revision and available checksums in guarded upload JSON with `--include-committed-revision`.
+
 ## 0.48.3 - 2026-12-05
 
 **Highlights:** Recover missing service-account keys with clearer instructions, with updated encryption and Google API clients.
