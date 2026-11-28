@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.48.2 - 2026-11-28
 
 **Highlights:** Large Gmail searches now wait out Google's per-minute quota instead of failing, and automatic reauthorization no longer stalls at a Google Ads passkey prompt.
