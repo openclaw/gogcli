@@ -1,10 +1,12 @@
 # Changelog
 
-## 0.48.2 - Unreleased
+## 0.48.2 - 2026-11-28
+
+**Highlights:** Large Gmail searches now wait out Google's per-minute quota instead of failing, and automatic reauthorization no longer stalls at a Google Ads passkey prompt.
 
 - Reliability: concurrent Google API requests share one rate-limit pause (at most 8s without `Retry-After`) and give up after 12 rate-limit responses or a 2-minute budget instead of six retries, so large Gmail searches no longer fail when one request runs out of retries. (#1357)
 - Auth: automatic reauthorization no longer replays a stored Google Ads (`adwords`) grant unless the failing command needs Ads, so an old Ads grant cannot trigger Google's passkey gate; restore it with `gog auth add <email> --services user,ads`. (#1353)
-- Dependencies: refresh the MCP and Google API clients, networking libraries, and tracking-worker tooling while preserving the Go 1.26 minimum, 24-hour worker cooldown, and security overrides.
+- Dependencies: refresh the MCP and Google API clients, networking libraries, and tracking-worker tooling while preserving the Go 1.26 minimum, 24-hour worker cooldown, and security overrides. (#1343)
 
 ## 0.48.1 - 2026-11-15
 
