@@ -2,6 +2,8 @@
 
 ## 0.48.3 - Unreleased
 
+- Docs: explain in the README that Google's Workspace AI Tools Addendum requires agent-driven tools to use Google's MCP servers instead of the REST APIs from February 1, 2027, why gog cannot be maintained under those rules, and what changes for people who drive gog from an agent. (#1361)
+
 ## 0.48.2 - 2026-11-28
 
 **Highlights:** Large Gmail searches now wait out Google's per-minute quota instead of failing, and automatic reauthorization no longer stalls at a Google Ads passkey prompt.
