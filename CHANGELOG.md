@@ -2,6 +2,8 @@
 
 ## 0.48.3 - Unreleased
 
+- Auth: `gog auth setup --personal` opens Google Cloud's Personal mode page and walks through storing the single-account Desktop client it creates, marked for AI agents, with no `gcloud` or consent-screen setup. The quickstart covers one client per machine and why revoking one token signs out every machine in the project. (#1360) — thanks @woodmanlegion.
+
 ## 0.48.2 - 2026-11-28
 
 **Highlights:** Large Gmail searches now wait out Google's per-minute quota instead of failing, and automatic reauthorization no longer stalls at a Google Ads passkey prompt.

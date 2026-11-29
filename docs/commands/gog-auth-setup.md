@@ -39,6 +39,7 @@ gog auth setup [<email>] [flags]
 | `--login` | `bool` |  | Run browser OAuth after project/client setup |
 | `--no-input`<br>`--non-interactive`<br>`--noninteractive` | `bool` |  | Never prompt; fail instead (useful for CI) |
 | `--open-console` | `bool` |  | Open the OAuth client page for the selected project |
+| `--personal` | `bool` |  | Use Google Cloud Personal mode: a single-account Desktop client from one page, no gcloud or consent-screen setup |
 | `-p`<br>`--plain`<br>`--tsv` | `bool` | false | Output stable, parseable text to stdout (TSV; no colors) |
 | `--project-name` | `string` | gog CLI | Display name when creating a project |
 | `--quota-project` | `string` |  | Google Cloud project to bill for API usage (sent as X-Goog-User-Project; some APIs require it with --access-token or ADC) |
