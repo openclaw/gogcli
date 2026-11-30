@@ -2,7 +2,7 @@
 
 ## 0.48.3 - Unreleased
 
-- Use the shared Crabbox skill for maintainer proof instead of a vendored workflow copy; document installation and preserve repository approval rules.
+- Use the shared Crabbox skill for maintainer proof instead of a vendored workflow copy; document installation and preserve repository approval rules. (#1362)
 
 ## 0.48.2 - 2026-11-28
 
