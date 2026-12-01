@@ -48,6 +48,9 @@ func (m *calendarMutationContext) insertEvent(ctx context.Context, event *calend
 	if opts.supportsAttachments {
 		call = call.SupportsAttachments(true)
 	}
+	if eventHasLabelMutation(event) {
+		call = call.EventLabelVersion(eventLabelVersion)
+	}
 	return call.Do()
 }
 
@@ -61,6 +64,9 @@ func (m *calendarMutationContext) patchEvent(ctx context.Context, eventID string
 	}
 	if patchHasAttachmentsMutation(patch) {
 		call = call.SupportsAttachments(true)
+	}
+	if eventHasLabelMutation(patch) {
+		call = call.EventLabelVersion(eventLabelVersion)
 	}
 	return call.Do()
 }

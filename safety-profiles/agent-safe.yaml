@@ -69,6 +69,7 @@ calendar:
   respond: false
   propose-time: true
   colors: true
+  labels: true
   conflicts: true
   search: true
   time: true

@@ -44,6 +44,7 @@ type calendarCreateInput struct {
 	Reminders             []string
 	NoReminders           bool
 	ColorID               string
+	Label                 string
 	Visibility            string
 	Transparency          string
 	SendUpdates           string
@@ -81,6 +82,7 @@ type calendarCreatePlan struct {
 	SendUpdates string
 	WithMeet    bool
 	WithZoom    bool
+	Label       string
 	PlaceLookup *calendarPlaceLookupRequest
 	Event       *calendar.Event
 }
@@ -102,6 +104,7 @@ type calendarUpdateFields struct {
 	Recurrence            bool
 	Reminders             bool
 	ColorID               bool
+	Label                 bool
 	Visibility            bool
 	Transparency          bool
 	GuestsCanInviteOthers bool
@@ -149,6 +152,7 @@ type calendarUpdateInput struct {
 	Reminders             []string
 	NoReminders           bool
 	ColorID               string
+	Label                 string
 	Visibility            string
 	Transparency          string
 	GuestsCanInviteOthers *bool
@@ -183,6 +187,7 @@ type calendarUpdatePlan struct {
 	AddAttendee        string
 	WantsAddAttendee   bool
 	RecurrenceProvided bool
+	Label              string
 	Fields             calendarUpdateFields
 	PlaceLookup        *calendarPlaceLookupRequest
 	Patch              *calendar.Event
@@ -262,7 +267,10 @@ func buildCalendarUpdatePlan(store *config.ConfigStore, input calendarUpdateInpu
 	if fields.AddAttendee && addAttendee == "" {
 		return nil, usage("empty --add-attendee")
 	}
-	if !changed && !fields.AddAttendee && placeLookup == nil {
+	if fields.Label && fields.ColorID {
+		return nil, usage("use only one of --label or --event-color; Google ignores the color when a label is set")
+	}
+	if !changed && !fields.AddAttendee && placeLookup == nil && !fields.Label {
 		return nil, usage("no updates provided")
 	}
 
@@ -275,6 +283,7 @@ func buildCalendarUpdatePlan(store *config.ConfigStore, input calendarUpdateInpu
 		AddAttendee:        addAttendee,
 		WantsAddAttendee:   fields.AddAttendee,
 		RecurrenceProvided: fields.Recurrence,
+		Label:              strings.TrimSpace(input.Label),
 		Fields:             fields,
 		PlaceLookup:        placeLookup,
 		Patch:              patch,
@@ -295,6 +304,9 @@ func (p *calendarUpdatePlan) dryRunRequest() map[string]any {
 		"conference_version_1": patchHasConferenceDataMutation(p.Patch),
 		"supports_attachments": patchHasAttachmentsMutation(p.Patch),
 	}
+	if p.Fields.Label {
+		request["label"] = p.Label
+	}
 	if p.PlaceLookup != nil {
 		request["place_lookup"] = p.PlaceLookup.dryRunPayload()
 	}
@@ -307,6 +319,9 @@ func (p *calendarUpdatePlan) dryRunRequest() map[string]any {
 func buildCalendarCreatePlan(store *config.ConfigStore, input calendarCreateInput, fields calendarCreateFields) (*calendarCreatePlan, error) {
 	if fields.WithMeet && fields.WithZoom {
 		return nil, usage("use only one of --with-zoom or --with-meet")
+	}
+	if strings.TrimSpace(input.Label) != "" && strings.TrimSpace(input.ColorID) != "" {
+		return nil, usage("use only one of --label or --event-color; Google ignores the color when a label is set")
 	}
 	placeLookup, err := validateCalendarPlaceLookup(calendarPlaceLookup{
 		LocationSet:       fields.Location || strings.TrimSpace(input.Location) != "",
@@ -419,6 +434,7 @@ func buildCalendarCreatePlan(store *config.ConfigStore, input calendarCreateInpu
 		SendUpdates: sendUpdates,
 		WithMeet:    input.WithMeet,
 		WithZoom:    input.WithZoom,
+		Label:       strings.TrimSpace(input.Label),
 		PlaceLookup: placeLookup,
 		Event:       event,
 	}, nil
@@ -434,6 +450,9 @@ func (p *calendarCreatePlan) dryRunRequest() map[string]any {
 	}
 	if p.WithZoom {
 		request["zoom"] = zoomDryRunPayload("create")
+	}
+	if p.Label != "" {
+		request["label"] = p.Label
 	}
 	if p.PlaceLookup != nil {
 		request["place_lookup"] = p.PlaceLookup.dryRunPayload()
