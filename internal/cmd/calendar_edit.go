@@ -36,6 +36,7 @@ type CalendarCreateCmd struct {
 	Reminders             []string `name:"reminder" xor:"reminders" help:"Custom reminders as method:duration (e.g., popup:30m, email:1d). Can be repeated (max 5)."`
 	NoReminders           bool     `name:"no-reminders" xor:"reminders" help:"Disable all event reminders"`
 	ColorId               string   `name:"event-color" help:"Event color ID (1-11). Use 'gog calendar colors' to see available colors."`
+	Label                 string   `name:"label" help:"Event label name or ID. Use 'gog calendar labels' to see the calendar's labels."`
 	Visibility            string   `name:"visibility" help:"Event visibility: default, public, private, confidential"`
 	Transparency          string   `name:"transparency" help:"Show as busy (opaque) or free (transparent). Aliases: busy, free"`
 	SendUpdates           string   `name:"send-updates" help:"Notification mode: all, externalOnly, none (default: none)"`
@@ -92,6 +93,7 @@ func calendarCreateInputFromCommand(c *CalendarCreateCmd) calendarCreateInput {
 		Reminders:             c.Reminders,
 		NoReminders:           c.NoReminders,
 		ColorID:               c.ColorId,
+		Label:                 c.Label,
 		Visibility:            c.Visibility,
 		Transparency:          c.Transparency,
 		SendUpdates:           c.SendUpdates,
@@ -154,6 +156,12 @@ func (c *CalendarCreateCmd) Run(ctx context.Context, flags *RootFlags, kctx *kon
 		return err
 	}
 
+	if plan.Label != "" {
+		if labelErr := mutation.applyEventLabel(ctx, plan.Event, plan.Label); labelErr != nil {
+			return labelErr
+		}
+	}
+
 	var zoomMeeting *zoom.Meeting
 	if plan.WithZoom {
 		zoomMeeting, err = createZoomMeetingForEvent(ctx, plan.Event)
@@ -201,6 +209,7 @@ type CalendarUpdateCmd struct {
 	Reminders             []string `name:"reminder" xor:"reminders" help:"Custom reminders as method:duration (e.g., popup:30m, email:1d). Can be repeated (max 5). Set empty to restore calendar defaults."`
 	NoReminders           bool     `name:"no-reminders" xor:"reminders" help:"Disable all event reminders"`
 	ColorId               string   `name:"event-color" help:"Event color ID (1-11, or empty to clear)"`
+	Label                 string   `name:"label" help:"Event label name or ID (set empty to clear). Use 'gog calendar labels' to see the calendar's labels."`
 	Visibility            string   `name:"visibility" help:"Event visibility: default, public, private, confidential"`
 	Transparency          string   `name:"transparency" help:"Show as busy (opaque) or free (transparent). Aliases: busy, free"`
 	GuestsCanInviteOthers *bool    `name:"guests-can-invite" help:"Allow guests to invite others"`
@@ -251,6 +260,7 @@ func calendarUpdateFieldsFromKong(kctx *kong.Context) calendarUpdateFields {
 		Recurrence:            flagProvided(kctx, "rrule"),
 		Reminders:             flagProvided(kctx, "reminder"),
 		ColorID:               flagProvided(kctx, "event-color"),
+		Label:                 flagProvided(kctx, "label"),
 		Visibility:            flagProvided(kctx, "visibility"),
 		Transparency:          flagProvided(kctx, "transparency"),
 		GuestsCanInviteOthers: flagProvided(kctx, "guests-can-invite"),
@@ -300,6 +310,7 @@ func calendarUpdateInputFromCommand(c *CalendarUpdateCmd) calendarUpdateInput {
 		Reminders:             c.Reminders,
 		NoReminders:           c.NoReminders,
 		ColorID:               c.ColorId,
+		Label:                 c.Label,
 		Visibility:            c.Visibility,
 		Transparency:          c.Transparency,
 		GuestsCanInviteOthers: c.GuestsCanInviteOthers,
@@ -357,6 +368,12 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 
 	patch := plan.Patch
 	changed := plan.Changed
+	if fields.Label {
+		if labelErr := mutation.applyEventLabel(ctx, patch, plan.Label); labelErr != nil {
+			return labelErr
+		}
+		changed = true
+	}
 
 	// For --add-attendee, fetch current event to preserve existing attendees with metadata.
 	if plan.WantsAddAttendee {

@@ -2,7 +2,7 @@
 
 Every `gog` command has a generated docs page. The source of truth is the live CLI schema; run `make docs-commands` after changing command names, flags, help text, aliases, or arguments.
 
-Generated pages: 781.
+Generated pages: 782.
 
 ## Top-level Commands
 
@@ -192,6 +192,7 @@ Generated pages: 781.
     - [gog calendar events](gog-calendar-events.md) - List events from a calendar or all calendars
     - [gog calendar focus-time](gog-calendar-focus-time.md) - Create a Focus Time block
     - [gog calendar freebusy](gog-calendar-freebusy.md) - Get free/busy
+    - [gog calendar labels](gog-calendar-labels.md) - List a calendar's event labels
     - [gog calendar move](gog-calendar-move.md) - Move an event to another calendar
     - [gog calendar out-of-office](gog-calendar-out-of-office.md) - Create an Out of Office event
     - [gog calendar propose-time](gog-calendar-propose-time.md) - Generate URL to propose a new meeting time (browser-only feature)

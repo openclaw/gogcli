@@ -2,6 +2,7 @@
 
 ## 0.48.3 - Unreleased
 
+- Calendar: list a calendar's event labels with `gog calendar labels`, and set or clear an event's label by name or ID with `--label` on `calendar create` and `calendar update`; `calendar event` shows the label ID. (#1363) — thanks @victorcheeney.
 - Use the shared Crabbox skill for maintainer proof instead of a vendored workflow copy; document installation and preserve repository approval rules. (#1362)
 
 ## 0.48.2 - 2026-11-28
