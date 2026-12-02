@@ -365,4 +365,17 @@ func TestAuthServiceAccountSet_KeyringStoresNoKeyOnDisk(t *testing.T) {
 	if !strings.Contains(out, "client_email\tsvc@example.com") {
 		t.Fatalf("status does not read the key from the keyring: %q", out)
 	}
+
+	t.Run("missing key", func(t *testing.T) {
+		delete(store.secrets, ref.Key)
+		stderr := captureStderr(t, func() {
+			err := executeWithRuntime([]string{"auth", "service-account", "status", "user@example.com"}, runtime)
+			if ExitCode(err) != 4 {
+				t.Fatalf("expected exit code 4, got %v", err)
+			}
+		})
+		if !strings.Contains(stderr, "gog auth service-account set <email> --key <service-account.json> --keyring") || strings.Contains(stderr, "gog auth add") {
+			t.Fatalf("unexpected recovery hint: %q", stderr)
+		}
+	})
 }
