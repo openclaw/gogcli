@@ -17,23 +17,29 @@ type memoryServiceAccountSecrets map[string][]byte
 func TestServiceAccountStoreRestoreMissingKey(t *testing.T) {
 	t.Parallel()
 
+	const email = "user@example.com"
+
 	secrets := memoryServiceAccountSecrets{}
 	store := NewServiceAccountStore(Layout{DataDir: t.TempDir(), ExplicitData: true}).WithSecrets(func() (ServiceAccountSecrets, error) { return secrets, nil })
-	const email = "user@example.com"
 	key := []byte(`{"type":"service_account"}`)
+
 	if _, err := store.WriteKeyring(email, key); err != nil {
 		t.Fatal(err)
 	}
+
 	clear(secrets)
 
-	_, _, err := store.Read(email, false)
+	_, _, readErr := store.Read(email, false)
+
 	var missing *ServiceAccountKeyMissingError
-	if !errors.As(err, &missing) || !errors.Is(err, keyring.ErrKeyNotFound) {
-		t.Fatalf("unexpected missing key error: %v", err)
+	if !errors.As(readErr, &missing) || !errors.Is(readErr, keyring.ErrKeyNotFound) {
+		t.Fatalf("unexpected missing key error: %v", readErr)
 	}
+
 	if _, err := store.WriteKeyring(email, key); err != nil {
 		t.Fatal(err)
 	}
+
 	file, _, err := store.Read(email, false)
 	if err != nil || !bytes.Equal(file.Data, key) {
 		t.Fatalf("failed to read restored key: %v", err)

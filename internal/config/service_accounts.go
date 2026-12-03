@@ -348,6 +348,7 @@ func (s *ServiceAccountStore) ResolveKey(data []byte) ([]byte, error) {
 	if errors.Is(err, keyring.ErrKeyNotFound) {
 		return nil, &ServiceAccountKeyMissingError{Key: key, Cause: err}
 	}
+
 	if err != nil {
 		return nil, fmt.Errorf("read service account key from keyring: %w", err)
 	}

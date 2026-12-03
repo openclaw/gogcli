@@ -64,6 +64,7 @@ func TestFormat_CredentialsMissing(t *testing.T) {
 func TestFormat_ServiceAccountKeyMissing(t *testing.T) {
 	err := &config.ServiceAccountKeyMissingError{Key: "missing-key", Cause: keyring.ErrKeyNotFound}
 	got := Format(fmt.Errorf("read service account key from keyring: %w", err))
+
 	if !strings.Contains(got, err.Key) || !strings.Contains(got, "gog auth service-account set <email> --key <service-account.json> --keyring") || strings.Contains(got, "gog auth add") {
 		t.Fatalf("unexpected diagnostic: %q", got)
 	}
