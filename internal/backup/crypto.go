@@ -27,7 +27,7 @@ func EnsureIdentity(path string) (string, error) {
 		return "", err
 	}
 
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // Preserve the documented X25519 backup key format; hybrid keys require a separate migration.
 	if err != nil {
 		return "", err
 	}
@@ -176,7 +176,7 @@ func parseRecipients(values []string) ([]age.Recipient, error) {
 		if value == "" {
 			continue
 		}
-		recipient, err := age.ParseX25519Recipient(value)
+		recipient, err := age.ParseX25519Recipient(value) //nolint:staticcheck // Existing backup manifests and configurations store X25519 recipients.
 		if err != nil {
 			return nil, fmt.Errorf("parse age recipient: %w", err)
 		}

@@ -423,8 +423,8 @@ func TestIdentityAndConfigArePrivate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read identity: %v", err)
 	}
-	if !strings.HasPrefix(strings.TrimSpace(string(data)), "AGE-SECRET-KEY-") {
-		t.Fatalf("identity does not look like an age secret key")
+	if !strings.HasPrefix(strings.TrimSpace(string(data)), "AGE-SECRET-KEY-1") {
+		t.Fatalf("identity does not use the documented X25519 key format")
 	}
 }
 
