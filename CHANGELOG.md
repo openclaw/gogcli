@@ -2,6 +2,7 @@
 
 ## 0.48.3 - Unreleased
 
+- Dependencies: update the Go encryption, JOSE, MCP, and Google clients while preserving the Go 1.26 source minimum and existing X25519 backup key format.
 - When a service-account key is missing from the keyring, `gog auth service-account status` now shows how to restore it with `gog auth service-account set <email> --key <service-account.json> --keyring`. (#1352) Thanks @mvanhorn.
 - Use the shared Crabbox skill for maintainer proof instead of a vendored workflow copy; document installation and preserve repository approval rules. (#1362)
 
