@@ -22,6 +22,18 @@ var (
 
 const serviceAccountKeyringKeyPrefix = "service-account/"
 
+// ServiceAccountKeyMissingError identifies a keyring reference whose entry is missing.
+type ServiceAccountKeyMissingError struct {
+	Key   string
+	Cause error
+}
+
+func (e *ServiceAccountKeyMissingError) Error() string {
+	return fmt.Sprintf("service account key %q not found in keyring: %v", e.Key, e.Cause)
+}
+
+func (e *ServiceAccountKeyMissingError) Unwrap() error { return e.Cause }
+
 // ServiceAccountSecrets is the keyring a service account key can be stored in instead of the plain file.
 type ServiceAccountSecrets interface {
 	SetSecret(key string, value []byte) error
@@ -333,6 +345,10 @@ func (s *ServiceAccountStore) ResolveKey(data []byte) ([]byte, error) {
 	}
 
 	data, err = store.GetSecret(key)
+	if errors.Is(err, keyring.ErrKeyNotFound) {
+		return nil, &ServiceAccountKeyMissingError{Key: key, Cause: err}
+	}
+
 	if err != nil {
 		return nil, fmt.Errorf("read service account key from keyring: %w", err)
 	}
