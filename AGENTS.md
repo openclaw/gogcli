@@ -50,3 +50,7 @@
 
 - Never commit OAuth client credential JSON files or tokens.
 - Prefer OS keychain backends; use `GOG_KEYRING_BACKEND=file` + `GOG_KEYRING_PASSWORD` only for headless environments.
+
+## Shared Maintainer Skills
+
+Before Crabbox work, read [shared skill installation](.agents/skills/AGENTS.md).
