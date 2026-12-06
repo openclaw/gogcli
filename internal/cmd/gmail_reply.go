@@ -346,15 +346,16 @@ func formatQuotedMessage(from, date, body string, loc *time.Location) string {
 }
 
 // formatQuotedMessageHTMLWithContent renders a reply's HTML quote: the
-// attribution line, then htmlContent unchanged inside Gmail's blockquote.
+// attribution line, then the original body inside Gmail's blockquote.
 // Gmail Web keeps one gmail_quote_container per message, its outermost, and
 // removes the class from a message it quotes; a nested one renders the same,
-// so the original's markup is left as it came.
+// so ordinary fragment markup is retained. Full documents are reduced to a
+// body fragment so their body attributes cannot affect the new message.
 func formatQuotedMessageHTMLWithContent(from, date, htmlContent string, loc *time.Location) string {
 	attribution := formatQuoteAttribution(isolateTextDirection(formatQuoteDate(date, loc)), formatQuoteMailboxHTML(from, plainName))
 	return gmailQuoteOpen + attribution + "</div>" +
 		`<blockquote class="gmail_quote" style="margin:0 0 0 .8ex;border-left:1px #ccc solid;padding-left:1ex">` +
-		htmlContent + "</blockquote></div>"
+		quoteHTMLContent(htmlContent) + "</blockquote></div>"
 }
 
 // formatQuoteAttribution renders the line that introduces a quoted reply. With

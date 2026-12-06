@@ -6,6 +6,7 @@
 - Auth: add `auth add --no-include-granted-scopes` to recover consent flows that hang when Google merges prior grants; remote exchange guidance preserves the option. (#1334) Thanks @ericlu-sys.
 - Contacts: accept repeated `--phone` and `--email` values on create/update; updates replace the full list and a single empty value clears it. (#1291) Thanks @dericknwq.
 - Docs: clear inherited terminal-paragraph lists before Markdown replacement, and include the last paragraph in whole-segment `format --no-bullets`. (#1333) Thanks @alexnayko.
+- Gmail: isolate quoted HTML document bodies in replies and forwards; preserve body-level inline presentation while omitting global stylesheets that could restyle the new message. (#1350) Thanks @KLIEBHAN.
 
 ## 0.48.3 - 2026-12-05
 

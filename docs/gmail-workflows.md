@@ -508,6 +508,12 @@ and other multipart types. Messages without missing images need no extra raw fet
 
 ## Forward
 
+Replies and forwards quote the body contents of full HTML messages inside a
+local wrapper. Body colors, background images, direction, and inline styles
+stay on that wrapper; document-wide `<style>` and `<link>` elements are omitted
+so they cannot change the new message's appearance. Layouts that depend on an
+original stylesheet may therefore render differently in the quote.
+
 `gog gmail forward` sends a message on with a `Fwd:` subject, a Gmail-style
 forwarded-message block, and the original attachments (skip them with
 `--skip-attachments`). `gog gmail drafts forward` saves the same composition
