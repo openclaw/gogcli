@@ -3,6 +3,7 @@
 ## 0.48.4 - Unreleased
 
 - Gmail: preserve byte offsets when parsing malformed Content-Type headers, preventing incorrect charset decoding and panics. (#1356) Thanks @aminbaa.
+- Auth: add `auth add --no-include-granted-scopes` to recover consent flows that hang when Google merges prior grants; remote exchange guidance preserves the option. (#1334) Thanks @ericlu-sys.
 
 ## 0.48.3 - 2026-12-05
 
