@@ -38,6 +38,7 @@ gog login <email> [flags]
 | `-j`<br>`--json`<br>`--machine` | `bool` | false | Output JSON to stdout (best for scripting) |
 | `--listen-addr` | `string` |  | Address to listen on for OAuth callback (for example 0.0.0.0 or 0.0.0.0:8080) |
 | `--manual` | `bool` |  | Browserless auth flow (paste redirect URL) |
+| `--no-include-granted-scopes` | `bool` |  | Request only the selected scopes, without merging previous grants (retry consent failures) |
 | `--no-input`<br>`--non-interactive`<br>`--noninteractive` | `bool` |  | Never prompt; fail instead (useful for CI) |
 | `--photos-scope` | `string` | readonly | Photos scope mode: readonly\|append (append adds upload and app-created album create) |
 | `-p`<br>`--plain`<br>`--tsv` | `bool` | false | Output stable, parseable text to stdout (TSV; no colors) |

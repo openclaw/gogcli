@@ -124,6 +124,13 @@ gog auth manage
 `gog auth login` is an alias of this browser-based account manager. For account
 authorization without automatically opening a browser, use
 `gog auth add you@gmail.com --manual` (consent still happens in a browser).
+
+If Google's consent page hangs after you click **Allow**, retry with
+`gog auth add you@gmail.com --no-include-granted-scopes` and your existing
+`--services` and scope flags. This omits incremental authorization without
+changing the requested service scopes. For `--remote`, use the flag in both
+steps; the printed step 2 command includes it. This option applies to this
+authorization attempt, not future automatic reauthorization.
 Use `gog auth doctor --check --no-input` for unattended health checks instead
 of piping an interactive login flow through `head`.
 
