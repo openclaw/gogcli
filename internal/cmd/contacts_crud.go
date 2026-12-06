@@ -799,7 +799,7 @@ func validateContactValues(values []string, flag string) error {
 }
 
 func contactsEmailValues(values []string) []*people.EmailAddress {
-	var result []*people.EmailAddress
+	result := make([]*people.EmailAddress, 0, len(values))
 	for _, value := range trimmedStrings(values) {
 		result = append(result, &people.EmailAddress{Value: value})
 	}
@@ -807,7 +807,7 @@ func contactsEmailValues(values []string) []*people.EmailAddress {
 }
 
 func contactsPhoneValues(values []string) []*people.PhoneNumber {
-	var result []*people.PhoneNumber
+	result := make([]*people.PhoneNumber, 0, len(values))
 	for _, value := range trimmedStrings(values) {
 		result = append(result, &people.PhoneNumber{Value: value})
 	}
