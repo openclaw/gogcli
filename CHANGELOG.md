@@ -9,6 +9,7 @@
 - Gmail: isolate quoted HTML document bodies in replies and forwards; preserve body-level inline presentation while omitting global stylesheets that could restyle the new message. (#1350) Thanks @KLIEBHAN.
 - Calendar: list event labels and assign or clear them on events with `--label`, preserving other event fields. (#1363) Thanks @victorcheeney.
 - Auth: add opt-in `auth setup --personal` guidance for Google Cloud single-account Desktop OAuth clients. (#1360) Thanks @woodmanlegion.
+- Docs: list dropdown definitions and insert a selected option from an existing definition, with tab and batch support. (#1351) Thanks @lmjabreu.
 
 ## 0.48.3 - 2026-12-05
 
