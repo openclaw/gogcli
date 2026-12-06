@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"html"
 	"io"
 	"strings"
@@ -84,7 +85,7 @@ func quoteHasDocumentMarkup(source string) bool {
 	for {
 		switch z.Next() {
 		case xhtml.ErrorToken:
-			return z.Err() != io.EOF
+			return !errors.Is(z.Err(), io.EOF)
 		case xhtml.DoctypeToken:
 			return true
 		case xhtml.StartTagToken, xhtml.SelfClosingTagToken:
