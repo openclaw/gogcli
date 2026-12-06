@@ -92,6 +92,9 @@ func TestAuthSetupValidation(t *testing.T) {
 		{name: "login email", cmd: AuthSetupCmd{Project: "valid-project", Login: true}, want: "--login requires an email"},
 		{name: "create project", cmd: AuthSetupCmd{CreateProject: true}, want: "--create-project requires --gcloud-project"},
 		{name: "open console", cmd: AuthSetupCmd{OpenConsole: true, Credentials: "/not/read.json"}, want: "--open-console requires --gcloud-project"},
+		{name: "personal with project", cmd: AuthSetupCmd{Personal: true, Project: "valid-project"}, want: "--personal cannot be combined with --gcloud-project"},
+		{name: "personal with create project", cmd: AuthSetupCmd{Personal: true, CreateProject: true}, want: "--personal cannot be combined with --gcloud-project"},
+		{name: "personal with enable apis", cmd: AuthSetupCmd{Personal: true, EnableAPIs: true}, want: "--personal cannot be combined with --gcloud-project"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -109,6 +112,45 @@ func TestAuthSetupReadOnlyBlocksGcloudMutations(t *testing.T) {
 	err := (&AuthSetupCmd{Project: "valid-project", CreateProject: true}).Run(context.Background(), &RootFlags{ReadOnly: true})
 	if !errors.Is(err, googleapi.ErrReadOnly) {
 		t.Fatalf("error = %v, want ErrReadOnly", err)
+	}
+}
+
+func TestAuthSetupPersonalGuidance(t *testing.T) {
+	result := authSetupResult{
+		Mode:     "personal",
+		Services: []string{"gmail", "calendar", "tasks"},
+		APIs:     []string{"calendar-json.googleapis.com", "gmail.googleapis.com", "tasks.googleapis.com"},
+	}
+	steps := authSetupNextSteps(&AuthSetupCmd{Email: "user@example.com", Personal: true}, result, false, "personal", true)
+	joined := strings.Join(steps, "\n")
+	for _, want := range []string{
+		"signed in as user@example.com",
+		"https://console.cloud.google.com/auth/overview/personal?apis=ws,wsmcp,tasksmcp&clientType=desktop&isAgent=true",
+		`"OAuth client created"`,
+		`"Download JSON"`,
+		"gog --client personal --readonly auth setup user@example.com --personal --services gmail,calendar,tasks --credentials ~/Downloads/client_secret_<id>.json --login",
+		"client_user_mismatch",
+	} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("personal guidance missing %q:\n%s", want, joined)
+		}
+	}
+	for _, unwanted := range []string{"auth credentials", "auth add", "gcloud"} {
+		if strings.Contains(joined, unwanted) {
+			t.Fatalf("personal guidance should not mention %q:\n%s", unwanted, joined)
+		}
+	}
+}
+
+func TestAuthSetupPersonalWithSavedCredentials(t *testing.T) {
+	result := authSetupResult{Mode: "personal", Services: []string{"gmail"}, CredentialsSaved: true}
+	steps := authSetupNextSteps(&AuthSetupCmd{Email: "user@example.com", Personal: true}, result, false, "", false)
+	joined := strings.Join(steps, "\n")
+	if !strings.Contains(joined, "gog auth add user@example.com --services gmail") {
+		t.Fatalf("saved personal credentials should point to auth add:\n%s", joined)
+	}
+	if strings.Contains(joined, "gcloud") || strings.Contains(joined, "auth credentials") {
+		t.Fatalf("saved personal credentials should skip project and store steps:\n%s", joined)
 	}
 }
 
