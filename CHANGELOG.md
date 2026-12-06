@@ -2,6 +2,8 @@
 
 ## 0.48.4 - Unreleased
 
+- Gmail: preserve byte offsets when parsing malformed Content-Type headers, preventing incorrect charset decoding and panics. (#1356) Thanks @aminbaa.
+
 ## 0.48.3 - 2026-12-05
 
 **Highlights:** Recover missing service-account keys with clearer instructions, with updated encryption and Google API clients.
