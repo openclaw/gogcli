@@ -402,7 +402,7 @@ func formatForwardedMessageHTML(noteHTML string, signature composeSignature, hea
 	// Gmail leaves two blank lines between the headers and the body.
 	if htmlContent != "" {
 		sb.WriteString("<br><br>")
-		sb.WriteString(htmlContent)
+		sb.WriteString(quoteHTMLContent(htmlContent))
 	}
 	sb.WriteString("</div>")
 
