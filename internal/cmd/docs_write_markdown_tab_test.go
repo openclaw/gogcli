@@ -44,12 +44,12 @@ func TestDocsWrite_MarkdownReplaceWithTab(t *testing.T) {
 		t.Fatalf("expected 2 batch requests (delete + insert), got %d", len(batchRequests))
 	}
 
-	// First batch: DeleteContentRange covering [1, endIndex-1] on the tab.
+	// First batch resets the preserved terminal paragraph, then deletes content.
 	deleteReqs := batchRequests[0]
-	if len(deleteReqs) != 1 || deleteReqs[0].DeleteContentRange == nil {
-		t.Fatalf("expected first batch to be a single DeleteContentRange, got %#v", deleteReqs)
+	if len(deleteReqs) != 3 || deleteReqs[2].DeleteContentRange == nil {
+		t.Fatalf("expected first batch to reset paragraphs then delete content, got %#v", deleteReqs)
 	}
-	delRange := deleteReqs[0].DeleteContentRange.Range
+	delRange := deleteReqs[2].DeleteContentRange.Range
 	if delRange.TabId != "t.second" {
 		t.Fatalf("delete range tab = %q, want t.second", delRange.TabId)
 	}
@@ -140,12 +140,12 @@ func TestDocsWrite_MarkdownReplaceTableBreaksUsesLocalRenderer(t *testing.T) {
 	if getCalls != 2 {
 		t.Fatalf("GET calls = %d, want 2", getCalls)
 	}
-	if len(batches) != 3 {
-		t.Fatalf("batch calls = %d, want placeholder, table, and cells", len(batches))
+	if len(batches) != 4 {
+		t.Fatalf("batch calls = %d, want paragraph reset, placeholder, table, and cells", len(batches))
 	}
 	var inserted []string
 	var sawCodeStyle bool
-	for _, req := range batches[2].Requests {
+	for _, req := range batches[3].Requests {
 		if req.InsertText != nil {
 			inserted = append(inserted, req.InsertText.Text)
 		}

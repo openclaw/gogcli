@@ -27,6 +27,11 @@ ends with a newline, resets inherited styles before applying replacement
 formatting, and renders HTML `<br>` variants inside table cells. Fenced code
 blocks use Roboto Mono with dark-green text and paragraph shading.
 
+Replacing a tab with `--replace --markdown` clears its previous list membership
+and indentation, including the final empty paragraph, before rendering the new
+Markdown. `gog docs format <docId> --tab <tab> --no-bullets` also clears that final
+paragraph when no text match is specified.
+
 Add `--check-orphans` to block the replacement when an open, currently
 located comment quote would disappear:
 
