@@ -330,17 +330,34 @@ func (c *DocsWriteCmd) replaceMarkdownLocally(
 	}
 	c.Tab = tabID
 
-	// Wipe existing tab body (everything between the implicit start index 1
-	// and the last segment endIndex - 1). Skipped when the tab is already
-	// empty (endIndex <= 2 means a single newline segment).
+	// The terminal newline cannot be deleted, so reset its list and indentation
+	// before clearing the body. Otherwise inserted paragraphs inherit that list.
 	deleteEnd := endIndex - 1
-	if deleteEnd > 1 {
-		if _, derr := svc.Documents.BatchUpdate(docID, &docs.BatchUpdateDocumentRequest{
-			Requests: []*docs.Request{{
-				DeleteContentRange: &docs.DeleteContentRangeRequest{
-					Range: &docs.Range{StartIndex: 1, EndIndex: deleteEnd, TabId: tabID},
-				},
+	var clearRequests []*docs.Request
+	if endIndex > 1 {
+		clearRequests = append(clearRequests,
+			&docs.Request{DeleteParagraphBullets: &docs.DeleteParagraphBulletsRequest{
+				Range: &docs.Range{StartIndex: 1, EndIndex: endIndex, TabId: tabID},
 			}},
+			&docs.Request{UpdateParagraphStyle: &docs.UpdateParagraphStyleRequest{
+				Range: &docs.Range{StartIndex: 1, EndIndex: endIndex, TabId: tabID},
+				ParagraphStyle: &docs.ParagraphStyle{
+					IndentStart:     &docs.Dimension{Magnitude: 0, Unit: "PT"},
+					IndentEnd:       &docs.Dimension{Magnitude: 0, Unit: "PT"},
+					IndentFirstLine: &docs.Dimension{Magnitude: 0, Unit: "PT"},
+				},
+				Fields: "indentStart,indentEnd,indentFirstLine",
+			}},
+		)
+	}
+	if deleteEnd > 1 {
+		clearRequests = append(clearRequests, &docs.Request{DeleteContentRange: &docs.DeleteContentRangeRequest{
+			Range: &docs.Range{StartIndex: 1, EndIndex: deleteEnd, TabId: tabID},
+		}})
+	}
+	if len(clearRequests) > 0 {
+		if _, derr := svc.Documents.BatchUpdate(docID, &docs.BatchUpdateDocumentRequest{
+			Requests: clearRequests,
 		}).Context(ctx).Do(); derr != nil {
 			if isDocsNotFound(derr) {
 				return docsNotFoundError(docID, derr)

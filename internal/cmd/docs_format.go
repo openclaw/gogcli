@@ -232,6 +232,9 @@ func (c *DocsFormatCmd) targetRanges(ctx context.Context, svc *docs.Service, doc
 			start = 0
 		}
 		end := docsDocumentEndIndex(targetDoc) - 1
+		if c.Format.NoBullets {
+			end++ // The final empty paragraph can still belong to a list.
+		}
 		if end > start {
 			ranges = []docsedit.TextRange{{StartIndex: start, EndIndex: end}}
 		}
