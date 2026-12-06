@@ -7,6 +7,7 @@
 - Contacts: accept repeated `--phone` and `--email` values on create/update; updates replace the full list and a single empty value clears it. (#1291) Thanks @dericknwq.
 - Docs: clear inherited terminal-paragraph lists before Markdown replacement, and include the last paragraph in whole-segment `format --no-bullets`. (#1333) Thanks @alexnayko.
 - Gmail: isolate quoted HTML document bodies in replies and forwards; preserve body-level inline presentation while omitting global stylesheets that could restyle the new message. (#1350) Thanks @KLIEBHAN.
+- Calendar: list event labels and assign or clear them on events with `--label`, preserving other event fields. (#1363) Thanks @victorcheeney.
 
 ## 0.48.3 - 2026-12-05
 

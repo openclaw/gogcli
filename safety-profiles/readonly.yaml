@@ -74,6 +74,7 @@ calendar:
   respond: false
   propose-time: false
   colors: true
+  labels: true
   conflicts: true
   search: true
   time: true

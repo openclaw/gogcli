@@ -42,6 +42,7 @@ gog --readonly --account user@example.com calendar events --today --json --wrap-
 | `events` | List events from a calendar or all calendars |
 | `focus-time` | Create a Focus Time block |
 | `freebusy` | Get free/busy |
+| `labels` | List a calendar's event labels |
 | `move` | Move an event to another calendar |
 | `out-of-office` | Create an Out of Office event |
 | `propose-time` | Generate URL to propose a new meeting time (browser-only feature) |
