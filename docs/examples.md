@@ -178,6 +178,9 @@ See [contact deduplication](contacts-dedupe.md) and
 ```bash
 gog contacts search alice --json
 gog contacts export --all --out contacts.vcf
+gog contacts create --given Ada --phone "+1 555 0100" --phone "+1 555 0101"
+gog contacts update people/c123 --email ada@example.com --email ada@work.example
+gog contacts update people/c123 --phone ""
 
 # Preview by default, then inspect and apply the mutation plan.
 gog contacts dedupe --json
@@ -189,6 +192,10 @@ gog contacts dedupe --apply
 gog contacts dedupe --resource people/123 --resource people/456 \
   --apply --force --json
 ```
+
+Repeated `--phone` and `--email` flags set the complete list on create or update;
+they do not append to existing values. A single empty value clears that list.
+Other fields are preserved during updates.
 
 Contact exports include user-defined group names as vCard categories. Group
 names are collected from all pages before output is written. If Google repeats

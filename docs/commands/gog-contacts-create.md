@@ -26,7 +26,7 @@ gog contacts (contact) create (add,new) [flags]
 | `--custom` | `[]string` |  | Custom field as key=value (can be repeated) |
 | `--disable-commands` | `string` |  | Comma-separated list of disabled commands; dot paths allowed |
 | `-n`<br>`--dry-run`<br>`--dryrun`<br>`--noop`<br>`--preview` | `bool` |  | Do not make changes; print intended actions and exit successfully |
-| `--email` | `string` |  | Email address |
+| `--email` | `[]string` |  | Email address (repeatable) |
 | `--enable-commands` | `string` |  | Comma-separated list of enabled command prefixes; dot paths allowed (restricts CLI) |
 | `--enable-commands-exact` | `string` |  | Comma-separated list of exact enabled commands; dot paths allowed and parent commands do not enable children |
 | `--family` | `string` |  | Family name |
@@ -40,7 +40,7 @@ gog contacts (contact) create (add,new) [flags]
 | `--no-input`<br>`--non-interactive`<br>`--noninteractive` | `bool` |  | Never prompt; fail instead (useful for CI) |
 | `--note` | `string` |  | Note/biography |
 | `--org` | `string` |  | Organization/company name |
-| `--phone` | `string` |  | Phone number |
+| `--phone` | `[]string` |  | Phone number (repeatable) |
 | `-p`<br>`--plain`<br>`--tsv` | `bool` | false | Output stable, parseable text to stdout (TSV; no colors) |
 | `--quota-project` | `string` |  | Google Cloud project to bill for API usage (sent as X-Goog-User-Project; some APIs require it with --access-token or ADC) |
 | `--readonly` | `bool` | false | Block mutating API requests at runtime; auth add also requests read-only OAuth scopes |

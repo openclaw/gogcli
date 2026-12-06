@@ -209,8 +209,8 @@ func (c *ContactsGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 type ContactsCreateCmd struct {
 	Given        string   `name:"given" help:"Given name (required)"`
 	Family       string   `name:"family" help:"Family name"`
-	Email        string   `name:"email" help:"Email address"`
-	Phone        string   `name:"phone" help:"Phone number"`
+	Email        []string `name:"email" sep:"none" help:"Email address (repeatable)"`
+	Phone        []string `name:"phone" sep:"none" help:"Phone number (repeatable)"`
 	Organization string   `name:"org" help:"Organization/company name"`
 	Title        string   `name:"title" help:"Job title"`
 	URL          []string `name:"url" help:"URL (can be repeated for multiple URLs)"`
@@ -357,10 +357,11 @@ func flagValue[T any](set bool, value T) any {
 }
 
 func (c *ContactsUpdateCmd) validateFlagUpdateInputs(wantBirthday, wantCustom, wantRelation bool) error {
-	if strings.TrimSpace(c.Email) != "" {
-		if err := validatePlainEmail("--email", strings.TrimSpace(c.Email)); err != nil {
-			return err
-		}
+	if err := validateContactValues(c.Email, "email"); err != nil {
+		return err
+	}
+	if err := validateContactValues(c.Phone, "phone"); err != nil {
+		return err
 	}
 	if wantCustom {
 		if _, _, err := parseCustomUserDefined(c.Custom, true); err != nil {
@@ -392,16 +393,14 @@ func (c *ContactsCreateCmd) Run(ctx context.Context, flags *RootFlags) error {
 			FamilyName: strings.TrimSpace(c.Family),
 		}},
 	}
-	if strings.TrimSpace(c.Email) != "" {
-		email := strings.TrimSpace(c.Email)
-		if err := validatePlainEmail("--email", email); err != nil {
-			return err
-		}
-		p.EmailAddresses = []*people.EmailAddress{{Value: email}}
+	if err := validateContactValues(c.Email, "email"); err != nil {
+		return err
 	}
-	if strings.TrimSpace(c.Phone) != "" {
-		p.PhoneNumbers = []*people.PhoneNumber{{Value: strings.TrimSpace(c.Phone)}}
+	if err := validateContactValues(c.Phone, "phone"); err != nil {
+		return err
 	}
+	p.EmailAddresses = contactsEmailValues(c.Email)
+	p.PhoneNumbers = contactsPhoneValues(c.Phone)
 	if strings.TrimSpace(c.Organization) != "" || strings.TrimSpace(c.Title) != "" {
 		p.Organizations = []*people.Organization{{
 			Name:  strings.TrimSpace(c.Organization),
@@ -471,8 +470,8 @@ type ContactsUpdateCmd struct {
 	ResourceName string   `arg:"" name:"resourceName" help:"Resource name (people/...)"`
 	Given        string   `name:"given" help:"Given name"`
 	Family       string   `name:"family" help:"Family name"`
-	Email        string   `name:"email" help:"Email address (empty clears)"`
-	Phone        string   `name:"phone" help:"Phone number (empty clears)"`
+	Email        []string `name:"email" sep:"none" help:"Replace email addresses (repeatable; one empty value clears all)"`
+	Phone        []string `name:"phone" sep:"none" help:"Replace phone numbers (repeatable; one empty value clears all)"`
 	Organization string   `name:"org" help:"Organization/company name (empty clears)"`
 	Title        string   `name:"title" help:"Job title (empty clears)"`
 	URL          []string `name:"url" help:"URL (can be repeated; empty clears all)"`
@@ -585,8 +584,8 @@ func (c *ContactsUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 		"fields": map[string]any{
 			"given":        flagValue(want.given, c.Given),
 			"family":       flagValue(want.family, c.Family),
-			"email":        flagValue(want.email, c.Email),
-			"phone":        flagValue(want.phone, c.Phone),
+			"email":        flagValue(want.email, contactDryRunValues(c.Email)),
+			"phone":        flagValue(want.phone, contactDryRunValues(c.Phone)),
 			"organization": flagValue(want.org, c.Organization),
 			"title":        flagValue(want.title, c.Title),
 			"url":          flagValue(want.url, c.URL),
@@ -622,19 +621,11 @@ func (c *ContactsUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 		updateFields = append(updateFields, "names")
 	}
 	if want.email {
-		if strings.TrimSpace(c.Email) == "" {
-			existing.EmailAddresses = nil // will be forced to [] for patch
-		} else {
-			existing.EmailAddresses = []*people.EmailAddress{{Value: strings.TrimSpace(c.Email)}}
-		}
+		existing.EmailAddresses = contactsEmailValues(c.Email)
 		updateFields = append(updateFields, "emailAddresses")
 	}
 	if want.phone {
-		if strings.TrimSpace(c.Phone) == "" {
-			existing.PhoneNumbers = nil // will be forced to [] for patch
-		} else {
-			existing.PhoneNumbers = []*people.PhoneNumber{{Value: strings.TrimSpace(c.Phone)}}
-		}
+		existing.PhoneNumbers = contactsPhoneValues(c.Phone)
 		updateFields = append(updateFields, "phoneNumbers")
 	}
 	if want.org || want.title {
@@ -790,4 +781,42 @@ func (c *ContactsDeleteCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 	return writeDeleteResult(ctx, u, resourceName)
+}
+
+func validateContactValues(values []string, flag string) error {
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" && len(values) > 1 {
+			return usagef("--%s cannot combine an empty value with other values", flag)
+		}
+		if value != "" && flag == "email" {
+			if err := validatePlainEmail("--email", value); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func contactsEmailValues(values []string) []*people.EmailAddress {
+	result := make([]*people.EmailAddress, 0, len(values))
+	for _, value := range trimmedStrings(values) {
+		result = append(result, &people.EmailAddress{Value: value})
+	}
+	return result
+}
+
+func contactsPhoneValues(values []string) []*people.PhoneNumber {
+	result := make([]*people.PhoneNumber, 0, len(values))
+	for _, value := range trimmedStrings(values) {
+		result = append(result, &people.PhoneNumber{Value: value})
+	}
+	return result
+}
+
+func contactDryRunValues(values []string) any {
+	if len(values) == 1 {
+		return values[0]
+	}
+	return values
 }
