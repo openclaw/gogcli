@@ -71,6 +71,9 @@ func printCalendarEventWithTimezoneOverride(u *ui.UI, event *calendar.Event, cal
 	if event.ColorId != "" {
 		u.Out().Linef("color\t%s", event.ColorId)
 	}
+	if event.EventLabelId != "" {
+		u.Out().Linef("label\t%s", event.EventLabelId)
+	}
 	if event.Visibility != "" && event.Visibility != eventTypeDefault {
 		u.Out().Linef("visibility\t%s", event.Visibility)
 	}
