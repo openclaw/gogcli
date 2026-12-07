@@ -16,6 +16,8 @@ type eventWithDays struct {
 	EventTimezone  string `json:"eventTimezone,omitempty"`
 	StartLocal     string `json:"startLocal,omitempty"`
 	EndLocal       string `json:"endLocal,omitempty"`
+	// AllDayReminders is nil when unknown and empty when the event has none.
+	AllDayReminders []allDayReminder `json:"-"`
 }
 
 func (e *eventWithDays) MarshalJSON() ([]byte, error) {
@@ -29,7 +31,7 @@ func (e *eventWithDays) MarshalJSON() ([]byte, error) {
 		"eventTimezone":  e.EventTimezone,
 		"startLocal":     e.StartLocal,
 		"endLocal":       e.EndLocal,
-	})
+	}, e.AllDayReminders)
 }
 
 func wrapEventsWithDays(events []*calendar.Event) []*eventWithDays {
@@ -210,7 +212,7 @@ func resolveEventDateTimeTimezone(dt *calendar.EventDateTime, fallbackTimezone s
 	return nil
 }
 
-func marshalCalendarEventWithFields(event *calendar.Event, fields map[string]string) ([]byte, error) {
+func marshalCalendarEventWithFields(event *calendar.Event, fields map[string]string, allDay []allDayReminder) ([]byte, error) {
 	raw := map[string]any{}
 	if event != nil {
 		data, err := json.Marshal(event)
@@ -227,6 +229,14 @@ func marshalCalendarEventWithFields(event *calendar.Event, fields map[string]str
 		if value != "" {
 			raw[key] = value
 		}
+	}
+	if allDay != nil {
+		reminders, _ := raw["reminders"].(map[string]any)
+		if reminders == nil {
+			reminders = map[string]any{}
+		}
+		reminders["allDay"] = allDay
+		raw["reminders"] = reminders
 	}
 	return json.Marshal(raw)
 }

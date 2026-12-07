@@ -214,6 +214,13 @@ func printEventAttendees(u *ui.UI, attendees []*calendar.EventAttendee) {
 	}
 }
 
+func printAllDayReminders(u *ui.UI, reminders []allDayReminder) {
+	if u == nil || len(reminders) == 0 {
+		return
+	}
+	u.Out().Linef("all-day-reminders\t%s", formatAllDayReminders(reminders))
+}
+
 func printEventReminders(u *ui.UI, reminders *calendar.EventReminders) {
 	if reminders == nil {
 		return

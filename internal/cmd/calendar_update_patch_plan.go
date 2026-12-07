@@ -276,10 +276,11 @@ func applyUpdateReminders(input calendarUpdateInput, fields calendarUpdateFields
 	if !fields.Reminders && !input.NoReminders {
 		return false, nil
 	}
-	reminders, err := buildReminders(input.Reminders, input.NoReminders)
+	plan, err := buildReminderPlan(input.Reminders, input.NoReminders)
 	if err != nil {
 		return false, err
 	}
+	reminders := plan.Event
 	if reminders == nil {
 		// PATCH merges omitted fields, so remove old overrides before restoring defaults.
 		patch.Reminders = &calendar.EventReminders{

@@ -33,7 +33,7 @@ type CalendarCreateCmd struct {
 	Attendees             string   `name:"attendees" help:"Comma-separated attendee emails; modifiers: ;optional, ;resource, ;comment=TEXT"`
 	AllDay                bool     `name:"all-day" help:"All-day event (use date-only in --from/--to)"`
 	Recurrence            []string `name:"rrule" help:"Recurrence rules (e.g., 'RRULE:FREQ=MONTHLY;BYMONTHDAY=11'). Can be repeated." sep:"none"`
-	Reminders             []string `name:"reminder" xor:"reminders" help:"Custom reminders as method:duration (e.g., popup:30m, email:1d). Can be repeated (max 5)."`
+	Reminders             []string `name:"reminder" xor:"reminders" help:"Custom reminders as method:duration (e.g., popup:30m, email:1d). Can be repeated (max 5). All-day events also take method:days@time (e.g., popup:0d@9am, email:1w@18:00), which needs the CalDAV API enabled."`
 	NoReminders           bool     `name:"no-reminders" xor:"reminders" help:"Disable all event reminders"`
 	ColorId               string   `name:"event-color" help:"Event color ID (1-11). Use 'gog calendar colors' to see available colors."`
 	Label                 string   `name:"label" help:"Event label name or ID. Use 'gog calendar labels' to see the calendar's labels."`
@@ -162,6 +162,14 @@ func (c *CalendarCreateCmd) Run(ctx context.Context, flags *RootFlags, kctx *kon
 		}
 	}
 
+	var alarms *calendarAlarms
+	if plan.Reminders.AllDay != nil {
+		alarms, err = mutation.checkedAlarms(ctx)
+		if err != nil {
+			return err
+		}
+	}
+
 	var zoomMeeting *zoom.Meeting
 	if plan.WithZoom {
 		zoomMeeting, err = createZoomMeetingForEvent(ctx, plan.Event)
@@ -184,7 +192,11 @@ func (c *CalendarCreateCmd) Run(ctx context.Context, flags *RootFlags, kctx *kon
 		}
 		return err
 	}
-	return mutation.writeEvent(ctx, created)
+	allDay, err := mutation.applyAllDayReminders(ctx, alarms, plan.Reminders, false, created)
+	if err != nil {
+		return err
+	}
+	return mutation.writeEventWithAllDayReminders(ctx, created, allDay)
 }
 
 type CalendarUpdateCmd struct {
@@ -206,7 +218,7 @@ type CalendarUpdateCmd struct {
 	Attachments           []string `name:"attachment" help:"File attachment URL (can be repeated; replaces all; set empty to clear)"`
 	AllDay                bool     `name:"all-day" help:"All-day event (use date-only in --from/--to)"`
 	Recurrence            []string `name:"rrule" help:"Recurrence rules (e.g., 'RRULE:FREQ=MONTHLY;BYMONTHDAY=11'). Can be repeated. Set empty to clear." sep:"none"`
-	Reminders             []string `name:"reminder" xor:"reminders" help:"Custom reminders as method:duration (e.g., popup:30m, email:1d). Can be repeated (max 5). Set empty to restore calendar defaults."`
+	Reminders             []string `name:"reminder" xor:"reminders" help:"Custom reminders as method:duration (e.g., popup:30m, email:1d). Can be repeated (max 5). Set empty to restore calendar defaults. All-day events also take method:days@time (e.g., popup:0d@9am, email:1w@18:00), which needs the CalDAV API enabled."`
 	NoReminders           bool     `name:"no-reminders" xor:"reminders" help:"Disable all event reminders"`
 	ColorId               string   `name:"event-color" help:"Event color ID (1-11, or empty to clear)"`
 	Label                 string   `name:"label" help:"Event label name or ID (set empty to clear). Use 'gog calendar labels' to see the calendar's labels."`
@@ -391,6 +403,14 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 		}
 	}
 
+	var alarms *calendarAlarms
+	if plan.Reminders.AllDay != nil {
+		alarms, err = mutation.alarmsForUpdate(ctx, plan, patch)
+		if err != nil {
+			return err
+		}
+	}
+
 	if fields.zoomMutation() {
 		var zoomErr error
 		patch, _, zoomErr = c.prepareZoomConferencePatch(ctx, mutation, plan.EventID, plan.Scope, plan.OriginalStartTime, patch, changed, fields)
@@ -454,7 +474,11 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 			return err
 		}
 	}
-	return mutation.writeEvent(ctx, updated)
+	allDay, applyErr := mutation.applyAllDayReminders(ctx, alarms, plan.Reminders, plan.NoReminders, updated)
+	if applyErr != nil {
+		return applyErr
+	}
+	return mutation.writeEventWithAllDayReminders(ctx, updated, allDay)
 }
 
 func ensureRecurringPatchDateTimes(ctx context.Context, svc *calendar.Service, calendarID, eventID string, patch *calendar.Event) error {
