@@ -37,10 +37,15 @@ Gmail does not document a stable list ordering or snapshot guarantee.
 
 Pass the returned `nextPageToken` unchanged with `--newest --page`; it is a gog
 cursor bound to the account and query, carrying previously emitted thread IDs.
+For large cursors, save the JSON `nextPageToken` to a file and pass
+`--newest --page-file cursor.txt` to avoid operating-system argument limits.
+The file is limited to 512 KiB; trailing whitespace is allowed. `--page-file`
+cannot be combined with `--page`.
 It is not interchangeable with default search or message-search page tokens.
 `--all` continues this same walk; `--ids-only` skips thread-detail reads. Duplicate
 messages can require extra list requests. One call scans at most 100 message
-pages and may return fewer than `--max` threads with a continuation. The mode
+pages and may return fewer than `--max` threads, including zero, with a
+continuation. An empty page with a continuation is not the end of the search. The mode
 supports up to 10,000 distinct threads and a 512 KiB cursor; narrow broader queries.
 Do not combine it with `--oldest`. Mailbox changes during paging can still change
 results; restart the search when a matching message disappears.

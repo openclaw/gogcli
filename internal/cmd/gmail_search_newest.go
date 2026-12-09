@@ -7,9 +7,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"google.golang.org/api/gmail/v1"
+
+	"github.com/openclaw/gogcli/internal/ui"
 )
 
 const (
@@ -22,6 +27,34 @@ type newestSearchCursor struct {
 	Query string   `json:"q"`
 	Page  string   `json:"p"`
 	Seen  []string `json:"s"`
+}
+
+func readNewestPageFile(path string) (string, error) {
+	file, err := os.Open(filepath.Clean(path))
+	if err != nil {
+		return "", fmt.Errorf("read newest page file: %w", err)
+	}
+	defer file.Close()
+	raw, err := io.ReadAll(io.LimitReader(file, newestMaxCursorBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("read newest page file: %w", err)
+	}
+	if len(raw) > newestMaxCursorBytes {
+		return "", usage("--page-file exceeds 512 KiB; narrow the query")
+	}
+	page := strings.TrimSpace(string(raw))
+	if page == "" {
+		return "", usage("--page-file is empty")
+	}
+	return page, nil
+}
+
+func printGmailSearchPageHint(u *ui.UI, token string, newest bool) {
+	if newest && len(token) > 32*1024 {
+		u.Err().Linef("# More results: save this cursor to a file and use --newest --page-file <path>, or use --all/--all-pages:\n%s", token)
+		return
+	}
+	printNextPageHintWithAll(u, token, "--all/--all-pages")
 }
 
 // Consume whole message pages sized to remaining capacity so a continuation

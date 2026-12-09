@@ -3,9 +3,13 @@ package cmd
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -92,5 +96,97 @@ func TestGmailNewestSearchUsesMatchingDate(t *testing.T) {
 	}
 	if len(result.Threads) != 1 || result.Threads[0].InternalDateISO != time.Unix(1, 0).UTC().Format(time.RFC3339) {
 		t.Fatalf("result: %s", output.String())
+	}
+}
+
+func TestGmailNewestEmptyScanPreservesContinuation(t *testing.T) {
+	calls := 0
+	svc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		fmt.Fprintf(w, `{"messages":[{"id":"a","threadId":"a"}],"nextPageToken":"p%d"}`, calls)
+	})
+	defer cleanup()
+	_, _, page, err := newestMatchingThreads(context.Background(), svc, "me@example.com", "in:inbox", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	ctx := withGmailTestService(newCmdRuntimeOutputContext(t, &stdout, &stderr), svc)
+	if err := runKong(t, &GmailSearchCmd{}, []string{"in:inbox", "--newest", "--ids-only", "--page", page}, ctx, &RootFlags{Account: "me@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr.String(), newestCursorPrefix) {
+		t.Fatalf("lost continuation: %s", stderr.String())
+	}
+}
+
+func TestGmailNewestLargeCursorFile(t *testing.T) {
+	binding := newestSearchCursor{Page: "next"}
+	// Get the same account/query binding used by the search helper.
+	svc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("pageToken") == "" {
+			io.WriteString(w, `{"messages":[{"id":"new","threadId":"new"}],"nextPageToken":"next"}`)
+		} else {
+			io.WriteString(w, `{"messages":[{"id":"new","threadId":"new"}]}`)
+		}
+	})
+	defer cleanup()
+	_, _, token, err := newestMatchingThreads(context.Background(), svc, "me@example.com", "in:inbox", "", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(token, newestCursorPrefix))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(raw, &binding); err != nil {
+		t.Fatal(err)
+	}
+	binding.Seen = make([]string, 5500)
+	for i := range binding.Seen {
+		binding.Seen[i] = fmt.Sprintf("%016x", i)
+	}
+	raw, err = json.Marshal(binding)
+	if err != nil {
+		t.Fatal(err)
+	}
+	token = newestCursorPrefix + base64.RawURLEncoding.EncodeToString(raw)
+	if len(token) <= 128*1024 {
+		t.Fatal("fixture must exceed a Linux argument")
+	}
+	path := filepath.Join(t.TempDir(), "cursor")
+	if err := os.WriteFile(path, []byte(token+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var output bytes.Buffer
+	ctx := withGmailTestService(newCmdRuntimeJSONOutputContext(t, &output, io.Discard), svc)
+	if err := runKong(t, &GmailSearchCmd{}, []string{"in:inbox", "--newest", "--ids-only", "--page-file", path}, ctx, &RootFlags{Account: "me@example.com"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(output.String(), `"id": "new"`) {
+		t.Fatalf("result: %s", output.String())
+	}
+}
+
+func TestGmailNewestPageFileBounds(t *testing.T) {
+	for _, tc := range []struct{ name, content string }{
+		{"empty", " \n"},
+		{"oversized", strings.Repeat("x", newestMaxCursorBytes+1)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			path := filepath.Join(t.TempDir(), "cursor")
+			if err := os.WriteFile(path, []byte(tc.content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := readNewestPageFile(path); err == nil {
+				t.Fatal("invalid cursor file accepted")
+			}
+		})
+	}
+	for _, args := range [][]string{{"in:inbox", "--page-file", "cursor"}, {"in:inbox", "--newest", "--page", "token", "--page-file", "cursor"}} {
+		ctx := newCmdRuntimeOutputContext(t, io.Discard, io.Discard)
+		if err := runKong(t, &GmailSearchCmd{}, args, ctx, &RootFlags{}); err == nil || !strings.Contains(err.Error(), "--page-file requires") {
+			t.Fatalf("args=%v err=%v", args, err)
+		}
 	}
 }
