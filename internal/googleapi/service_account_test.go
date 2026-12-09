@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"golang.org/x/oauth2"
@@ -67,7 +68,7 @@ func TestTokenSourceForServiceAccountScopesUsesInjectedStore(t *testing.T) {
 	ctx, injected := testServiceAccountContext(t, context.Background())
 	dependencies, _ := authDependenciesFromContext(ctx)
 
-	injectedPath, err := injected.Write("a@b.com", []byte("injected"))
+	injectedPath, err := injected.Write("a@b.com", []byte(`{"type":"service_account","client_email":"injected"}`))
 	if err != nil {
 		t.Fatalf("write injected service account: %v", err)
 	}
@@ -83,7 +84,7 @@ func TestTokenSourceForServiceAccountScopesUsesInjectedStore(t *testing.T) {
 		t.Fatalf("tokenSourceForServiceAccountScopes: %v", err)
 	}
 
-	if !ok || path != injectedPath || gotData != "injected" {
+	if !ok || path != injectedPath || gotData != `{"type":"service_account","client_email":"injected"}` {
 		t.Fatalf("ok=%t path=%q data=%q, want injected path=%q", ok, path, gotData, injectedPath)
 	}
 }
@@ -271,5 +272,39 @@ func TestTokenSourceForServiceAccountScopes_ExplicitDataSkipsRawKeepLegacyFallba
 
 	if ok || ts != nil || path != "" {
 		t.Fatalf("expected no token source, got ok=%v ts=%v path=%q", ok, ts, path)
+	}
+}
+
+func TestServiceAccountGmailPresetOverridesRuntimeScopes(t *testing.T) {
+	ctx, store := testServiceAccountContext(t, context.Background())
+	dependencies, _ := authDependenciesFromContext(ctx)
+
+	for _, mode := range []string{"send", "readonly", "read-send"} {
+		if _, err := store.Write("user@example.com", []byte(`{"type":"service_account","gog_gmail_scope":"`+mode+`"}`)); err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		dependencies.ServiceAccountTokenSource = func(_ context.Context, _ []byte, subject string, scopes []string) (oauth2.TokenSource, error) {
+			if subject != "user@example.com" {
+				t.Fatalf("subject: %s", subject)
+			}
+			got = scopes
+
+			return oauth2.StaticTokenSource(&oauth2.Token{AccessToken: "fixture-token"}), nil
+		}
+
+		_, _, _, err := tokenSourceForServiceAccountScopes(ctx, dependencies, "gmail", "user@example.com", []string{"https://www.googleapis.com/auth/gmail.modify"})
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		joined := strings.Join(got, " ")
+		if strings.Contains(joined, "modify") || !strings.Contains(joined, "gmail.") {
+			t.Fatalf("preset %s requested %v", mode, got)
+		}
+
+		if (mode == "read-send") != (len(got) == 2) {
+			t.Fatalf("preset %s requested %v", mode, got)
+		}
 	}
 }

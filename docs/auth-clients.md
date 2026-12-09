@@ -127,6 +127,31 @@ gog auth service-account set admin@example.com --key ~/Downloads/service-account
 gog auth service-account status admin@example.com
 ```
 
+For a least-privilege Gmail DWD grant, persist the matching preset when registering
+the key (also supported with `--keyring`):
+
+```bash
+gog auth service-account set sender@example.com --key service-account.json \
+  --gmail-scope send --dwd-scopes https://www.googleapis.com/auth/gmail.send
+gog auth service-account status sender@example.com --json
+```
+
+`--gmail-scope` accepts `full`, `readonly`, `send`, or `read-send`, with the same
+Gmail scope sets as `auth add`. Gmail token exchanges use that exact stored set;
+other services keep their existing scopes. Keys without a preset retain the
+previous full Gmail scope set. Re-register with `--gmail-scope full` to restore it.
+The preset stays with the managed key during file/keyring migration; when using
+the original unmodified key file, repeat `--gmail-scope`. Status reports `gmail_scope` and `gmail_scopes`. Limited grants intentionally cannot run
+operations needing other Gmail permissions; ordinary sends tolerate a failed
+send-as lookup, while explicit signature/alias operations still require settings
+permissions.
+
+Optional `--dwd-scopes` checks that the comma-separated scope list copied from the
+Workspace Admin console contains every scope in the selected Gmail preset before
+saving. This is local validation, not a call to Google or proof that DWD is enabled.
+The Workspace administrator must authorize the service account's client ID with
+those scopes; propagation and actual delegation still require a live token exchange.
+
 File storage remains the default, and existing service-account key files keep
 working. To migrate a configured account to the keyring, pass its original JSON
 key file (or the currently stored key file) and add `--keyring`:
