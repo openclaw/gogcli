@@ -27,7 +27,7 @@ func TestMCPDriveDownloadSelection(t *testing.T) {
 func TestMCPArtifactStoreLimitsAndCleanup(t *testing.T) {
 	store := &mcpArtifactStore{}
 	defer store.close()
-	var dirs []string
+	dirs := make([]string, 0, mcpArtifactSlots)
 	for range mcpArtifactSlots {
 		dir, err := store.reserve()
 		if err != nil {
