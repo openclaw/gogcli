@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.49.1 - Unreleased
 
 ## 0.49.0 - 2026-12-09
 
