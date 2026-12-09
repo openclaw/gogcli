@@ -40,10 +40,12 @@ func WithServiceAccountGmailScope(data []byte, mode GmailScopeMode) ([]byte, err
 		return nil, fmt.Errorf("encode service account scope preset: %w", err)
 	}
 	object["gog_gmail_scope"] = value
+
 	result, err := json.Marshal(object)
 	if err != nil {
 		return nil, fmt.Errorf("encode service account scope preset: %w", err)
 	}
+
 	if _, _, err = ServiceAccountGmailScopes(result); err != nil {
 		return nil, err
 	}

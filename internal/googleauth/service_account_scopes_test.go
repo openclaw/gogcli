@@ -19,15 +19,18 @@ func TestServiceAccountGmailPresets(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+
 			mode, scopes, err := ServiceAccountGmailScopes(data)
 			if err != nil || mode != tc.mode || !reflect.DeepEqual(scopes, tc.want) {
 				t.Fatalf("mode=%s scopes=%v err=%v", mode, scopes, err)
 			}
 		})
 	}
+
 	if _, _, err := ServiceAccountGmailScopes([]byte(`{"gog_gmail_scope":"bogus"}`)); err == nil {
 		t.Fatal("invalid persisted mode accepted")
 	}
+
 	if _, scopes, err := ServiceAccountGmailScopes([]byte(`{}`)); err != nil || scopes != nil {
 		t.Fatalf("legacy: %v %v", scopes, err)
 	}
