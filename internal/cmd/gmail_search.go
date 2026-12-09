@@ -13,10 +13,12 @@ import (
 )
 
 type GmailSearchCmd struct {
+	Newest      bool     `name:"newest" help:"Order by newest matching messages, deduplicate threads across pages (max 10000 threads; opaque cursor)"`
 	Query       []string `arg:"" name:"query" help:"Search query"`
 	FromContact string   `name:"from-contact" help:"Resolve a Google Contact and add from:(email OR email) to the Gmail query"`
 	Max         int64    `name:"max" aliases:"limit" help:"Max results" default:"10"`
 	Page        string   `name:"page" aliases:"cursor" help:"Page token"`
+	PageFile    string   `name:"page-file" help:"Read a --newest cursor from a file (max 512 KiB); exclusive with --page"`
 	All         bool     `name:"all" aliases:"all-pages,allpages" help:"Fetch all pages"`
 	FailEmpty   bool     `name:"fail-empty" aliases:"non-empty,require-results" help:"Exit with code 3 if no results"`
 	Count       bool     `name:"count" help:"Report the whole-query count as totalMatches (exact) or totalMatchesAtLeast (lower bound); free with --all unless --page is set; unavailable with --results-only"`
@@ -28,11 +30,25 @@ type GmailSearchCmd struct {
 
 func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 	u := ui.FromContext(ctx)
+	if c.Newest && c.Oldest {
+		return usage("--newest cannot be used with --oldest")
+	}
 	if c.IDsOnly && c.Oldest {
 		return usage("--ids-only cannot be used with --oldest")
 	}
 	if err := validateGmailMaxResults(c.Max); err != nil {
 		return err
+	}
+	page := c.Page
+	if c.PageFile != "" {
+		if !c.Newest || c.Page != "" {
+			return usage("--page-file requires --newest and cannot be used with --page")
+		}
+		var pageErr error
+		page, pageErr = readNewestPageFile(c.PageFile)
+		if pageErr != nil {
+			return pageErr
+		}
 	}
 	account, err := requireAccount(flags)
 	if err != nil {
@@ -55,7 +71,15 @@ func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
+	selectedMessages := make(map[string]string)
 	fetch := func(pageToken string) ([]*gmail.Thread, string, error) {
+		if c.Newest {
+			threads, selected, next, fetchErr := newestMatchingThreads(ctx, svc, account, query, pageToken, c.Max)
+			for threadID, messageID := range selected {
+				selectedMessages[threadID] = messageID
+			}
+			return threads, next, fetchErr
+		}
 		opts := newGmailSearchRequestOptions(query, c.Max, pageToken)
 		call := applyGmailThreadListOptions(svc.Users.Threads.List("me"), opts).Context(ctx)
 		resp, callErr := call.Do()
@@ -65,7 +89,7 @@ func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return resp.Threads, resp.NextPageToken, nil
 	}
 
-	threads, nextPageToken, err := loadPagedItems(c.Page, c.All, fetch)
+	threads, nextPageToken, err := loadPagedItems(page, c.All, fetch)
 	if err != nil {
 		return err
 	}
@@ -73,7 +97,7 @@ func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 	var matchCount gmailMatchCount
 	countReported := false
 	if c.Count {
-		matchCount, countReported, err = resolveGmailMatchCount(u, flags.ResultsOnly, c.All, c.Page, len(threads), func() (gmailMatchCount, error) {
+		matchCount, countReported, err = resolveGmailMatchCount(u, flags.ResultsOnly, c.All, page, len(threads), func() (gmailMatchCount, error) {
 			return countGmailThreadMatches(ctx, svc, query)
 		})
 		if err != nil {
@@ -97,6 +121,7 @@ func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 		} else {
 			u.Err().Println("No results")
 		}
+		printGmailSearchPageHint(u, nextPageToken, c.Newest)
 		return failEmptyExit(c.FailEmpty)
 	}
 
@@ -104,7 +129,7 @@ func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if c.IDsOnly {
 		items = threadIDItems(threads)
 	} else {
-		items, err = c.fetchDetails(ctx, svc, threads)
+		items, err = c.fetchDetailsSelected(ctx, svc, threads, selectedMessages)
 		if err != nil {
 			return err
 		}
@@ -123,6 +148,7 @@ func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 
 	if len(items) == 0 {
 		u.Err().Println("No results")
+		printGmailSearchPageHint(u, nextPageToken, c.Newest)
 		return failEmptyExit(c.FailEmpty)
 	}
 
@@ -137,11 +163,11 @@ func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if countReported {
 		printGmailMatchCount(u, len(items), matchCount)
 	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
+	printGmailSearchPageHint(u, nextPageToken, c.Newest)
 	return nil
 }
 
-func (c *GmailSearchCmd) fetchDetails(ctx context.Context, svc *gmail.Service, threads []*gmail.Thread) ([]threadItem, error) {
+func (c *GmailSearchCmd) fetchDetailsSelected(ctx context.Context, svc *gmail.Service, threads []*gmail.Thread, selected map[string]string) ([]threadItem, error) {
 	idToName, err := fetchLabelIDToName(svc)
 	if err != nil {
 		return nil, err
@@ -150,7 +176,7 @@ func (c *GmailSearchCmd) fetchDetails(ctx context.Context, svc *gmail.Service, t
 	if err != nil {
 		return nil, err
 	}
-	return fetchThreadDetails(ctx, svc, threads, idToName, c.Oldest, loc)
+	return fetchThreadDetailsSelected(ctx, svc, threads, idToName, c.Oldest, loc, selected)
 }
 
 func threadIDItems(threads []*gmail.Thread) []threadItem {

@@ -24,6 +24,32 @@ gog gmail search --max 2 --json -- '-in:inbox newer_than:7d'
 gog gmail messages search --max 2 --json -- '-in:inbox newer_than:7d'
 ```
 
+### Newest matching thread search
+
+`gog gmail search --newest 'in:inbox' --max 10` walks matching messages in
+Gmail's message-list order and emits each thread once, using its first matching
+message as the recency representative. DATE and `internalDateIso` come from that
+matching message, even when the thread contains a newer nonmatching message.
+The remaining summary fields and message count describe the thread as before.
+This mode addresses replies to old threads falling behind newer conversations
+in the default `threads.list` order. It is opt-in pending live provider validation;
+Gmail does not document a stable list ordering or snapshot guarantee.
+
+Pass the returned `nextPageToken` unchanged with `--newest --page`; it is a gog
+cursor bound to the account and query, carrying previously emitted thread IDs.
+For large cursors, save the JSON `nextPageToken` to a file and pass
+`--newest --page-file cursor.txt` to avoid operating-system argument limits.
+The file is limited to 512 KiB; trailing whitespace is allowed. `--page-file`
+cannot be combined with `--page`.
+It is not interchangeable with default search or message-search page tokens.
+`--all` continues this same walk; `--ids-only` skips thread-detail reads. Duplicate
+messages can require extra list requests. One call scans at most 100 message
+pages and may return fewer than `--max` threads, including zero, with a
+continuation. An empty page with a continuation is not the end of the search. The mode
+supports up to 10,000 distinct threads and a 512 KiB cursor; narrow broader queries.
+Do not combine it with `--oldest`. Mailbox changes during paging can still change
+results; restart the search when a matching message disappears.
+
 Both searches fetch each result's headers and labels with one extra API call
 per result. For bulk jobs that only need IDs, `--ids-only` returns what Gmail's
 list call already holds (`id` and `threadId` for messages, `id` for threads) and

@@ -38,9 +38,11 @@ gog gmail (mail,email) search (find,query,ls,list) <query> ... [flags]
 | `-j`<br>`--json`<br>`--machine` | `bool` | false | Output JSON to stdout (best for scripting) |
 | `--local` | `bool` |  | Use local timezone (default behavior, useful to override --timezone) |
 | `--max`<br>`--limit` | `int64` | 10 | Max results |
+| `--newest` | `bool` |  | Order by newest matching messages, deduplicate threads across pages (max 10000 threads; opaque cursor) |
 | `--no-input`<br>`--non-interactive`<br>`--noninteractive` | `bool` |  | Never prompt; fail instead (useful for CI) |
 | `--oldest` | `bool` |  | Show first message date instead of last |
 | `--page`<br>`--cursor` | `string` |  | Page token |
+| `--page-file` | `string` |  | Read a --newest cursor from a file (max 512 KiB); exclusive with --page |
 | `-p`<br>`--plain`<br>`--tsv` | `bool` | false | Output stable, parseable text to stdout (TSV; no colors) |
 | `--quota-project` | `string` |  | Google Cloud project to bill for API usage (sent as X-Goog-User-Project; some APIs require it with --access-token or ADC) |
 | `--readonly` | `bool` | false | Block mutating API requests at runtime; auth add also requests read-only OAuth scopes |
