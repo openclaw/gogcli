@@ -131,6 +131,10 @@ func mcpFilterTools(policy config.MCPPolicy, runtimeAllow []string, flags *RootF
 	}
 	tools := make([]mcpToolSpec, 0, len(mcpAllTools()))
 	for _, tool := range mcpAllTools() {
+		if tool.Name == "drive_download" && !containsExactMCPTool(policy.AllowTools, tool.Name) && !containsExactMCPTool(runtimeAllow, tool.Name) {
+			continue
+		}
+
 		if tool.Risk != mcpRiskRead && !policy.AllowWrite {
 			continue
 		}
@@ -169,4 +173,13 @@ func mcpSelectorMatchesAnyTool(selector string) bool {
 
 func normalizeMCPAccount(account string) string {
 	return strings.ToLower(strings.TrimSpace(account))
+}
+
+func containsExactMCPTool(selectors []string, name string) bool {
+	for _, selector := range selectors {
+		if selector == name {
+			return true
+		}
+	}
+	return false
 }

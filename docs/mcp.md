@@ -501,6 +501,44 @@ clients, most auth failures are environment inheritance problems: missing
 `GOG_ACCOUNT`, missing file-keyring password, different `GOG_HOME`, or a
 different OAuth client selected by `--client`.
 
+## Drive download artifacts
+
+Enable `drive_download` explicitly; default read tools and broad selectors such
+as `drive.*` do not opt in to local file creation:
+
+```bash
+gog --account you@example.com mcp --allow-tool drive_search,drive_get,drive_download
+```
+
+A persistent policy may also name `drive_download` explicitly. Its tool inputs
+are `file_id`, optional `format` (the existing Drive export formats), and
+`max_bytes` from 1 to 20 MiB (default 20 MiB). Binary files download as-is;
+Google-native files use the CLI's default export format unless one is supplied.
+Shortcuts resolve through the same CLI path. The tool does not mutate Drive.
+
+The server creates a private temporary directory and chooses the output path;
+Drive filenames and tool callers cannot select local destinations. Successful
+calls return `stdout.artifact_id`, `path`, `size`, `sha256`, and `expires_at`.
+The path is local to the server host, not a remote URL or MCP resource. Local
+clients may read/copy it before expiry; remote clients need an independent,
+authorized file transfer mechanism. Treat downloaded content as untrusted.
+
+Each MCP server retains at most five artifacts, each at most 20 MiB, reserving a
+slot while a download runs. Oversize streams fail and their partial files are
+removed, including when Content-Length is absent. Failed/timed-out calls release
+their slots. Completed artifacts expire after fifteen minutes; clean server
+shutdown removes all of its artifacts. Abrupt termination can leave private
+OS temporary files for OS/operator cleanup. Copying a file transfers ownership
+to the client; those copies are not managed or deleted by gog.
+
+`--max-output-bytes` bounds the JSON receipt independently of downloaded bytes.
+Do not combine this tool with global `--results-only` or `--select`, which would
+discard required receipt metadata. Ordinary CLI downloads additionally support
+`--max-bytes` for new file output (no `--overwrite`, stdout, or `--tab`).
+
+This artifact contract can be reused for future Gmail exports; the separate
+Gmail/Calendar MCP proposal is not enabled by this feature.
+
 ## Troubleshooting
 
 `no MCP tools enabled`
