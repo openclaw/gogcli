@@ -2,6 +2,8 @@
 
 ## 0.48.4 - Unreleased
 
+- Auth: persist explicit Gmail scope presets for service accounts and validate them against a supplied DWD scope list before saving. (#1204) Thanks @eduard-k.
+
 - Gmail: preserve byte offsets when parsing malformed Content-Type headers, preventing incorrect charset decoding and panics. (#1356) Thanks @aminbaa.
 - Auth: add `auth add --no-include-granted-scopes` to recover consent flows that hang when Google merges prior grants; remote exchange guidance preserves the option. (#1334) Thanks @ericlu-sys.
 - Contacts: accept repeated `--phone` and `--email` values on create/update; updates replace the full list and a single empty value clears it. (#1291) Thanks @dericknwq.
