@@ -169,7 +169,7 @@ func mcpRunDownloadTool(ctx context.Context, opts mcpRunOptions) *mcp.CallToolRe
 	if err != nil || !info.Mode().IsRegular() || info.Size() > mcpArtifactMaxBytes || info.Size() != payload.Stdout.Size {
 		return mcp.NewToolResultError("invalid downloaded artifact")
 	}
-	file, err := os.Open(path)
+	file, err := os.Open(path) //nolint:gosec // regular file verified inside the server-owned private artifact directory
 	if err != nil {
 		return mcp.NewToolResultError("cannot read downloaded artifact")
 	}
