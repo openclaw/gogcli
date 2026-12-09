@@ -18,6 +18,7 @@ func mcpAllTools() []mcpToolSpec {
 		mcpGmailGetThreadTool(),
 		mcpDriveSearchTool(),
 		mcpDriveGetTool(),
+		mcpDriveDownloadTool(),
 		mcpDocsGetTool(),
 		mcpSheetsReadRangeTool(),
 		mcpCalendarEventsTool(),

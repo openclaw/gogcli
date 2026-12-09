@@ -215,3 +215,32 @@ func TestDownloadDriveFile_CreatesMissingParentDirs(t *testing.T) {
 		t.Fatalf("data=%q, want %q", string(data), "x")
 	}
 }
+
+func TestDownloadDriveFileBounded(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		length     int64
+		wantError  bool
+	}{
+		{"exact", "123", 3, false}, {"empty", "", 0, false}, {"declared oversize", "1234", 4, true}, {"streamed oversize", "1234", -1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			download := func(context.Context, *drive.Service, string) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, ContentLength: tc.length, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			}
+			ctx := withDriveTestOperations(context.Background(), &drive.Service{}, download, nil)
+			dest := filepath.Join(t.TempDir(), "artifact")
+			path, n, err := downloadDriveFileBounded(ctx, &drive.Service{}, &drive.File{Id: "id", MimeType: "application/pdf"}, dest, "", false, 3)
+			if (err != nil) != tc.wantError {
+				t.Fatalf("path=%s n=%d error=%v", path, n, err)
+			}
+			if tc.wantError {
+				if _, err := os.Stat(dest); !os.IsNotExist(err) {
+					t.Fatalf("partial file retained: %v", err)
+				}
+			} else if n != int64(len(tc.body)) {
+				t.Fatalf("size=%d", n)
+			}
+		})
+	}
+}
