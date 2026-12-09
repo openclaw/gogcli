@@ -139,7 +139,7 @@ func TestGmailNewestLargeCursorFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := json.Unmarshal(raw, &binding); err != nil {
+	if err = json.Unmarshal(raw, &binding); err != nil {
 		t.Fatal(err)
 	}
 	binding.Seen = make([]string, 5500)
