@@ -281,7 +281,7 @@ func (c *GmailSendCmd) runRaw(ctx context.Context, flags *RootFlags) error {
 		return senderErr
 	}
 	message := &gmail.Message{Raw: base64.RawURLEncoding.EncodeToString(raw), ThreadId: plan.ThreadID}
-	sent, err := svc.Users.Messages.Send("me", message).Context(ctx).Do()
+	sent, err := svc.Users.Messages.Send("me", message).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 	if err != nil {
 		return err
 	}
@@ -456,7 +456,7 @@ func sendGmailBatches(ctx context.Context, svc *gmail.Service, opts sendMessageO
 			return nil, err
 		}
 
-		sent, err := svc.Users.Messages.Send("me", msg).Context(ctx).Do()
+		sent, err := svc.Users.Messages.Send("me", msg).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 		if err != nil {
 			return nil, err
 		}

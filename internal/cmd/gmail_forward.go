@@ -9,6 +9,7 @@ import (
 	"google.golang.org/api/gmail/v1"
 
 	"github.com/openclaw/gogcli/internal/gmailcontent"
+	"github.com/openclaw/gogcli/internal/googleapi"
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
@@ -84,7 +85,7 @@ func (c *GmailForwardCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	sent, err := svc.Users.Messages.Send("me", built.message).Context(ctx).Do()
+	sent, err := svc.Users.Messages.Send("me", built.message).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 	if err != nil {
 		return fmt.Errorf("send forward: %w", err)
 	}
