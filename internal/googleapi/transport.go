@@ -40,8 +40,10 @@ type serverErrorRetriesDisabledContextKey struct{}
 
 // WithoutServerErrorRetries marks requests made with ctx as writes that must not
 // be replayed after a 5xx: the server may have applied the write before failing,
-// and a replay would apply it twice. Rate-limit and auth rejections, which Google
-// returns before acting, are still retried.
+// and a replay would apply it twice. Rate-limit rejections (429, or 403 with a
+// rate-limit reason) and auth recovery (re-auth after invalid_grant, token
+// refresh after an insufficient-scope 403) still retry, because those responses
+// reject the request rather than report a failure partway through it.
 func WithoutServerErrorRetries(ctx context.Context) context.Context {
 	return context.WithValue(ctx, serverErrorRetriesDisabledContextKey{}, true)
 }
@@ -116,6 +118,7 @@ func (t *RetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, &CircuitBreakerError{}
 	}
 	retryDisabled := retriesDisabled(req.Context())
+	serverErrorRetryDisabled := serverErrorRetriesDisabled(req.Context())
 
 	replayable, err := ensureReplayableBody(req)
 	if err != nil {
@@ -256,7 +259,7 @@ func (t *RetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				t.CircuitBreaker.RecordFailure()
 			}
 
-			if retryDisabled || serverErrorRetriesDisabled(req.Context()) || retries5xx >= t.MaxRetries5xx || !replayable {
+			if retryDisabled || serverErrorRetryDisabled || retries5xx >= t.MaxRetries5xx || !replayable {
 				return resp, nil
 			}
 
