@@ -120,7 +120,7 @@ func testAutoReauthOnInvalidGrant(t *testing.T, ctx context.Context) {
 		MaxRetries429: 0,
 		MaxRetries5xx: 0,
 		BaseDelay:     0,
-		Reauth: func(ctx context.Context) error {
+		Reauth: func(context.Context) error {
 			reauthCalls++
 			tokenSource.token = "fresh-token"
 

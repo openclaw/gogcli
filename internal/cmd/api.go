@@ -317,12 +317,11 @@ func isDiscoveryGmailSendMethod(methodID string) bool {
 // be replayed after one.
 func isDiscoveryGmailDeliveryMethod(methodID string) bool {
 	switch methodID {
-	case "gmail.users.messages.send", "gmail.users.drafts.send",
-		"gmail.users.messages.import", "gmail.users.messages.insert":
+	case "gmail.users.messages.import", "gmail.users.messages.insert", "gmail.users.drafts.create":
 		return true
 	}
 
-	return false
+	return isDiscoveryGmailSendMethod(methodID)
 }
 
 func checkDiscoveryGmailNoSend(ctx context.Context, flags *RootFlags, methodID string) error {

@@ -894,7 +894,7 @@ func (c *GmailDraftsCreateCmd) Run(ctx context.Context, flags *RootFlags) error 
 		return err
 	}
 
-	draft, err := svc.Users.Drafts.Create("me", &gmail.Draft{Message: msg}).Do()
+	draft, err := svc.Users.Drafts.Create("me", &gmail.Draft{Message: msg}).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 	if err != nil {
 		return err
 	}

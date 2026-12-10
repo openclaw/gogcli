@@ -2,7 +2,7 @@
 
 ## 0.49.1 - Unreleased
 
-- Gmail: stop `send`, `reply`, `forward`, `drafts send`, `import`, and `api call` on Gmail send/import/insert methods from replaying the whole request after a Gmail server error (5xx), which could deliver the same email twice; rate-limit and auth retries, and resumable-upload chunk recovery, are unchanged. (#1383)
+- Gmail: stop `send`, `reply`, `forward`, `drafts send`, `drafts create`/`reply`/`forward`, `import`, and `api call` on the matching Gmail methods from replaying the whole request after a Gmail server error (5xx), which could deliver the same email twice or leave a duplicate draft; rate-limit and auth retries, and resumable-upload chunk recovery, are unchanged. (#1383)
 
 ## 0.49.0 - 2026-12-09
 

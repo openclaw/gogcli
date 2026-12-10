@@ -16,9 +16,10 @@ import (
 )
 
 // TestGmailSendCommandsDoNotReplayAfterServerError proves every command that
-// delivers or imports a message makes exactly one attempt when Gmail answers
-// with a 5xx. A 5xx does not prove the message was not delivered, and Gmail
-// has no idempotency key, so a replay can deliver the same email twice.
+// delivers, imports, or stores a message makes exactly one attempt when Gmail
+// answers with a 5xx. A 5xx does not prove the write failed, and Gmail has no
+// idempotency key, so a replay can deliver the same email twice or leave a
+// duplicate draft.
 // The service uses the production RetryTransport, which replays other 5xx
 // requests once.
 func TestGmailSendCommandsDoNotReplayAfterServerError(t *testing.T) {
@@ -64,6 +65,26 @@ func TestGmailSendCommandsDoNotReplayAfterServerError(t *testing.T) {
 			name:     "drafts send",
 			args:     []string{"gmail", "drafts", "send", "d1"},
 			sendPath: "/gmail/v1/users/me/drafts/send",
+		},
+		{
+			name:     "drafts create",
+			args:     []string{"gmail", "drafts", "create", "--to", "x@y.com", "--subject", "S", "--body", "B"},
+			sendPath: "/gmail/v1/users/me/drafts",
+		},
+		{
+			name:     "drafts create raw file",
+			args:     []string{"gmail", "drafts", "create", "--raw-file", rawPath},
+			sendPath: "/gmail/v1/users/me/drafts",
+		},
+		{
+			name:     "drafts reply",
+			args:     []string{"gmail", "drafts", "reply", "orig-msg-1", "--body", "B"},
+			sendPath: "/gmail/v1/users/me/drafts",
+		},
+		{
+			name:     "drafts forward",
+			args:     []string{"gmail", "drafts", "forward", "orig-msg-1", "--to", "x@y.com"},
+			sendPath: "/gmail/v1/users/me/drafts",
 		},
 		{
 			name:     "import",

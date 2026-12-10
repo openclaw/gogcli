@@ -6,6 +6,7 @@ import (
 
 	"google.golang.org/api/gmail/v1"
 
+	"github.com/openclaw/gogcli/internal/googleapi"
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
@@ -75,7 +76,7 @@ func (c *GmailReplyOptions) runDraft(ctx context.Context, flags *RootFlags, mess
 		return err
 	}
 
-	draft, err := svc.Users.Drafts.Create("me", &gmail.Draft{Message: built.message}).Context(ctx).Do()
+	draft, err := svc.Users.Drafts.Create("me", &gmail.Draft{Message: built.message}).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 	if err != nil {
 		return fmt.Errorf("create reply draft: %w", err)
 	}
@@ -110,7 +111,7 @@ func (c *GmailForwardOptions) runDraft(ctx context.Context, flags *RootFlags, me
 		return err
 	}
 
-	draft, err := svc.Users.Drafts.Create("me", &gmail.Draft{Message: built.message}).Context(ctx).Do()
+	draft, err := svc.Users.Drafts.Create("me", &gmail.Draft{Message: built.message}).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 	if err != nil {
 		return fmt.Errorf("create forward draft: %w", err)
 	}

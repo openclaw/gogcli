@@ -123,7 +123,7 @@ func runRawGmailDraft(ctx context.Context, flags *RootFlags, source, threadID, d
 	}}
 	var draft *gmail.Draft
 	if draftID == "" {
-		draft, err = svc.Users.Drafts.Create("me", input).Context(ctx).Do()
+		draft, err = svc.Users.Drafts.Create("me", input).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 	} else {
 		// Raw update is a complete replacement. Do not fetch or merge the old
 		// draft's recipients, attachments, thread, or reply headers.

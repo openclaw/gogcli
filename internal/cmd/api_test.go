@@ -403,6 +403,7 @@ func TestAPICallGmailDeliveryMethodsDoNotReplayAfterServerError(t *testing.T) {
 		`"insert":{"id":"gmail.users.messages.insert","httpMethod":"POST","path":"{userId}/messages","parameters":{"userId":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.insert"]},` +
 		`"modify":{"id":"gmail.users.messages.modify","httpMethod":"POST","path":"{userId}/messages/{id}/modify","parameters":{"userId":{"location":"path","required":true},"id":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.modify"]}}},` +
 		`"drafts":{"methods":{` +
+		`"create":{"id":"gmail.users.drafts.create","httpMethod":"POST","path":"{userId}/drafts","parameters":{"userId":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.compose"]},` +
 		`"send":{"id":"gmail.users.drafts.send","httpMethod":"POST","path":"{userId}/drafts/send","parameters":{"userId":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.compose"]}}}}}`
 
 	cases := []struct {
@@ -412,6 +413,7 @@ func TestAPICallGmailDeliveryMethodsDoNotReplayAfterServerError(t *testing.T) {
 	}{
 		{method: "gmail.users.messages.send", params: `{"userId":"me"}`, wantCalls: 1},
 		{method: "gmail.users.drafts.send", params: `{"userId":"me"}`, wantCalls: 1},
+		{method: "gmail.users.drafts.create", params: `{"userId":"me"}`, wantCalls: 1},
 		{method: "gmail.users.messages.import", params: `{"userId":"me"}`, wantCalls: 1},
 		{method: "gmail.users.messages.insert", params: `{"userId":"me"}`, wantCalls: 1},
 		{method: "gmail.users.messages.modify", params: `{"userId":"me","id":"m1"}`, wantCalls: 2},
@@ -449,10 +451,14 @@ func TestAPICallGmailDeliveryMethodsDoNotReplayAfterServerError(t *testing.T) {
 			}
 
 			call := &APICallCmd{API: "gmail", Version: "v1", Method: tc.method, ParamsJSON: tc.params, BodyJSON: `{}`, AllowWrite: true, NoCache: true}
-			_ = call.Run(ctx, &RootFlags{Account: "a@b.com", Force: true})
+			runErr := call.Run(ctx, &RootFlags{Account: "a@b.com", Force: true})
 
 			if got := calls.Load(); got != tc.wantCalls {
-				t.Fatalf("%s POST attempts = %d, want %d", tc.method, got, tc.wantCalls)
+				t.Fatalf("%s POST attempts = %d, want %d; err=%v", tc.method, got, tc.wantCalls, runErr)
+			}
+			// One attempt must surface the 503; the replayed control must succeed.
+			if wantErr := tc.wantCalls == 1; (runErr != nil) != wantErr {
+				t.Fatalf("%s err = %v, want error: %t", tc.method, runErr, wantErr)
 			}
 		})
 	}
