@@ -85,6 +85,7 @@ type calendarCreatePlan struct {
 	Label       string
 	PlaceLookup *calendarPlaceLookupRequest
 	Event       *calendar.Event
+	Reminders   reminderPlan
 }
 
 type calendarUpdateFields struct {
@@ -192,6 +193,8 @@ type calendarUpdatePlan struct {
 	PlaceLookup        *calendarPlaceLookupRequest
 	Patch              *calendar.Event
 	Changed            bool
+	Reminders          reminderPlan
+	NoReminders        bool
 }
 
 func (f calendarUpdateFields) focusEventType() bool {
@@ -262,6 +265,14 @@ func buildCalendarUpdatePlan(store *config.ConfigStore, input calendarUpdateInpu
 	if err != nil {
 		return nil, err
 	}
+	var reminders reminderPlan
+	if fields.Reminders {
+		// Already validated by the patch build above.
+		reminders, _ = buildReminderPlan(input.Reminders, input.NoReminders)
+	}
+	if reminders.AllDay != nil && scope == scopeFuture {
+		return nil, usage("time-of-day reminders support --scope all or single, not future")
+	}
 
 	addAttendee := strings.TrimSpace(input.AddAttendee)
 	if fields.AddAttendee && addAttendee == "" {
@@ -288,6 +299,8 @@ func buildCalendarUpdatePlan(store *config.ConfigStore, input calendarUpdateInpu
 		PlaceLookup:        placeLookup,
 		Patch:              patch,
 		Changed:            changed,
+		Reminders:          reminders,
+		NoReminders:        input.NoReminders,
 	}, nil
 }
 
@@ -303,6 +316,9 @@ func (p *calendarUpdatePlan) dryRunRequest() map[string]any {
 		"wants_add_attendee":   p.WantsAddAttendee,
 		"conference_version_1": patchHasConferenceDataMutation(p.Patch),
 		"supports_attachments": patchHasAttachmentsMutation(p.Patch),
+	}
+	if p.Reminders.AllDay != nil {
+		request["all_day_reminders"] = p.Reminders.allDayReminders()
 	}
 	if p.Fields.Label {
 		request["label"] = p.Label
@@ -368,13 +384,16 @@ func buildCalendarCreatePlan(store *config.ConfigStore, input calendarCreateInpu
 	if err != nil {
 		return nil, err
 	}
-	reminders, err := buildReminders(input.Reminders, input.NoReminders)
+	reminders, err := buildReminderPlan(input.Reminders, input.NoReminders)
 	if err != nil {
 		return nil, err
 	}
 	allDay, err := resolveCreateAllDay(input.From, input.To, input.AllDay, eventType)
 	if err != nil {
 		return nil, err
+	}
+	if reminders.AllDay != nil && !allDay {
+		return nil, errTimeOfDayReminderNeedsAllDay
 	}
 	startTZ, startTZFlag, endTZ, endTZFlag, err := resolveUnifiedTimezone(input.Timezone, input.StartTimezone, input.EndTimezone)
 	if err != nil {
@@ -397,7 +416,7 @@ func buildCalendarCreatePlan(store *config.ConfigStore, input calendarCreateInpu
 		End:                end,
 		Attendees:          buildAttendees(input.Attendees),
 		Recurrence:         buildRecurrence(input.Recurrence),
-		Reminders:          reminders,
+		Reminders:          reminders.Event,
 		ColorId:            colorID,
 		Visibility:         applyEventTypeVisibilityDefault(visibility, eventType),
 		Transparency:       applyEventTypeTransparencyDefault(transparency, eventType),
@@ -437,6 +456,7 @@ func buildCalendarCreatePlan(store *config.ConfigStore, input calendarCreateInpu
 		Label:       strings.TrimSpace(input.Label),
 		PlaceLookup: placeLookup,
 		Event:       event,
+		Reminders:   reminders,
 	}, nil
 }
 
@@ -447,6 +467,9 @@ func (p *calendarCreatePlan) dryRunRequest() map[string]any {
 		"conference_version_1": p.WithMeet,
 		"supports_attachments": len(p.Event.Attachments) > 0,
 		"event":                p.Event,
+	}
+	if p.Reminders.AllDay != nil {
+		request["all_day_reminders"] = p.Reminders.allDayReminders()
 	}
 	if p.WithZoom {
 		request["zoom"] = zoomDryRunPayload("create")

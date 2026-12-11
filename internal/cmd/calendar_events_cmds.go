@@ -98,6 +98,7 @@ func (c *CalendarEventsCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err != nil {
 		return err
 	}
+	ctx = withAllDayReminderAccount(ctx, account)
 
 	if c.All {
 		return listAllCalendarsEvents(ctx, svc, from, to, c.Max, c.Page, c.AllPages, c.FailEmpty, c.Query, c.PrivatePropFilter, c.SharedPropFilter, c.Fields, eventTypes, c.Weekday, c.Location, c.Sort, c.Order, displayTZ)
@@ -176,9 +177,13 @@ func (c *CalendarEventCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 	redactCalendarEventForOutput(ctx, event)
 	tz, loc := calendarDisplayTimezone(ctx, svc, calendarID, nil, displayTZ)
+	allDay := allDayRemindersFor(ctx, svc, account, calendarID, event)
 	if outfmt.IsJSON(ctx) {
-		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{"event": wrapEventWithDaysWithTimezoneOverride(event, tz, loc, displayTZ != nil)})
+		wrapped := wrapEventWithDaysWithTimezoneOverride(event, tz, loc, displayTZ != nil)
+		wrapped.AllDayReminders = allDay
+		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{"event": wrapped})
 	}
 	printCalendarEventWithTimezoneOverride(u, event, tz, loc, displayTZ != nil)
+	printAllDayReminders(u, allDay)
 	return nil
 }

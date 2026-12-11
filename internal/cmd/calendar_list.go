@@ -77,9 +77,12 @@ func listCalendarEvents(ctx context.Context, svc *calendar.Service, calendarID, 
 	}
 	sortEventsBy(events, sortKey, sortOrder)
 	if outfmt.IsJSON(ctx) {
+		allDay := allDayRemindersForList(ctx, svc, calendarID, items)
 		jsonItems := make([]*eventWithDays, 0, len(events))
 		for _, e := range events {
-			jsonItems = append(jsonItems, wrapEventWithDaysWithTimezoneOverride(e.Event, calendarTimezone, loc, forceDisplayTimezone))
+			item := wrapEventWithDaysWithTimezoneOverride(e.Event, calendarTimezone, loc, forceDisplayTimezone)
+			item.AllDayReminders = allDay[e.Event]
+			jsonItems = append(jsonItems, item)
 		}
 		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
 			"events":        jsonItems,
@@ -99,12 +102,13 @@ type eventWithCalendar struct {
 	*calendar.Event
 	CalendarID       string
 	calendarTimezone string
-	StartDayOfWeek   string `json:"startDayOfWeek,omitempty"`
-	EndDayOfWeek     string `json:"endDayOfWeek,omitempty"`
-	Timezone         string `json:"timezone,omitempty"`
-	EventTimezone    string `json:"eventTimezone,omitempty"`
-	StartLocal       string `json:"startLocal,omitempty"`
-	EndLocal         string `json:"endLocal,omitempty"`
+	StartDayOfWeek   string           `json:"startDayOfWeek,omitempty"`
+	EndDayOfWeek     string           `json:"endDayOfWeek,omitempty"`
+	Timezone         string           `json:"timezone,omitempty"`
+	EventTimezone    string           `json:"eventTimezone,omitempty"`
+	StartLocal       string           `json:"startLocal,omitempty"`
+	EndLocal         string           `json:"endLocal,omitempty"`
+	AllDayReminders  []allDayReminder `json:"-"`
 }
 
 func (e *eventWithCalendar) MarshalJSON() ([]byte, error) {
@@ -121,7 +125,7 @@ func (e *eventWithCalendar) MarshalJSON() ([]byte, error) {
 		"eventTimezone":  e.EventTimezone,
 		"startLocal":     e.StartLocal,
 		"endLocal":       e.EndLocal,
-	})
+	}, e.AllDayReminders)
 }
 
 type calendarTimezoneHint struct {
@@ -215,10 +219,15 @@ func listCalendarIDsEvents(ctx context.Context, svc *calendar.Service, calendarI
 			})
 		}
 
+		var allDay map[*calendar.Event][]allDayReminder
+		if outfmt.IsJSON(ctx) {
+			allDay = allDayRemindersForList(ctx, svc, calID, events)
+		}
 		for _, e := range events {
 			redactCalendarEventForOutput(ctx, e)
 			wrapped := wrapEventWithCalendarOverride(e, calID, calendarTimezone, loc, displayTZ != nil)
 			wrapped.calendarTimezone = sortTimezone
+			wrapped.AllDayReminders = allDay[e]
 			all = append(all, wrapped)
 		}
 	}

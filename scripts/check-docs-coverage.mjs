@@ -23,6 +23,7 @@ const requiredFeatureDocs = [
   "watch.md",
   "email-tracking.md",
   "drive-audits.md",
+  "calendar-reminders.md",
   "contacts-dedupe.md",
   "contacts-json-update.md",
   "photos-picker.md",

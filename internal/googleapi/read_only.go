@@ -84,9 +84,21 @@ func ReadOnlyRequestAllowed(request *http.Request) bool {
 		return true
 	case http.MethodPost:
 		return readOnlyPOSTRequest(request)
+	case "REPORT", "PROPFIND":
+		return readOnlyCalDAVRequest(request)
 	default:
 		return false
 	}
+}
+
+// REPORT and PROPFIND are CalDAV's query methods; neither can modify a calendar.
+func readOnlyCalDAVRequest(request *http.Request) bool {
+	if request.URL.Scheme != "https" {
+		return false
+	}
+	host := strings.ToLower(strings.TrimSuffix(request.URL.Hostname(), "."))
+
+	return host == "apidata.googleusercontent.com" && strings.HasPrefix(request.URL.Path, "/caldav/v2/")
 }
 
 func readOnlyPOSTRequest(request *http.Request) bool {

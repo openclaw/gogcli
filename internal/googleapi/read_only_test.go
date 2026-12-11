@@ -121,6 +121,37 @@ func TestReadOnlyPOSTAllowlist(t *testing.T) {
 	}
 }
 
+func TestReadOnlyCalDAVQueryMethods(t *testing.T) {
+	const collection = "https://apidata.googleusercontent.com/caldav/v2/primary/events/"
+
+	cases := []struct {
+		method, url string
+		want        bool
+	}{
+		{"REPORT", collection, true},
+		{"PROPFIND", collection, true},
+		{http.MethodGet, collection + "uid.ics", true},
+		{http.MethodPut, collection + "uid.ics", false},
+		{http.MethodDelete, collection + "uid.ics", false},
+		{"PROPPATCH", collection, false},
+		{"MKCALENDAR", collection, false},
+		{"REPORT", "http://apidata.googleusercontent.com/caldav/v2/primary/events/", false},
+		{"REPORT", "https://example.test/caldav/v2/primary/events/", false},
+		{"REPORT", "https://apidata.googleusercontent.com/other/v2/primary/events/", false},
+		{"REPORT", "https://www.googleapis.com/calendar/v3/calendars/primary/events", false},
+	}
+	for _, tc := range cases {
+		request, err := http.NewRequestWithContext(context.Background(), tc.method, tc.url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		if got := ReadOnlyRequestAllowed(request); got != tc.want {
+			t.Errorf("ReadOnlyRequestAllowed(%s %s) = %v, want %v", tc.method, tc.url, got, tc.want)
+		}
+	}
+}
+
 func TestReadOnlyTransportDisabled(t *testing.T) {
 	base := &readOnlyTestTransport{}
 	transport := readOnlyTransportFromContext(context.Background(), base)
