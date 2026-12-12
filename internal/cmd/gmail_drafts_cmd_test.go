@@ -489,7 +489,7 @@ func TestGmailDraftsCreateCmd_NoTo(t *testing.T) {
 }
 
 func TestGmailDraftsCreateCmd_WithFromAndReply(t *testing.T) {
-	attachPath := filepath.Join(t.TempDir(), "note.txt")
+	attachPath := filepath.Join(t.TempDir(), "Note, final.txt")
 	if err := os.WriteFile(attachPath, []byte("hello"), 0o600); err != nil {
 		t.Fatalf("write attach: %v", err)
 	}
@@ -556,7 +556,7 @@ func TestGmailDraftsCreateCmd_WithFromAndReply(t *testing.T) {
 	if err := json.Unmarshal(jsonOut.Bytes(), &parsed); err != nil {
 		t.Fatalf("decode output: %v", err)
 	}
-	if len(parsed.Attachments) != 1 || parsed.Attachments[0].Filename != "note.txt" || parsed.Attachments[0].Size != 5 {
+	if len(parsed.Attachments) != 1 || parsed.Attachments[0].Filename != "Note, final.txt" || parsed.Attachments[0].Size != 5 {
 		t.Fatalf("unexpected attachment metadata: %#v", parsed.Attachments)
 	}
 }
@@ -673,7 +673,7 @@ func TestGmailDraftsCreateCmd_WithFromWorkspaceAliasNoVerificationStatus(t *test
 
 func TestGmailDraftsUpdateCmd_JSON(t *testing.T) {
 	attData := []byte("attachment")
-	attachPath := filepath.Join(t.TempDir(), "note.txt")
+	attachPath := filepath.Join(t.TempDir(), "Note, revised.txt")
 	if err := os.WriteFile(attachPath, attData, 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
@@ -745,7 +745,7 @@ func TestGmailDraftsUpdateCmd_JSON(t *testing.T) {
 			if !strings.Contains(s, "Hello") {
 				t.Fatalf("missing body in raw:\n%s", s)
 			}
-			if !strings.Contains(s, "Content-Disposition: attachment; filename=\"note.txt\"") {
+			if !strings.Contains(s, "Content-Disposition: attachment; filename=\"Note, revised.txt\"") {
 				t.Fatalf("missing attachment header in raw:\n%s", s)
 			}
 			if !strings.Contains(s, base64.StdEncoding.EncodeToString(attData)) {
@@ -793,7 +793,7 @@ func TestGmailDraftsUpdateCmd_JSON(t *testing.T) {
 	if parsed.DraftID != "d1" || parsed.ThreadID != "t1" {
 		t.Fatalf("unexpected json: %#v", parsed)
 	}
-	if len(parsed.Attachments) != 1 || parsed.Attachments[0].Filename != "note.txt" || parsed.Attachments[0].Size != int64(len(attData)) {
+	if len(parsed.Attachments) != 1 || parsed.Attachments[0].Filename != "Note, revised.txt" || parsed.Attachments[0].Size != int64(len(attData)) {
 		t.Fatalf("unexpected attachment metadata: %#v", parsed.Attachments)
 	}
 }

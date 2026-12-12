@@ -46,7 +46,7 @@ func TestGmailDraftsUpdate_PreservesUnspecifiedRecipients(t *testing.T) {
 }
 
 func TestGmailSend_ExplicitEmptyBodyWithAttachment(t *testing.T) {
-	attachment := writeTempFile(t, "document.pdf", "synthetic attachment bytes")
+	attachment := writeTempFile(t, "Report, final.pdf", "synthetic attachment bytes")
 	emptyBody := writeTempFile(t, "empty.txt", "")
 	for _, bodyFlags := range [][]string{{"--body", ""}, {"--body-file", emptyBody}} {
 		t.Run(bodyFlags[0], func(t *testing.T) {
@@ -70,7 +70,7 @@ func TestGmailSend_ExplicitEmptyBodyWithAttachment(t *testing.T) {
 				t.Fatalf("body = %q, err=%v", content, err)
 			}
 			part, err := reader.NextPart()
-			if err != nil || part.FileName() != "document.pdf" {
+			if err != nil || part.FileName() != "Report, final.pdf" {
 				t.Fatalf("attachment = %v, err=%v", part, err)
 			}
 		})
