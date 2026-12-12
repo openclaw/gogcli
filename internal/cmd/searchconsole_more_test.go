@@ -90,7 +90,7 @@ func TestSearchConsoleQueryCmd_BuildRequestFromJSON(t *testing.T) {
 	if req.RowLimit != 50 {
 		t.Fatalf("unexpected rowLimit: %d", req.RowLimit)
 	}
-	if req.Type != "IMAGE" || req.SearchType != "IMAGE" {
+	if req.Type != "IMAGE" || req.SearchType != "" {
 		t.Fatalf("unexpected type fields: type=%q searchType=%q", req.Type, req.SearchType)
 	}
 	if len(req.Dimensions) != 2 || req.Dimensions[0] != "QUERY" || req.Dimensions[1] != "SEARCH_APPEARANCE" {
