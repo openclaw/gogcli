@@ -22,6 +22,8 @@
 - Build: refresh the tracking worker security overrides, Node/pnpm pins, and Dockerfile frontend without changing the Go minimum. (#1344)
 - Docs: explain in the README that Google's Workspace AI Tools Addendum requires agent-driven tools to use Google's MCP servers instead of the REST APIs from February 1, 2027, why gog cannot be maintained under those rules, and what changes for people who drive gog from an agent. (#1361)
 
+- Drive: include the committed content revision and available checksums in guarded upload JSON with `--include-committed-revision`.
+
 ## 0.48.3 - 2026-12-05
 
 **Highlights:** Recover missing service-account keys with clearer instructions, with updated encryption and Google API clients.
