@@ -107,7 +107,7 @@ points; the [examples](docs/examples.md) and generated
 | Docs, Sheets, Slides, and Forms | `gog docs`, `gog sheets`, `gog slides`, `gog forms` |
 | Contacts and tasks | `gog contacts`, `gog tasks` |
 | Meetings and chat | `gog meet`, `gog chat`, `gog zoom` |
-| Analytics and publishing | `gog analytics`, `gog searchconsole`, `gog adsense`, `gog youtube` |
+| Analytics and publishing | `gog analytics`, [`gog searchconsole`](docs/searchconsole-queries.md), `gog adsense`, `gog youtube` |
 | Workspace administration | `gog admin`, `gog groups`, `gog keep` |
 | Discovery API fallback | `gog api describe`, `gog api call` |
 
