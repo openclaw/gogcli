@@ -167,6 +167,24 @@ func chatMessageSender(msg *chat.Message) string {
 	return msg.Sender.Name
 }
 
+// chatMessageSenderName is the sender's resource name (users/{user}), which the
+// sender cannot set, unlike the display name. Scripts that act on who wrote a
+// message should match on this, never on the display name.
+func chatMessageSenderName(msg *chat.Message) string {
+	if msg == nil || msg.Sender == nil {
+		return ""
+	}
+	return msg.Sender.Name
+}
+
+// chatMessageSenderType is HUMAN or BOT, as the Chat API reports it.
+func chatMessageSenderType(msg *chat.Message) string {
+	if msg == nil || msg.Sender == nil {
+		return ""
+	}
+	return msg.Sender.Type
+}
+
 func chatMessageText(msg *chat.Message) string {
 	if msg == nil {
 		return ""

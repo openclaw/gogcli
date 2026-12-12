@@ -109,6 +109,8 @@ type chatMessageSearchItem struct {
 	Resource         string `json:"resource"`
 	Space            string `json:"space,omitempty"`
 	Sender           string `json:"sender,omitempty"`
+	SenderName       string `json:"senderName,omitempty"`
+	SenderType       string `json:"senderType,omitempty"`
 	Text             string `json:"text,omitempty"`
 	FormattedText    string `json:"formattedText,omitempty"`
 	CreateTime       string `json:"createTime,omitempty"`
@@ -128,6 +130,8 @@ func compactChatSearchRows(results []*googleapi.ChatSearchResult, includeRead bo
 			Resource:         msg.Name,
 			Space:            chatMessageSpace(msg),
 			Sender:           chatMessageSender(msg),
+			SenderName:       chatMessageSenderName(msg),
+			SenderType:       chatMessageSenderType(msg),
 			Text:             chatMessageText(msg),
 			FormattedText:    msg.FormattedText,
 			CreateTime:       msg.CreateTime,
@@ -224,6 +228,8 @@ func (c *ChatMessagesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 		type item struct {
 			Resource               string                       `json:"resource"`
 			Sender                 string                       `json:"sender,omitempty"`
+			SenderName             string                       `json:"senderName,omitempty"`
+			SenderType             string                       `json:"senderType,omitempty"`
 			Text                   string                       `json:"text,omitempty"`
 			CreateTime             string                       `json:"createTime,omitempty"`
 			Thread                 string                       `json:"thread,omitempty"`
@@ -260,6 +266,8 @@ func (c *ChatMessagesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 			items = append(items, item{
 				Resource:               msg.Name,
 				Sender:                 chatMessageSender(msg),
+				SenderName:             chatMessageSenderName(msg),
+				SenderType:             chatMessageSenderType(msg),
 				Text:                   chatMessageText(msg),
 				CreateTime:             msg.CreateTime,
 				Thread:                 chatMessageThread(msg),

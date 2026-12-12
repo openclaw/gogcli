@@ -111,6 +111,8 @@ points; the [examples](docs/examples.md) and generated
 | Workspace administration | `gog admin`, `gog groups`, `gog keep` |
 | Discovery API fallback | `gog api describe`, `gog api call` |
 
+For sender matching in Chat scripts, see [Chat sender identity](docs/chat-output.md).
+
 Generic API commands support service-hosted Discovery documents such as Meet v2
 when the default central Directory returns 404. Explicit
 `GOG_DISCOVERY_BASE_URL` overrides retain their existing behavior.

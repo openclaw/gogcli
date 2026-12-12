@@ -6,6 +6,7 @@
 - Dependencies: refresh Google and MCP clients, networking and telemetry libraries, Go build tooling, and tracking-worker tooling and security overrides; retain the Go 1.26 minimum and worker's 24-hour release cooldown. Build with Go 1.27.5 and test the minimum series with Go 1.26.12.
 - Gmail: stop `send`, `reply`, `forward`, `drafts send`, `drafts create`/`reply`/`forward`, `import`, and `api call` on the matching Gmail methods from replaying the whole request after a Gmail server error (5xx), which could deliver the same email twice or leave a duplicate draft; rate-limit and auth retries, and resumable-upload chunk recovery, are unchanged. (#1383, #1384) Thanks @thomaswillner.
 - Forms: keep commas inside repeated `forms add-question --option` and `--correct` values, so choices like "Yes, no problem" are no longer split into separate options. (#1372) Thanks @giuseppebisemi.
+- Chat: add stable `senderName` and `senderType` identifiers to message and thread JSON, so scripts can distinguish senders independently of display names. (#1373) Thanks @speedxy.
 
 ## 0.49.0 - 2026-12-09
 
