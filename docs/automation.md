@@ -181,6 +181,14 @@ failures release the associated file or stream resources.
 Command cancellation also stops in-flight YouTube requests, Chat unread-message
 lookups and sends, and People profile and relation reads.
 
+Gmail sends, imports, and draft creation do not retry the whole request after a
+server error (5xx), including when called through `api call`. Gmail may have
+applied the write before returning the error. Check Sent or Drafts before
+retrying a send or draft creation. For imports and inserts, search the destination
+mailbox by the original Message-ID when available before retrying. Rate-limit and
+authentication retries still apply. Large imports also fail closed if upload
+session setup returns a 5xx; existing resumable sessions retain chunk recovery.
+
 If `sheets append` reports missing update metadata, it returns an error without
 success output or another append attempt. Inspect the spreadsheet before
 retrying: the write may have succeeded despite the incomplete response.
