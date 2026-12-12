@@ -91,6 +91,8 @@ func (c *ChatThreadsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 				"thread":     item.thread,
 				"message":    item.message.Name,
 				"sender":     chatMessageSender(item.message),
+				"senderName": chatMessageSenderName(item.message),
+				"senderType": chatMessageSenderType(item.message),
 				"text":       chatMessageText(item.message),
 				"createTime": item.message.CreateTime,
 			})
