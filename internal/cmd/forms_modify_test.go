@@ -196,6 +196,60 @@ func TestFormsAddQuestionRejectsInvalidScaleBeforeDryRun(t *testing.T) {
 }
 
 func TestFormsAddQuestionAppendWithGrading(t *testing.T) {
+	gotBatch := runFormsAddQuestionCapturingBatch(t, []string{
+		"form1",
+		"--title", "What is 2+2?",
+		"--type", "radio",
+		"--option", "1",
+		"--option", "4",
+		"--correct", "4",
+		"--points", "1",
+	})
+
+	req := gotBatch.Requests[0].CreateItem.Item.QuestionItem.Question
+	if req.Grading == nil {
+		t.Fatalf("missing grading in request: %#v", req)
+	}
+	if req.Grading.PointValue != 1 {
+		t.Fatalf("point value = %d", req.Grading.PointValue)
+	}
+	if got := req.Grading.CorrectAnswers.Answers[0].Value; got != "4" {
+		t.Fatalf("correct answer = %q", got)
+	}
+}
+
+func TestFormsAddQuestionPreservesCommasInOptionsAndCorrectAnswers(t *testing.T) {
+	gotBatch := runFormsAddQuestionCapturingBatch(t, []string{
+		"form1",
+		"--title", "Can we follow up?",
+		"--type", "radio",
+		"-o", "Yes, no problem",
+		"-o", "Yes, but later",
+		"-o", "No, thanks",
+		"--correct", "Yes, no problem",
+		"--points", "1",
+	})
+
+	question := gotBatch.Requests[0].CreateItem.Item.QuestionItem.Question
+	got := make([]string, 0, len(question.ChoiceQuestion.Options))
+	for _, opt := range question.ChoiceQuestion.Options {
+		got = append(got, opt.Value)
+	}
+	want := []string{"Yes, no problem", "Yes, but later", "No, thanks"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("options = %q, want %q", got, want)
+	}
+	answers := question.Grading.CorrectAnswers.Answers
+	if len(answers) != 1 || answers[0].Value != "Yes, no problem" {
+		t.Fatalf("correct answers = %#v, want one answer %q", answers, "Yes, no problem")
+	}
+}
+
+// runFormsAddQuestionCapturingBatch runs add-question against a fake Forms API
+// and returns the batchUpdate request it sent.
+func runFormsAddQuestionCapturingBatch(t *testing.T, args []string) formsapi.BatchUpdateFormRequest {
+	t.Helper()
+
 	var gotBatch formsapi.BatchUpdateFormRequest
 
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -222,29 +276,11 @@ func TestFormsAddQuestionAppendWithGrading(t *testing.T) {
 
 	svc := newFormsTestService(t, t.Context(), srv)
 	ctx := withFormsTestService(newQuietUIContext(t), svc)
-	err := runKong(t, &FormsAddQuestionCmd{}, []string{
-		"form1",
-		"--title", "What is 2+2?",
-		"--type", "radio",
-		"--option", "1",
-		"--option", "4",
-		"--correct", "4",
-		"--points", "1",
-	}, ctx, &RootFlags{Account: "a@b.com"})
-	if err != nil {
+	if err := runKong(t, &FormsAddQuestionCmd{}, args, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
 		t.Fatalf("runKong: %v", err)
 	}
 
-	req := gotBatch.Requests[0].CreateItem.Item.QuestionItem.Question
-	if req.Grading == nil {
-		t.Fatalf("missing grading in request: %#v", req)
-	}
-	if req.Grading.PointValue != 1 {
-		t.Fatalf("point value = %d", req.Grading.PointValue)
-	}
-	if got := req.Grading.CorrectAnswers.Answers[0].Value; got != "4" {
-		t.Fatalf("correct answer = %q", got)
-	}
+	return gotBatch
 }
 
 func TestFormsDeleteQuestionValidationAndDryRun(t *testing.T) {
