@@ -387,3 +387,79 @@ func TestAPICallSendsGoogleAPIRequestToBaseURL(t *testing.T) {
 		t.Fatalf("relayed request path=%q format=%q host=%q auth=%q", gotPath, gotQuery, gotForwardedHost, gotAuth)
 	}
 }
+
+// TestAPICallGmailDeliveryMethodsDoNotReplayAfterServerError proves `api call`
+// makes one attempt for Discovery methods that deliver or store a message, so a
+// 5xx cannot turn into a second copy. messages.modify is a control: an ordinary
+// write must still get the transport's one 5xx retry, which also proves the
+// harness can observe a replay.
+func TestAPICallGmailDeliveryMethodsDoNotReplayAfterServerError(t *testing.T) {
+	setTestConfigHome(t)
+
+	const discovery = `{"rootUrl":"https://gmail.googleapis.com/","servicePath":"gmail/v1/users/","resources":{` +
+		`"messages":{"methods":{` +
+		`"send":{"id":"gmail.users.messages.send","httpMethod":"POST","path":"{userId}/messages/send","parameters":{"userId":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.send"]},` +
+		`"import":{"id":"gmail.users.messages.import","httpMethod":"POST","path":"{userId}/messages/import","parameters":{"userId":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.insert"]},` +
+		`"insert":{"id":"gmail.users.messages.insert","httpMethod":"POST","path":"{userId}/messages","parameters":{"userId":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.insert"]},` +
+		`"modify":{"id":"gmail.users.messages.modify","httpMethod":"POST","path":"{userId}/messages/{id}/modify","parameters":{"userId":{"location":"path","required":true},"id":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.modify"]}}},` +
+		`"drafts":{"methods":{` +
+		`"create":{"id":"gmail.users.drafts.create","httpMethod":"POST","path":"{userId}/drafts","parameters":{"userId":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.compose"]},` +
+		`"send":{"id":"gmail.users.drafts.send","httpMethod":"POST","path":"{userId}/drafts/send","parameters":{"userId":{"location":"path","required":true}},"scopes":["https://www.googleapis.com/auth/gmail.compose"]}}}}}`
+
+	cases := []struct {
+		method    string
+		params    string
+		wantCalls int32
+	}{
+		{method: "gmail.users.messages.send", params: `{"userId":"me"}`, wantCalls: 1},
+		{method: "gmail.users.drafts.send", params: `{"userId":"me"}`, wantCalls: 1},
+		{method: "gmail.users.drafts.create", params: `{"userId":"me"}`, wantCalls: 1},
+		{method: "gmail.users.messages.import", params: `{"userId":"me"}`, wantCalls: 1},
+		{method: "gmail.users.messages.insert", params: `{"userId":"me"}`, wantCalls: 1},
+		{method: "gmail.users.messages.modify", params: `{"userId":"me","id":"m1"}`, wantCalls: 2},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if strings.HasPrefix(r.URL.Path, "/discovery/") {
+					_, _ = fmt.Fprint(w, discovery)
+					return
+				}
+				if r.Method != http.MethodPost {
+					t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
+					http.NotFound(w, r)
+
+					return
+				}
+				if calls.Add(1) == 1 {
+					w.WriteHeader(http.StatusServiceUnavailable)
+					_, _ = fmt.Fprint(w, `{"error":{"code":503,"message":"backend error"}}`)
+
+					return
+				}
+				_, _ = fmt.Fprint(w, `{"id":"m1"}`)
+			}))
+			t.Cleanup(server.Close)
+			t.Setenv("GOG_DISCOVERY_BASE_URL", server.URL+"/discovery")
+
+			ctx := authclient.WithAccessToken(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), "test-token")
+			ctx, err := googleapi.WithAPIBaseURL(ctx, server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			call := &APICallCmd{API: "gmail", Version: "v1", Method: tc.method, ParamsJSON: tc.params, BodyJSON: `{}`, AllowWrite: true, NoCache: true}
+			runErr := call.Run(ctx, &RootFlags{Account: "a@b.com", Force: true})
+
+			if got := calls.Load(); got != tc.wantCalls {
+				t.Fatalf("%s POST attempts = %d, want %d; err=%v", tc.method, got, tc.wantCalls, runErr)
+			}
+			// One attempt must surface the 503; the replayed control must succeed.
+			if wantErr := tc.wantCalls == 1; (runErr != nil) != wantErr {
+				t.Fatalf("%s err = %v, want error: %t", tc.method, runErr, wantErr)
+			}
+		})
+	}
+}

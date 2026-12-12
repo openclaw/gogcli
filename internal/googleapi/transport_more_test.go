@@ -275,6 +275,18 @@ func TestRetryTransportRoundTripWithoutRetries(t *testing.T) {
 }
 
 func TestRetryTransportRefreshesAuthOnceForInsufficientScope403(t *testing.T) {
+	testRefreshesAuthOnceForInsufficientScope403(t, context.Background())
+}
+
+// The send-once marker skips only the 5xx replay; an insufficient-scope 403
+// rejects the request, so the token refresh and retry must still run.
+func TestRetryTransportRefreshesAuthForInsufficientScope403WithoutServerErrorRetries(t *testing.T) {
+	testRefreshesAuthOnceForInsufficientScope403(t, WithoutServerErrorRetries(context.Background()))
+}
+
+func testRefreshesAuthOnceForInsufficientScope403(t *testing.T, ctx context.Context) {
+	t.Helper()
+
 	tokenSource := &refreshableTestTokenSource{token: "stale-token"}
 	var gotBodies []string
 	calls := 0
@@ -319,7 +331,7 @@ func TestRetryTransportRefreshesAuthOnceForInsufficientScope403(t *testing.T) {
 		RefreshAuth:   tokenSource.ForceRefresh,
 	}
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://example.com", io.NopCloser(strings.NewReader("payload")))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://example.com", io.NopCloser(strings.NewReader("payload")))
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
@@ -858,5 +870,69 @@ func TestRetryTransportRoundTripError(t *testing.T) {
 
 	if err == nil {
 		t.Fatalf("expected error")
+	}
+}
+
+// TestRetryTransportWithoutServerErrorRetries proves the send-once marker
+// stops the 5xx replay (a 5xx does not prove the write was not applied) while
+// still retrying a rate-limit rejection, which Google returns before acting.
+func TestRetryTransportWithoutServerErrorRetries(t *testing.T) {
+	cases := []struct {
+		name      string
+		statuses  []int
+		wantCalls int
+		wantFinal int
+	}{
+		{name: "503 is not replayed", statuses: []int{http.StatusServiceUnavailable, http.StatusOK}, wantCalls: 1, wantFinal: http.StatusServiceUnavailable},
+		{name: "500 is not replayed", statuses: []int{http.StatusInternalServerError, http.StatusOK}, wantCalls: 1, wantFinal: http.StatusInternalServerError},
+		{name: "429 is still retried", statuses: []int{http.StatusTooManyRequests, http.StatusOK}, wantCalls: 2, wantFinal: http.StatusOK},
+		{name: "rate-limit 403 is still retried", statuses: []int{http.StatusForbidden, http.StatusOK}, wantCalls: 2, wantFinal: http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			base := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				status := tc.statuses[min(calls, len(tc.statuses)-1)]
+				calls++
+
+				if status == http.StatusForbidden {
+					return &http.Response{StatusCode: status, Header: make(http.Header), Body: rateLimit403Body("rateLimitExceeded")}, nil
+				}
+
+				return newTestResponse(status, "response"), nil
+			})
+			rt := &RetryTransport{
+				Base:          base,
+				MaxRetries429: 3,
+				MaxRetries5xx: 1,
+				BaseDelay:     time.Millisecond,
+			}
+			delays := recordBackoff(rt)
+
+			ctx := WithoutServerErrorRetries(context.Background())
+
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://example.com", strings.NewReader("payload"))
+			if err != nil {
+				t.Fatalf("new request: %v", err)
+			}
+
+			resp, err := rt.RoundTrip(req)
+			if err != nil {
+				t.Fatalf("round trip: %v", err)
+			}
+			_ = resp.Body.Close()
+
+			if resp.StatusCode != tc.wantFinal {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.wantFinal)
+			}
+
+			if calls != tc.wantCalls {
+				t.Fatalf("calls = %d, want %d", calls, tc.wantCalls)
+			}
+
+			if retried := tc.wantCalls > 1; retried != (len(*delays) > 0) {
+				t.Fatalf("waits = %v, want a backoff wait only before a retry", *delays)
+			}
+		})
 	}
 }

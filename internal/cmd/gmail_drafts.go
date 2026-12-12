@@ -11,6 +11,7 @@ import (
 
 	"github.com/openclaw/gogcli/internal/config"
 	"github.com/openclaw/gogcli/internal/gmailcontent"
+	"github.com/openclaw/gogcli/internal/googleapi"
 	"github.com/openclaw/gogcli/internal/mailmime"
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
@@ -284,7 +285,7 @@ func (c *GmailDraftsSendCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	msg, err := svc.Users.Drafts.Send("me", &gmail.Draft{Id: draftID}).Do()
+	msg, err := svc.Users.Drafts.Send("me", &gmail.Draft{Id: draftID}).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 	if err != nil {
 		return err
 	}
@@ -893,7 +894,7 @@ func (c *GmailDraftsCreateCmd) Run(ctx context.Context, flags *RootFlags) error 
 		return err
 	}
 
-	draft, err := svc.Users.Drafts.Create("me", &gmail.Draft{Message: msg}).Do()
+	draft, err := svc.Users.Drafts.Create("me", &gmail.Draft{Message: msg}).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 	if err != nil {
 		return err
 	}

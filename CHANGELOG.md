@@ -2,6 +2,8 @@
 
 ## 0.49.1 - Unreleased
 
+- Gmail: stop `send`, `reply`, `forward`, `drafts send`, `drafts create`/`reply`/`forward`, `import`, and `api call` on the matching Gmail methods from replaying the whole request after a Gmail server error (5xx), which could deliver the same email twice or leave a duplicate draft; rate-limit and auth retries, and resumable-upload chunk recovery, are unchanged. (#1383, #1384) Thanks @thomaswillner.
+
 ## 0.49.0 - 2026-12-09
 
 **Highlights:** Sort Gmail searches by newest matching messages, download Drive files through bounded MCP artifacts, and use Calendar labels and Docs dropdowns, with auth recovery improvements and tracking-worker security updates.

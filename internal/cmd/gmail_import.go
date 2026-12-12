@@ -74,7 +74,7 @@ func (c *GmailImportCmd) Run(ctx context.Context, flags *RootFlags) error {
 	call := svc.Users.Messages.Import("me", &gmail.Message{LabelIds: labelIDs}).
 		InternalDateSource(c.InternalDateSource).
 		Media(bytes.NewReader(raw), gapi.ContentType("message/rfc822")).
-		Context(ctx)
+		Context(googleapi.WithoutServerErrorRetries(ctx))
 	if c.NeverMarkSpam {
 		call = call.NeverMarkSpam(true)
 	}
