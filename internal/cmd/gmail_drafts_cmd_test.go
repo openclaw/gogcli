@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -2160,7 +2161,7 @@ func checkDraftPreservesAttachments(t *testing.T, extra ...string) {
 	defer srv.Close()
 
 	args := []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body"}
-	jsonOut := runDraftUpdate(t, srv, append(args, extra...))
+	jsonOut := runDraftUpdate(t, srv, slices.Concat(args, extra))
 
 	if !attBytesHit {
 		t.Fatal("expected attachment bytes to be fetched for preservation")
@@ -2227,7 +2228,7 @@ func checkDraftClearsAttachments(t *testing.T, extra ...string) {
 	defer srv.Close()
 
 	args := []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body", "--clear-attachments"}
-	jsonOut := runDraftUpdate(t, srv, append(args, extra...))
+	jsonOut := runDraftUpdate(t, srv, slices.Concat(args, extra))
 
 	if attBytesHit {
 		t.Fatal("did not expect attachment bytes to be fetched when clearing")
