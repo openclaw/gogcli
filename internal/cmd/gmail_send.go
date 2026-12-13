@@ -81,6 +81,7 @@ type sendMessageOptions struct {
 }
 
 func (c *GmailSendCmd) Run(ctx context.Context, flags *RootFlags) error {
+	c.Attach = nonEmptyAttachmentPaths(c.Attach)
 	if strings.TrimSpace(c.RawFile) != "" {
 		return c.runRaw(ctx, flags)
 	}

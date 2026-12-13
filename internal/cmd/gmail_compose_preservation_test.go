@@ -50,7 +50,7 @@ func TestGmailSend_ExplicitEmptyBodyWithAttachment(t *testing.T) {
 	emptyBody := writeTempFile(t, "empty.txt", "")
 	for _, bodyFlags := range [][]string{{"--body", ""}, {"--body-file", emptyBody}} {
 		t.Run(bodyFlags[0], func(t *testing.T) {
-			args := append([]string{"--json", "--account", "me@example.com", "gmail", "send", "--to", "printer@example.com", "--subject", "Print", "--attach", attachment}, bodyFlags...)
+			args := append([]string{"--json", "--account", "me@example.com", "gmail", "send", "--to", "printer@example.com", "--subject", "Print", "--attach=", "--attach", attachment}, bodyFlags...)
 			raw, _ := captureComposeRaw(t, args, "/gmail/v1/users/me/messages/send", mockReplySourceMessage)
 			msg, err := mail.ReadMessage(strings.NewReader(raw))
 			if err != nil {
@@ -75,7 +75,7 @@ func TestGmailSend_ExplicitEmptyBodyWithAttachment(t *testing.T) {
 			}
 		})
 	}
-	for _, flags := range [][]string{{"--attach", attachment}, {"--body", ""}, {"--body-file", emptyBody}} {
+	for _, flags := range [][]string{{"--attach", attachment}, {"--body", ""}, {"--body-file", emptyBody}, {"--body", "", "--attach="}} {
 		args := append([]string{"--json", "--dry-run", "gmail", "send", "--to", "printer@example.com", "--subject", "Print"}, flags...)
 		assertGmailComposeFailsFast(t, args, "--body", "required")
 	}

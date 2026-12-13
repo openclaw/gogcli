@@ -547,6 +547,7 @@ func TestGmailDraftsCreateCmd_WithFromAndReply(t *testing.T) {
 		"--from", "alias@example.com",
 		"--reply-to-message-id", "m1",
 		"--attach", attachPath,
+		"--attach=",
 	}, ctx, flags); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
@@ -2144,12 +2145,22 @@ func runDraftUpdate(t *testing.T, srv *httptest.Server, args []string) string {
 
 // Omitting --attach on update preserves the draft's existing attachments.
 func TestGmailDraftsUpdateCmd_PreservesAttachmentsWhenOmitted(t *testing.T) {
+	checkDraftPreservesAttachments(t)
+}
+
+func TestGmailDraftsUpdateCmd_PreservesAttachmentsWhenEmpty(t *testing.T) {
+	checkDraftPreservesAttachments(t, "--attach=", "--attach", "")
+}
+
+func checkDraftPreservesAttachments(t *testing.T, extra ...string) {
+	t.Helper()
 	var posted gmail.Draft
 	attBytesHit := false
 	srv := draftUpdateAttachmentServer(t, &posted, &attBytesHit)
 	defer srv.Close()
 
-	jsonOut := runDraftUpdate(t, srv, []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body"})
+	args := []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body"}
+	jsonOut := runDraftUpdate(t, srv, append(args, extra...))
 
 	if !attBytesHit {
 		t.Fatal("expected attachment bytes to be fetched for preservation")
@@ -2201,12 +2212,22 @@ func TestGmailDraftsUpdateCmd_PreservesAttachmentsWhenOmitted(t *testing.T) {
 
 // --clear-attachments drops the draft's existing attachments and skips the byte fetch.
 func TestGmailDraftsUpdateCmd_ClearAttachmentsRemovesThem(t *testing.T) {
+	checkDraftClearsAttachments(t)
+}
+
+func TestGmailDraftsUpdateCmd_ClearAttachmentsWithEmptyPath(t *testing.T) {
+	checkDraftClearsAttachments(t, "--attach=")
+}
+
+func checkDraftClearsAttachments(t *testing.T, extra ...string) {
+	t.Helper()
 	var posted gmail.Draft
 	attBytesHit := false
 	srv := draftUpdateAttachmentServer(t, &posted, &attBytesHit)
 	defer srv.Close()
 
-	jsonOut := runDraftUpdate(t, srv, []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body", "--clear-attachments"})
+	args := []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body", "--clear-attachments"}
+	jsonOut := runDraftUpdate(t, srv, append(args, extra...))
 
 	if attBytesHit {
 		t.Fatal("did not expect attachment bytes to be fetched when clearing")

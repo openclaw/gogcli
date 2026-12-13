@@ -698,7 +698,7 @@ func TestExecute_ChatMessagesSend_JSON(t *testing.T) {
 		if wrapUntrusted {
 			args = append(args, "--wrap-untrusted")
 		}
-		args = append(args, "chat", "messages", "send", "spaces/aaa", "--text", "hello", "--thread", "t1")
+		args = append(args, "chat", "messages", "send", "spaces/aaa", "--text", "hello", "--thread", "t1", "--attach=")
 		result := executeWithChatTestService(t, args, svc)
 		if result.err != nil {
 			t.Fatalf("Execute: %v", result.err)

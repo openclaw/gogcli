@@ -805,6 +805,7 @@ func messageFromMatchesAccount(msg *gmail.Message, account string) bool {
 }
 
 func (c *GmailDraftsCreateCmd) Run(ctx context.Context, flags *RootFlags) error {
+	c.Attach = nonEmptyAttachmentPaths(c.Attach)
 	if strings.TrimSpace(c.RawFile) != "" {
 		if conflict := c.rawModeConflict(); conflict != "" {
 			return usagef("--raw-file cannot be combined with %s", conflict)
@@ -930,6 +931,7 @@ type GmailDraftsUpdateCmd struct {
 }
 
 func (c *GmailDraftsUpdateCmd) Run(ctx context.Context, flags *RootFlags) error {
+	c.Attach = nonEmptyAttachmentPaths(c.Attach)
 	if strings.TrimSpace(c.RawFile) != "" {
 		return c.runRaw(ctx, flags)
 	}

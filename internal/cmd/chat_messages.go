@@ -317,7 +317,7 @@ func (c *ChatMessagesSendCmd) Run(ctx context.Context, flags *RootFlags) error {
 		Space:       c.Space,
 		Text:        c.Text,
 		Thread:      c.Thread,
-		Attachments: c.Attach,
+		Attachments: nonEmptyAttachmentPaths(c.Attach),
 	})
 	if err != nil {
 		return err
