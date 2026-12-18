@@ -262,3 +262,57 @@ func TestResolveRecurringInstanceIDFindsMatchOnLaterPage(t *testing.T) {
 		t.Fatalf("list calls = %d, want 2", listCalls.Load())
 	}
 }
+
+func TestMatchesOriginalStartAcrossOffsets(t *testing.T) {
+	event := &calendar.Event{
+		OriginalStartTime: &calendar.EventDateTime{DateTime: "2026-01-05T10:00:00-08:00"},
+		Start:             &calendar.EventDateTime{DateTime: "2026-01-05T10:00:00-08:00"},
+	}
+	if !matchesOriginalStart(event, "2026-01-05T18:00:00Z") {
+		t.Fatalf("expected match for same instant in a different offset")
+	}
+	if !matchesOriginalStart(event, " 2026-01-05T13:00:00-05:00 ") {
+		t.Fatalf("expected match for same instant in another offset")
+	}
+	if matchesOriginalStart(event, "2026-01-05T19:00:00Z") {
+		t.Fatalf("unexpected match for a different instant")
+	}
+}
+
+func TestResolveRecurringInstanceIDMatchesAcrossOffsets(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/calendars/primary/events/series-1/instances" {
+			w.Header().Set("Content-Type", "application/json")
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"items": []map[string]any{
+					{
+						"id": "series-1_20260105T180000Z",
+						"originalStartTime": map[string]any{
+							"dateTime": "2026-01-05T10:00:00-08:00",
+						},
+					},
+				},
+			})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer srv.Close()
+
+	svc, err := calendar.NewService(context.Background(),
+		option.WithoutAuthentication(),
+		option.WithHTTPClient(srv.Client()),
+		option.WithEndpoint(srv.URL+"/"),
+	)
+	if err != nil {
+		t.Fatalf("NewService: %v", err)
+	}
+
+	id, err := resolveRecurringInstanceID(context.Background(), svc, "primary", "series-1", "2026-01-05T18:00:00Z")
+	if err != nil {
+		t.Fatalf("resolveRecurringInstanceID: %v", err)
+	}
+	if id != "series-1_20260105T180000Z" {
+		t.Fatalf("id = %q, want series-1_20260105T180000Z", id)
+	}
+}

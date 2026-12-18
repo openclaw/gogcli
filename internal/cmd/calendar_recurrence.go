@@ -114,7 +114,33 @@ func matchesOriginalStart(event *calendar.Event, originalStart string) bool {
 			return true
 		}
 	}
+	// The API may report the instance in a different UTC offset than the
+	// caller used (e.g. the calendar's zone vs "Z"), so compare instants too.
+	want, ok := parseRFC3339Instant(originalStart)
+	if !ok {
+		return false
+	}
+	for _, edt := range []*calendar.EventDateTime{event.OriginalStartTime, event.Start} {
+		if edt == nil {
+			continue
+		}
+		if got, ok := parseRFC3339Instant(edt.DateTime); ok && got.Equal(want) {
+			return true
+		}
+	}
 	return false
+}
+
+func parseRFC3339Instant(value string) (time.Time, bool) {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return time.Time{}, false
+	}
+	parsed, err := time.Parse(time.RFC3339Nano, value)
+	if err != nil {
+		return time.Time{}, false
+	}
+	return parsed, true
 }
 
 func originalStartRange(originalStart string) (string, string, error) {
