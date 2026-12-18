@@ -2,6 +2,7 @@
 
 ## 0.49.1 - Unreleased
 
+- CI: use Node 26.15.1 for tracking worker checks and the documentation build to pick up the JSON.parse security fix (#1392). Thanks @joshavant.
 - CI: finish the Pages build/upload job before starting deployment, avoiding intermittent missing-artifact failures in the same-job workflow.
 - Search Console: normalize deprecated `searchType` inputs to `type` without sending both fields, and preserve the API's `scope` in JSON requests. (#1385) Thanks @adameq.
 - Dependencies: refresh Google and MCP clients, networking and telemetry libraries, Go build tooling, and tracking-worker tooling and security overrides; retain the Go 1.26 minimum and worker's 24-hour release cooldown. Build with Go 1.27.5 and test the minimum series with Go 1.26.12.
