@@ -698,7 +698,7 @@ func TestExecute_ChatMessagesSend_JSON(t *testing.T) {
 		if wrapUntrusted {
 			args = append(args, "--wrap-untrusted")
 		}
-		args = append(args, "chat", "messages", "send", "spaces/aaa", "--text", "hello", "--thread", "t1")
+		args = append(args, "chat", "messages", "send", "spaces/aaa", "--text", "hello", "--thread", "t1", "--attach=")
 		result := executeWithChatTestService(t, args, svc)
 		if result.err != nil {
 			t.Fatalf("Execute: %v", result.err)
@@ -730,7 +730,7 @@ func TestExecute_ChatMessagesSend_JSON(t *testing.T) {
 
 func TestExecute_ChatMessagesSend_WithAttachment(t *testing.T) {
 	dir := t.TempDir()
-	imgPath := filepath.Join(dir, "pic.png")
+	imgPath := filepath.Join(dir, "Photo, final.png")
 	if err := os.WriteFile(imgPath, []byte("\x89PNG\r\n\x1a\nfake"), 0o600); err != nil {
 		t.Fatalf("write temp image: %v", err)
 	}

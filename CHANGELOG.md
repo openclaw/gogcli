@@ -9,6 +9,7 @@
 - Gmail: stop `send`, `reply`, `forward`, `drafts send`, `drafts create`/`reply`/`forward`, `import`, and `api call` on the matching Gmail methods from replaying the whole request after a Gmail server error (5xx), which could deliver the same email twice or leave a duplicate draft; rate-limit and auth retries, and resumable-upload chunk recovery, are unchanged. (#1383, #1384) Thanks @thomaswillner.
 - Forms: keep commas inside repeated `forms add-question --option` and `--correct` values, so choices like "Yes, no problem" are no longer split into separate options. (#1372) Thanks @giuseppebisemi.
 - Chat: add stable `senderName` and `senderType` identifiers to message and thread JSON, so scripts can distinguish senders independently of display names. (#1373) Thanks @speedxy.
+- Gmail and Chat: preserve commas in file paths passed to `--attach` when sending messages or creating and updating drafts. Repeat `--attach` for multiple files. Thanks @remote-controlled-man.
 
 ## 0.49.0 - 2026-12-09
 
