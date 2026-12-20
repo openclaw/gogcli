@@ -2,6 +2,7 @@
 
 ## 0.49.1 - Unreleased
 
+- Contacts: prefer an exact match on any email address over an earlier prefix match in `contacts get`.
 - CI: use Node 26.15.1 for tracking worker checks and the documentation build to pick up the JSON.parse security fix (#1392). Thanks @joshavant.
 - CI: finish the Pages build/upload job before starting deployment, avoiding intermittent missing-artifact failures in the same-job workflow.
 - Search Console: normalize deprecated `searchType` inputs to `type` without sending both fields, and preserve the API's `scope` in JSON requests. (#1385) Thanks @adameq.

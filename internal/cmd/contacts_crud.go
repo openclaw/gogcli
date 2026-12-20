@@ -132,7 +132,7 @@ func (c *ContactsGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 			if r.Person == nil {
 				continue
 			}
-			if strings.EqualFold(primaryEmail(r.Person), identifier) {
+			if personHasEmail(r.Person, identifier) {
 				p = r.Person
 				break
 			}
