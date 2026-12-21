@@ -48,9 +48,3 @@ func TestResolveLabelIDs_ExactIDBeatsCaseFoldedName(t *testing.T) {
 		t.Fatalf("case-folded name did not resolve: %#v", got)
 	}
 }
-
-func TestFetchLabelIDToNameBehavior(t *testing.T) {
-	// Unit tests for the actual API call live in integration; here we just ensure
-	// the helper exists and returns a map. (Compile-time coverage.)
-	_ = fetchLabelIDToName
-}

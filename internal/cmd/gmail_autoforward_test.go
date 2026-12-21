@@ -4,14 +4,6 @@ import (
 	"testing"
 )
 
-func TestAutoForwardCommandExists(t *testing.T) {
-	// Unit tests for the actual API call live in integration; here we just ensure
-	// the command exists and is properly structured. (Compile-time coverage.)
-	_ = GmailAutoForwardCmd{}
-	_ = GmailAutoForwardGetCmd{}
-	_ = GmailAutoForwardUpdateCmd{}
-}
-
 func TestValidateDisposition(t *testing.T) {
 	tests := []struct {
 		name    string

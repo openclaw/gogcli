@@ -40,13 +40,6 @@ func (s *gmailWatchServer) watchProcessor() *gmailwatch.Processor {
 	return processor
 }
 
-func (s *gmailWatchServer) handlePush(ctx context.Context, payload gmailPushPayload) (*gmailHookPayload, error) {
-	return s.watchProcessor().Handle(ctx, gmailwatch.Notification{
-		HistoryID: payload.HistoryID,
-		MessageID: payload.MessageID,
-	})
-}
-
 func (s *gmailWatchServer) processGmailWatchPayload(ctx context.Context, payload gmailPushPayload) (*gmailWatchProcessedPayload, error) {
 	return s.watchProcessor().Process(ctx, gmailwatch.Notification{
 		HistoryID: payload.HistoryID,

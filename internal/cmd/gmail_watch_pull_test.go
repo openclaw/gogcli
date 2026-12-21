@@ -15,7 +15,6 @@ import (
 
 	"golang.org/x/oauth2"
 	"google.golang.org/api/gmail/v1"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/gmailwatch"
 	"github.com/openclaw/gogcli/internal/googleapi"
@@ -393,14 +392,7 @@ func newPullProcessorTestServer(t *testing.T, historyStatus int) (*gmailWatchSer
 		}
 	}))
 
-	gsvc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(gmailServer.Client()),
-		option.WithEndpoint(gmailServer.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	gsvc := newGmailServiceFromServer(t, gmailServer)
 
 	hookServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusNoContent)
@@ -416,7 +408,7 @@ func newPullProcessorTestServer(t *testing.T, historyStatus int) (*gmailWatchSer
 			MaxBodyBytes: defaultHookMaxBytes,
 		},
 		store:           store,
-		newService:      func(context.Context, string) (*gmail.Service, error) { return gsvc, nil },
+		newService:      fixedGoogleTestService(gsvc),
 		hookClient:      hookServer.Client(),
 		excludeLabelIDs: map[string]struct{}{},
 		logf:            func(string, ...any) {},
