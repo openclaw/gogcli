@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/api/option"
 	"google.golang.org/api/slides/v1"
 )
 
@@ -21,7 +20,9 @@ func TestSlidesTableCreate_BuildsCreateTableRequest(t *testing.T) {
 		switch {
 		case strings.HasSuffix(r.URL.Path, ":batchUpdate") && r.Method == http.MethodPost:
 			if err := json.NewDecoder(r.Body).Decode(&captured); err != nil {
-				t.Fatalf("decode batchUpdate: %v", err)
+				t.Errorf("decode batchUpdate: %v", err)
+				http.Error(w, "invalid batch", http.StatusBadRequest)
+				return
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"presentationId": "pres1",
@@ -30,7 +31,7 @@ func TestSlidesTableCreate_BuildsCreateTableRequest(t *testing.T) {
 				},
 			})
 		case strings.Contains(r.URL.Path, "/presentations/pres1") && r.Method == http.MethodGet:
-			resp := slidesPresGetResponse("", false)
+			resp := slidesPresGetResponse("")
 			resp["revisionId"] = "rev1"
 			_ = json.NewEncoder(w).Encode(resp)
 		default:
@@ -39,12 +40,7 @@ func TestSlidesTableCreate_BuildsCreateTableRequest(t *testing.T) {
 	}))
 	defer slidesSrv.Close()
 
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(), option.WithHTTPClient(slidesSrv.Client()), option.WithEndpoint(slidesSrv.URL+"/"))
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
-
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 	var stdout bytes.Buffer
 	ctx := withSlidesTestService(newCmdRuntimeOutputContext(t, &stdout, io.Discard), slidesSvc)
 	cmd := &SlidesTableCreateCmd{

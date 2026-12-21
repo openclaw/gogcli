@@ -31,33 +31,16 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return usage("empty presentationId")
 	}
 
-	// Resolve notes: --notes-file takes precedence over --notes
-	var notes string
-	if c.NotesFile != "" {
-		data, err := os.ReadFile(c.NotesFile)
-		if err != nil {
-			return fmt.Errorf("read notes file: %w", err)
-		}
-		notes = string(data)
-	} else {
-		notes = c.Notes
+	notes, _, err := resolveSlidesNotesInput(&c.Notes, c.NotesFile)
+	if err != nil {
+		return err
+	}
+	mimeType, err := slidesImageMIMEType(c.Image)
+	if err != nil {
+		return err
 	}
 
-	// Validate image format
-	ext := strings.ToLower(filepath.Ext(c.Image))
-	var mimeType string
-	switch ext {
-	case extPNG:
-		mimeType = mimePNG
-	case imageExtJPG, imageExtJPEG:
-		mimeType = imageMimeJPEG
-	case imageExtGIF:
-		mimeType = imageMimeGIF
-	default:
-		return usagef("unsupported image format %q (use PNG, JPG, or GIF)", ext)
-	}
-
-	if err := dryRunExit(ctx, flags, "slides.add-slide", map[string]any{
+	if err = dryRunExit(ctx, flags, "slides.add-slide", map[string]any{
 		"presentation_id": presentationID,
 		"image":           c.Image,
 		"mime_type":       mimeType,
@@ -67,12 +50,7 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	slidesSvc, err := slidesService(ctx, account)
+	account, slidesSvc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}
@@ -81,7 +59,6 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	// Upload image to Drive as a temporary file
 	imgFile, err := os.Open(c.Image)
 	if err != nil {
 		return fmt.Errorf("open image: %w", err)
@@ -96,7 +73,6 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return fmt.Errorf("upload image to Drive: %w", err)
 	}
 
-	// Clean up the temporary Drive file when done
 	defer func() {
 		_ = driveSvc.Files.Delete(driveFile.Id).Context(ctx).Do()
 	}()
@@ -112,7 +88,6 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 
 	imageURL := driveImageDownloadURL(driveFile.Id)
 
-	// Get presentation to read page size and current slide count
 	pres, err := slidesSvc.Presentations.Get(presentationID).Context(ctx).Do()
 	if err != nil {
 		return fmt.Errorf("get presentation: %w", err)
@@ -120,26 +95,14 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 
 	pageWidth := pres.PageSize.Width
 	pageHeight := pres.PageSize.Height
-	initialSlideCount := len(pres.Slides)
-
-	// Resolve insertion index from --before flag
-	var insertionIndex int64
-	useBefore := c.Before != ""
-	if useBefore {
-		found := false
-		for i, s := range pres.Slides {
-			if s.ObjectId == c.Before {
-				insertionIndex = int64(i)
-				found = true
-				break
-			}
-		}
-		if !found {
+	insertionIndex := len(pres.Slides)
+	if c.Before != "" {
+		_, insertionIndex = findSlidesPageByID(pres, c.Before)
+		if insertionIndex < 0 {
 			return fmt.Errorf("slide %q not found in presentation", c.Before)
 		}
 	}
 
-	// Generate a unique slide object ID
 	slideID := fmt.Sprintf("s_%d", time.Now().UnixNano())
 
 	createSlideReq := &slides.CreateSlideRequest{
@@ -148,8 +111,8 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 			PredefinedLayout: "BLANK",
 		},
 	}
-	if useBefore {
-		createSlideReq.InsertionIndex = insertionIndex
+	if c.Before != "" {
+		createSlideReq.InsertionIndex = int64(insertionIndex)
 		createSlideReq.ForceSendFields = []string{"InsertionIndex"}
 	}
 
@@ -182,7 +145,6 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return fmt.Errorf("create slide: %w", err)
 	}
 
-	// Add speaker notes if provided
 	if notes != "" {
 		// Re-fetch the presentation to get the notes page details
 		pres, err = slidesSvc.Presentations.Get(presentationID).Context(ctx).Do()
@@ -190,30 +152,8 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 			return fmt.Errorf("read back presentation: %w", err)
 		}
 
-		var notesObjectID string
-		for _, slide := range pres.Slides {
-			if slide.ObjectId != slideID {
-				continue
-			}
-			if np := slide.SlideProperties.NotesPage; np != nil {
-				// Prefer the direct property
-				if np.NotesProperties != nil {
-					notesObjectID = np.NotesProperties.SpeakerNotesObjectId
-				}
-				// Fallback: search page elements for BODY placeholder
-				if notesObjectID == "" {
-					for _, el := range np.PageElements {
-						if el.Shape != nil && el.Shape.Placeholder != nil &&
-							el.Shape.Placeholder.Type == placeholderTypeBody {
-							notesObjectID = el.ObjectId
-							break
-						}
-					}
-				}
-			}
-			break
-		}
-
+		slide, _ := findSlidesPageByID(pres, slideID)
+		notesObjectID := findSpeakerNotesObjectID(slide)
 		if notesObjectID == "" {
 			return fmt.Errorf("could not find speaker notes placeholder on new slide")
 		}
@@ -233,10 +173,7 @@ func (c *SlidesAddSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 		}
 	}
 
-	slideNum := initialSlideCount + 1
-	if useBefore {
-		slideNum = int(insertionIndex) + 1
-	}
+	slideNum := insertionIndex + 1
 	link := fmt.Sprintf("https://docs.google.com/presentation/d/%s/edit", presentationID)
 
 	if outfmt.IsJSON(ctx) {

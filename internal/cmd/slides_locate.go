@@ -54,11 +54,7 @@ func (c *SlidesLocateCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return usage("--occurrence must be > 0")
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := slidesService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}
