@@ -22,7 +22,7 @@ func TestKeyringLockForRingInDirUsesInjectedDirectory(t *testing.T) {
 	t.Parallel()
 
 	dir := t.TempDir()
-	ring := newFileSafeKeyring(keyring.NewArrayKeyring(nil))
+	ring := newFileSafeKeyringIn(keyring.NewArrayKeyring(nil), "")
 
 	lock, ok, err := keyringLockForRingInDir(ring, dir, 2*time.Second)
 	if err != nil {

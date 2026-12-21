@@ -38,13 +38,6 @@ const (
 	arrowsClose  = "::/arrows::"
 )
 
-// parseBlocks turns body markdown into top-level blocks. CommonMark parsing
-// is delegated to goldmark; slidey-specific directive blocks are recognized
-// by a thin line scanner before each ordinary markdown chunk is parsed.
-func parseBlocks(body string) []Block {
-	return parseBlocksWithIDs(body, "solid", &blockIDGenerator{})
-}
-
 func parseBlocksWithIDs(body string, defaultFAStyle string, ids *blockIDGenerator) []Block {
 	lines := strings.Split(body, "\n")
 	var out []Block
