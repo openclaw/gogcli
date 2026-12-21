@@ -135,6 +135,45 @@ func TestCollectExpressions_FileMissing(t *testing.T) {
 	}
 }
 
+func TestDocsSedDryRunImageSelectors(t *testing.T) {
+	var out strings.Builder
+	ctx := newCmdRuntimeOutputContext(t, &out, io.Discard)
+	cmd := DocsSedCmd{DocID: "example", Expressions: []string{
+		`s/!(*)/!(https:\/\/example.org\/replacement.png)/g`,
+		"s/![](*)//g",
+		"s/[unclosed/replacement/",
+	}}
+	if err := cmd.Run(ctx, &RootFlags{DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"1\timage\tok\t", "2\timage\tok\t", "3\tmanual\tERROR:"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("missing %q in %q", want, out.String())
+		}
+	}
+}
+
+func TestDocsSedFixtureDryRuns(t *testing.T) {
+	for _, file := range []string{"sed_legacy.sed", "v10_test.sed", "v10_table_ops.sed", "v11_test.sed", "v12_test.sed"} {
+		t.Run(file, func(t *testing.T) {
+			var out strings.Builder
+			ctx := newCmdRuntimeOutputContext(t, &out, io.Discard)
+			cmd := DocsSedCmd{DocID: "example", File: filepath.Join("..", "..", "testdata", file)}
+			if err := cmd.Run(ctx, &RootFlags{DryRun: true}); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(out.String(), " expressions parsed") || strings.Contains(out.String(), "dry-run: 0 expressions") {
+				t.Fatalf("no expressions parsed for %s", file)
+			}
+			for _, line := range strings.Split(out.String(), "\n") {
+				if strings.Contains(line, "\tERROR:") {
+					t.Errorf("invalid pattern: %s", line)
+				}
+			}
+		})
+	}
+}
+
 func sedInputTestContext(t *testing.T, input string) context.Context {
 	t.Helper()
 	return newCmdRuntimeIOContext(t, strings.NewReader(input), io.Discard, io.Discard)

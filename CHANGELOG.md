@@ -2,6 +2,7 @@
 
 ## 0.49.1 - Unreleased
 
+- Docs: accept all-image selectors such as `!(*)` in `docs sed --dry-run` while still reporting malformed text patterns.
 - Gmail and Chat: keep commas in attachment paths for sends and Gmail draft changes. Repeat `--attach` once per file instead of using comma lists. Empty values preserve existing draft attachments. (#1388) Thanks @remote-controlled-man.
 - Sheets: quote whole-tab A1 references to distinguish tab titles from cells and named ranges. (#1389) Thanks @remote-controlled-man.
 - Contacts: prefer an exact match on any email address over an earlier prefix match in `contacts get`. (#1393) Thanks @remote-controlled-man.
