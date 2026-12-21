@@ -622,13 +622,14 @@ func TestAuthAddCmd_GmailScopeReadonly(t *testing.T) {
 	}
 }
 
-func TestAuthAddCmd_GmailSendingScopes(t *testing.T) {
+func TestAuthAddCmd_LimitedGmailScopes(t *testing.T) {
 	for _, tc := range []struct {
 		mode string
-		read bool
+		want []string
 	}{
-		{mode: "send"},
-		{mode: "read-send", read: true},
+		{"send", []string{"https://www.googleapis.com/auth/gmail.send"}},
+		{"read-send", []string{"https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"}},
+		{"modify", []string{"https://www.googleapis.com/auth/gmail.modify"}},
 	} {
 		t.Run(tc.mode, func(t *testing.T) {
 			openSecretsStore, authorizeGoogle, ensureKeychainAccess, fetchAuthorizedIdentity := defaultAuthTestOperations()
@@ -657,27 +658,13 @@ func TestAuthAddCmd_GmailSendingScopes(t *testing.T) {
 					}
 				})
 			})
-			for _, want := range []string{
-				"https://www.googleapis.com/auth/gmail.send",
-				"openid",
-				"email",
-				"https://www.googleapis.com/auth/userinfo.email",
-			} {
-				if !containsStringInSlice(gotOpts.Scopes, want) {
-					t.Fatalf("missing %q in %v", want, gotOpts.Scopes)
-				}
+			want := append([]string{"openid", "email", "https://www.googleapis.com/auth/userinfo.email"}, tc.want...)
+			if len(gotOpts.Scopes) != len(want) {
+				t.Fatalf("scopes = %v, want %v", gotOpts.Scopes, want)
 			}
-			if got := containsStringInSlice(gotOpts.Scopes, "https://www.googleapis.com/auth/gmail.readonly"); got != tc.read {
-				t.Fatalf("gmail.readonly = %t, want %t; scopes = %v", got, tc.read, gotOpts.Scopes)
-			}
-			for _, unwanted := range []string{
-				"https://mail.google.com/",
-				"https://www.googleapis.com/auth/gmail.modify",
-				"https://www.googleapis.com/auth/gmail.settings.basic",
-				"https://www.googleapis.com/auth/gmail.settings.sharing",
-			} {
-				if containsStringInSlice(gotOpts.Scopes, unwanted) {
-					t.Fatalf("unexpected %q in %v", unwanted, gotOpts.Scopes)
+			for _, scope := range want {
+				if !containsStringInSlice(gotOpts.Scopes, scope) {
+					t.Fatalf("missing %q in %v", scope, gotOpts.Scopes)
 				}
 			}
 			if !gotOpts.DisableIncludeGrantedScopes {
@@ -687,8 +674,8 @@ func TestAuthAddCmd_GmailSendingScopes(t *testing.T) {
 	}
 }
 
-func TestAuthAddCmd_ReadonlyRejectsGmailSendingScopes(t *testing.T) {
-	for _, mode := range []string{"send", "read-send"} {
+func TestAuthAddCmd_ReadonlyRejectsGmailWriteScopes(t *testing.T) {
+	for _, mode := range []string{"modify", "send", "read-send"} {
 		t.Run(mode, func(t *testing.T) {
 			err := Execute([]string{"auth", "add", "user@example.com", "--services", "gmail", "--readonly", "--gmail-scope", mode})
 			var exitErr *ExitError

@@ -45,7 +45,7 @@ func parseServiceAccountJSON(data []byte) (serviceAccountJSONInfo, error) {
 }
 
 type AuthServiceAccountSetCmd struct {
-	GmailScope string `name:"gmail-scope" help:"Persist a Gmail scope preset: full|readonly|send|read-send"`
+	GmailScope string `name:"gmail-scope" help:"Persist a Gmail scope preset: full|readonly|send|read-send|modify"`
 	DWDScopes  string `name:"dwd-scopes" help:"Validate Gmail preset against this comma-separated Admin console DWD scope list (offline)"`
 	Email      string `arg:"" name:"email" help:"Email to impersonate (Workspace user email)" required:""`
 	Key        string `name:"key" help:"Path to service account JSON key file, or '-' for stdin"`

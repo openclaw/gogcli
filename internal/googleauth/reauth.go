@@ -270,9 +270,9 @@ func hasLimitedGmailGrant(scopes []string) bool {
 
 	for _, scope := range scopes {
 		switch scope {
-		case gmailPrefix + "send", gmailPrefix + "readonly":
+		case gmailPrefix + "send", gmailPrefix + "readonly", gmailModifyScope:
 			limited = true
-		case "https://mail.google.com/", gmailPrefix + "modify", gmailPrefix + "compose":
+		case "https://mail.google.com/":
 			return false
 		default:
 			if strings.HasPrefix(scope, gmailPrefix+"settings.") {

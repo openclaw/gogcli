@@ -2,6 +2,8 @@
 
 ## 0.49.1 - Unreleased
 
+- Chat: show `lastActiveTime` when available and sort spaces newest first with `chat spaces list --all --sort recent`. (#1379) Thanks @Atcold.
+- Auth: request Gmail mailbox modification without settings scopes with `--gmail-scope modify`, including on reauthorization and service accounts. (#1390) Thanks @ellingtonsp.
 - Dependencies: update Google clients, MCP, Markdown parsing, tracking worker tooling, and CI actions while keeping Go 1.26 support and the worker’s 24-hour release cooldown.
 
 - CI: use Node 26.15.1 for tracking worker checks and the documentation build to pick up the JSON.parse security fix (#1392). Thanks @joshavant.

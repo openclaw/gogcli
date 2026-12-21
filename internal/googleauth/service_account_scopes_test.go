@@ -11,6 +11,7 @@ func TestServiceAccountGmailPresets(t *testing.T) {
 		want []string
 	}{
 		{GmailScopeReadonly, []string{"https://www.googleapis.com/auth/gmail.readonly"}},
+		{"modify", []string{"https://www.googleapis.com/auth/gmail.modify"}},
 		{GmailScopeSend, []string{"https://www.googleapis.com/auth/gmail.send"}},
 		{GmailScopeReadSend, []string{"https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"}},
 	} {

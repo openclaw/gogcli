@@ -116,6 +116,21 @@ configure billing. Credentials still need the command's API scopes; for example,
 ADC Calendar credentials need an appropriate Calendar scope independently of the
 quota project.
 
+## Gmail mailbox access
+
+To manage labels and drafts without requesting the two Gmail settings scopes,
+use the `modify` preset. Preview the requested scopes offline with this command.
+
+```bash
+gog auth add user@example.org --services gmail --gmail-scope modify --dry-run --json
+```
+
+Omit `--dry-run` to authorize. The preset requests `gmail.modify` plus identity
+scopes. It disables merging prior grants during authorization and automatic
+reauthorization. Google allows sending mail with `gmail.modify`. Use
+`--gmail-no-send` on gog commands to block sends locally. The flag does not
+restrict what another client can do with the same token.
+
 ## Workspace service accounts
 
 Workspace Admin, group, org-unit, and Keep automation commonly run through a
@@ -136,7 +151,7 @@ gog auth service-account set sender@example.com --key service-account.json \
 gog auth service-account status sender@example.com --json
 ```
 
-`--gmail-scope` accepts `full`, `readonly`, `send`, or `read-send`, with the same
+`--gmail-scope` accepts `full`, `readonly`, `send`, `read-send`, or `modify`, with the same
 Gmail scope sets as `auth add`. Gmail token exchanges use that exact stored set;
 other services keep their existing scopes. Keys without a preset retain the
 previous full Gmail scope set. Re-register with `--gmail-scope full` to restore it.

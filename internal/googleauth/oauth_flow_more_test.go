@@ -94,7 +94,7 @@ func TestAuthURLParams(t *testing.T) {
 func TestLimitedGmailOAuthURLPreservesExactScopes(t *testing.T) {
 	t.Parallel()
 
-	for _, mode := range []GmailScopeMode{GmailScopeSend, GmailScopeReadSend} {
+	for _, mode := range []GmailScopeMode{"modify", GmailScopeSend, GmailScopeReadSend} {
 		t.Run(string(mode), func(t *testing.T) {
 			t.Parallel()
 

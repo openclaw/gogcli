@@ -20,7 +20,7 @@ func ServiceAccountGmailScopes(data []byte) (GmailScopeMode, []string, error) {
 	}
 
 	switch metadata.Mode {
-	case GmailScopeFull, GmailScopeReadonly, GmailScopeSend, GmailScopeReadSend:
+	case GmailScopeFull, GmailScopeReadonly, GmailScopeSend, GmailScopeReadSend, GmailScopeModify:
 		scopes, err := gmailScopesWithOptions(ScopeOptions{GmailScope: metadata.Mode})
 		return metadata.Mode, scopes, err
 	default:

@@ -19,7 +19,7 @@ gog --readonly calendar events --today --json
 gog --readonly drive audit sharing --parent <folderId> --json
 ```
 
-For least-privilege Gmail authorization, use `gog auth add you@example.com --services gmail --gmail-scope send` for sending only, or `--gmail-scope read-send` to also read messages without mailbox-modification or settings-management permissions.
+For least-privilege Gmail authorization, use `gog auth add you@example.com --services gmail --gmail-scope send` for sending only, or `--gmail-scope read-send` to also read messages without mailbox-modification or settings-management permissions. For mailbox changes without the settings scopes, use [`--gmail-scope modify`](docs/auth-clients.md#gmail-mailbox-access).
 
 ## Google's AI agent rules
 
@@ -111,7 +111,7 @@ points; the [examples](docs/examples.md) and generated
 | Workspace administration | `gog admin`, `gog groups`, `gog keep` |
 | Discovery API fallback | `gog api describe`, `gog api call` |
 
-For sender matching in Chat scripts, see [Chat sender identity](docs/chat-output.md).
+For sender identity and sorting spaces by activity, see [Chat output](docs/chat-output.md).
 
 Generic API commands support service-hosted Discovery documents such as Meet v2
 when the default central Directory returns 404. Explicit
