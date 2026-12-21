@@ -86,7 +86,7 @@ func (c *ClassroomCoursesListCmd) Run(ctx context.Context, flags *RootFlags) err
 	if err != nil {
 		return err
 	}
-	courses = nonNilClassroomItems(courses)
+	courses = nonNilSlice(courses)
 
 	if outfmt.IsJSON(ctx) {
 		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
@@ -109,7 +109,7 @@ func (c *ClassroomCoursesListCmd) Run(ctx context.Context, flags *RootFlags) err
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactClassroomRows(courses),
+		compactRows(courses),
 		classroomCourseColumns(),
 	); err != nil {
 		return err

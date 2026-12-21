@@ -103,3 +103,22 @@ func nonNilSlice[T any](s []T) []T {
 	}
 	return s
 }
+
+// compactRows drops nil API entries without changing the source slice used for JSON.
+func compactRows[T any](rows []*T) []*T {
+	filtered := make([]*T, 0, len(rows))
+	for _, row := range rows {
+		if row != nil {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered
+}
+
+func accountResourceID(resource string) string {
+	resource = strings.TrimSpace(resource)
+	if i := strings.LastIndex(resource, "/"); i >= 0 && i+1 < len(resource) {
+		return resource[i+1:]
+	}
+	return resource
+}

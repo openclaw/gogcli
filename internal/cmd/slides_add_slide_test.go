@@ -232,11 +232,11 @@ func TestSlidesAddSlide_WithNotes(t *testing.T) {
 }
 
 func TestSlidesAddSlide_RetriesImageFetchAndUsesDownloadURL(t *testing.T) {
-	origRetryDelays := docsImageInsertRetryDelays
+	origRetryDelays := imageInsertRetryDelays
 	t.Cleanup(func() {
-		docsImageInsertRetryDelays = origRetryDelays
+		imageInsertRetryDelays = origRetryDelays
 	})
-	docsImageInsertRetryDelays = []time.Duration{0}
+	imageInsertRetryDelays = []time.Duration{0}
 
 	var batchUpdateCount int
 	var createImageURL string

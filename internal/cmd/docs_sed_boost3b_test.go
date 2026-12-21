@@ -11,10 +11,6 @@ import (
 	"github.com/openclaw/gogcli/internal/docssed"
 )
 
-// =============================================================================
-// fillTableCells coverage
-// =============================================================================
-
 func TestFillTableCells_WithContent(t *testing.T) {
 	// Create a doc with a table that has cells starting near index 2
 	table := makeTable(2, 2)
@@ -56,10 +52,6 @@ func TestFillTableCells_NoMatchingTable(t *testing.T) {
 	err := cmd.fillTableCells(context.Background(), svc, "test-doc", 1, spec)
 	assert.NoError(t, err) // nil table = skip
 }
-
-// =============================================================================
-// runTableCreate coverage
-// =============================================================================
 
 func TestRunTableCreate(t *testing.T) {
 	doc := buildDoc(para(plain("PLACEHOLDER")))
@@ -122,10 +114,6 @@ func TestRunTableCreate_NoMatch(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// Integration: brace expression through full pipeline
-// =============================================================================
-
 func TestSedIntegration_BraceFormatting(t *testing.T) {
 	doc := buildDoc(para(plain("highlight this")))
 	reqs := runSedIntegration(t, doc, "s/highlight/{b,c=red}highlight/", nil)
@@ -137,10 +125,6 @@ func TestSedIntegration_BraceHeading(t *testing.T) {
 	reqs := runSedIntegration(t, doc, "s/Title Text/{h1}Title Text/", nil)
 	assert.NotEmpty(t, reqs)
 }
-
-// =============================================================================
-// Integration: batch with table create
-// =============================================================================
 
 func TestSedIntegration_BatchTableCreate(t *testing.T) {
 	doc := buildDoc(para(plain("TABLE1 and TABLE2")))
@@ -157,10 +141,6 @@ func TestSedIntegration_BatchTableCreate(t *testing.T) {
 	assert.Equal(t, 2, tableInserts)
 }
 
-// =============================================================================
-// runTableOp with replacement (not delete)
-// =============================================================================
-
 func TestRunTableOp_AllTables(t *testing.T) {
 	doc := buildDocWithTable("pre", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "post")
 	svc, cleanup := newSedTestServer(t, doc)
@@ -174,10 +154,6 @@ func TestRunTableOp_AllTables(t *testing.T) {
 	err := cmd.runTableOp(ctx, u, "", "test-doc-id", expr)
 	assert.NoError(t, err)
 }
-
-// =============================================================================
-// runTableWildcardReplace — column wildcard
-// =============================================================================
 
 func TestRunTableCellReplace_WildcardCol(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
@@ -220,10 +196,6 @@ func TestRunTableCellReplace_WildcardTableValidationIsUsage(t *testing.T) {
 	assert.Equal(t, 2, ExitCode(err))
 }
 
-// =============================================================================
-// runTableMerge — more paths (unmerge, split)
-// =============================================================================
-
 func TestRunTableMerge_Unmerge(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
 	svc, cleanup := newSedTestServer(t, doc)
@@ -263,10 +235,6 @@ func TestRunTableMerge_InvalidCoordinatesAreUsage(t *testing.T) {
 	assert.Equal(t, 2, ExitCode(err))
 }
 
-// =============================================================================
-// runBatch — image expression path
-// =============================================================================
-
 func TestRunBatch_ImageExpressions(t *testing.T) {
 	doc := buildDoc(para(plain("LOGO here")))
 	svc, cleanup := newSedTestServer(t, doc)
@@ -282,10 +250,6 @@ func TestRunBatch_ImageExpressions(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// processFootnotes coverage
-// =============================================================================
-
 func TestProcessFootnotes_Empty(t *testing.T) {
 	doc := &docs.Document{DocumentId: "test-doc"}
 	svc, cleanup := newSedTestServer(t, doc)
@@ -294,10 +258,6 @@ func TestProcessFootnotes_Empty(t *testing.T) {
 	err := processFootnotes(context.Background(), svc, "test-doc", nil)
 	assert.NoError(t, err)
 }
-
-// =============================================================================
-// applyBreakPhase coverage
-// =============================================================================
 
 func TestApplyBreakPhase_NilBrace(t *testing.T) {
 	expr := sedExpr{pattern: "foo", replacement: "bar"}
@@ -340,10 +300,6 @@ func TestApplyBreakPhase_WithBreak(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// runInsertAroundMatch — with global flag
-// =============================================================================
-
 func TestRunInsertAroundMatch_GlobalAppend(t *testing.T) {
 	doc := &docs.Document{
 		DocumentId: "test-doc",
@@ -374,13 +330,9 @@ func TestRunInsertAroundMatch_GlobalAppend(t *testing.T) {
 	u := sedTestUI()
 	expr, _ := parseAICommand("a/target/appended text/", 'a')
 	expr.global = true
-	err := cmd.runAppendCommand(ctx, u, "", "test-doc", expr)
+	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
-
-// =============================================================================
-// parseSedExpr — more coverage for edge cases
-// =============================================================================
 
 func TestParseFullExpr_AllCommands(t *testing.T) {
 	tests := []struct {
@@ -412,10 +364,6 @@ func TestParseFullExpr_AllCommands(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// Integration: batch with all expression types
-// =============================================================================
-
 func TestSedIntegration_BatchAllTypes(t *testing.T) {
 	doc := buildDocWithTable("hello world target", 2, 2,
 		[][]string{{"old", "keep"}, {"keep", "keep"}}, "footer")
@@ -442,10 +390,6 @@ func TestSedIntegration_BatchAllTypes(t *testing.T) {
 	assert.NotEmpty(t, captured)
 }
 
-// =============================================================================
-// runBatch — manual with image pattern in pattern field
-// =============================================================================
-
 func TestRunBatch_ImagePattern(t *testing.T) {
 	doc := buildDocWithInlineImage()
 	svc, cleanup := mockDocsServerWithImages(t, doc)
@@ -461,10 +405,6 @@ func TestRunBatch_ImagePattern(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// runNative coverage
-// =============================================================================
-
 func TestRunNative(t *testing.T) {
 	doc := &docs.Document{DocumentId: "test-doc"}
 	svc, cleanup := newSedTestServer(t, doc)
@@ -476,10 +416,6 @@ func TestRunNative(t *testing.T) {
 	err := cmd.runNative(ctx, u, "", "test-doc", "foo", "bar")
 	assert.NoError(t, err)
 }
-
-// =============================================================================
-// Run — DryRun with multiple expressions
-// =============================================================================
 
 func TestSedIntegration_DryRunMulti(t *testing.T) {
 	doc := buildDoc(para(plain("hello world")))
@@ -501,10 +437,6 @@ func TestSedIntegration_DryRunMulti(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// runDeleteCommand — delete in table
-// =============================================================================
-
 func TestRunDeleteCommand_InTable(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"delete me", "keep"}, {"keep", "keep"}}, "")
 	svc, cleanup := newSedTestServer(t, doc)
@@ -518,10 +450,6 @@ func TestRunDeleteCommand_InTable(t *testing.T) {
 	err = cmd.runDeleteCommand(ctx, u, "", "test-doc-id", expr)
 	assert.NoError(t, err)
 }
-
-// =============================================================================
-// runTransliterate — edge cases
-// =============================================================================
 
 func TestRunTransliterate_NoMatch(t *testing.T) {
 	doc := &docs.Document{

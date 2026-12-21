@@ -93,7 +93,7 @@ func (c *GmailDraftsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactGmailRows(drafts),
+		compactRows(drafts),
 		gmailDraftColumns(),
 	); err != nil {
 		return err

@@ -42,7 +42,7 @@ func (c *GmailSendAsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err != nil {
 		return err
 	}
-	sendAs := normalizeGmailSettingsItems(resp.SendAs)
+	sendAs := nonNilSlice(resp.SendAs)
 
 	if outfmt.IsJSON(ctx) {
 		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{"sendAs": sendAs})

@@ -78,16 +78,6 @@ func chatReactionColumns() []outfmt.Column[*chat.Reaction] {
 	}
 }
 
-func compactChatRows[T any](rows []*T) []*T {
-	filtered := make([]*T, 0, len(rows))
-	for _, row := range rows {
-		if row != nil {
-			filtered = append(filtered, row)
-		}
-	}
-	return filtered
-}
-
 func compactChatThreadRows(rows []*chatMessageThreadItem) []*chatMessageThreadItem {
 	filtered := make([]*chatMessageThreadItem, 0, len(rows))
 	for _, row := range rows {

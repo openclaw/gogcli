@@ -1,6 +1,7 @@
 package drivereport
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"sort"
@@ -179,30 +180,8 @@ func compareSummary(left, right Summary, sortBy string) int {
 	case "path":
 		return strings.Compare(left.Path, right.Path)
 	case "files":
-		return compareInt(left.Files, right.Files)
+		return cmp.Compare(left.Files, right.Files)
 	default:
-		return compareInt64(left.Size, right.Size)
-	}
-}
-
-func compareInt(left, right int) int {
-	switch {
-	case left < right:
-		return -1
-	case left > right:
-		return 1
-	default:
-		return 0
-	}
-}
-
-func compareInt64(left, right int64) int {
-	switch {
-	case left < right:
-		return -1
-	case left > right:
-		return 1
-	default:
-		return 0
+		return cmp.Compare(left.Size, right.Size)
 	}
 }

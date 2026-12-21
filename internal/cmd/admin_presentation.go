@@ -69,16 +69,6 @@ func adminOrgUnitColumns() []outfmt.Column[*admin.OrgUnit] {
 	}
 }
 
-func nonNilAdminRows[T any](rows []*T) []*T {
-	filtered := make([]*T, 0, len(rows))
-	for _, row := range rows {
-		if row != nil {
-			filtered = append(filtered, row)
-		}
-	}
-	return filtered
-}
-
 func truncateAdminDescription(description string) string {
 	if len(description) <= 50 {
 		return description

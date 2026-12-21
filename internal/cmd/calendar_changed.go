@@ -205,7 +205,7 @@ func (c *CalendarChangedCmd) writeOutput(ctx context.Context, events []*eventWit
 		u.Err().Println("No events")
 		return failEmptyExit(c.FailEmpty)
 	}
-	return outfmt.WriteTable(ctx, stdoutWriter(ctx), compactCalendarRows(events), changedEventColumns(includeCalendar, c.Weekday, c.Location))
+	return outfmt.WriteTable(ctx, stdoutWriter(ctx), compactRows(events), changedEventColumns(includeCalendar, c.Weekday, c.Location))
 }
 
 func changedEventColumns(includeCalendar, showWeekday, showLocation bool) []outfmt.Column[*eventWithCalendar] {

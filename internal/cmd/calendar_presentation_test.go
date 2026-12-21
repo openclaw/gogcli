@@ -180,13 +180,3 @@ func TestCalendarEventPresentationSchemas(t *testing.T) {
 		)
 	})
 }
-
-func TestCompactCalendarRows(t *testing.T) {
-	t.Parallel()
-
-	event := &eventWithCalendar{Event: &calendar.Event{Id: "event1"}}
-	rows := compactCalendarRows([]*eventWithCalendar{nil, event, nil})
-	if len(rows) != 1 || rows[0] != event {
-		t.Fatalf("rows = %#v, want only event1", rows)
-	}
-}

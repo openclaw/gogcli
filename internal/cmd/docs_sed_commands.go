@@ -10,8 +10,6 @@ import (
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
-// fetchDoc creates a Docs service and fetches the document. Used by command implementations
-// that need the full document structure (delete, append, insert).
 func fetchDoc(ctx context.Context, account, id string) (*docs.Service, *docs.Document, error) {
 	docsSvc, err := docsService(ctx, account)
 	if err != nil {
@@ -58,18 +56,7 @@ func (c *DocsSedCmd) runDeleteCommand(ctx context.Context, u *ui.UI, account, id
 	return sedOutputOK(ctx, u, id, sedOutputKV{Key: "deleted", Value: fmt.Sprintf("%d lines", len(mutations))})
 }
 
-// runAppendCommand executes an a/pattern/text/ command, inserting text after each matching line.
-func (c *DocsSedCmd) runAppendCommand(ctx context.Context, u *ui.UI, account, id string, expr sedExpr) error {
-	return c.runInsertAroundMatch(ctx, u, account, id, expr, false)
-}
-
-// runInsertCommand executes an i/pattern/text/ command, inserting text before each matching line.
-func (c *DocsSedCmd) runInsertCommand(ctx context.Context, u *ui.UI, account, id string, expr sedExpr) error {
-	return c.runInsertAroundMatch(ctx, u, account, id, expr, true)
-}
-
-// runInsertAroundMatch implements both append-after and insert-before matching lines.
-func (c *DocsSedCmd) runInsertAroundMatch(ctx context.Context, u *ui.UI, account, id string, expr sedExpr, before bool) error {
+func (c *DocsSedCmd) runInsertAroundMatch(ctx context.Context, u *ui.UI, account, id string, expr sedExpr) error {
 	planner, err := docssed.NewParagraphPlanner(semanticExpressionFromSedExpr(expr))
 	if err != nil {
 		return err
@@ -79,6 +66,7 @@ func (c *DocsSedCmd) runInsertAroundMatch(ctx context.Context, u *ui.UI, account
 	if err != nil {
 		return err
 	}
+	before := expr.command == 'i'
 	resultKey := "appended"
 	if before {
 		resultKey = "inserted"
@@ -193,89 +181,43 @@ func buildAddressMutationRequests(mutations []docssed.AddressMutation, tabID str
 	return requests
 }
 
-// runAddressedDelete deletes paragraphs by address (number or range).
-func (c *DocsSedCmd) runAddressedDelete(ctx context.Context, u *ui.UI, account, id, tabID string, expr sedExpr) error {
+func (c *DocsSedCmd) runAddressedEdit(ctx context.Context, u *ui.UI, account, id string, expr sedExpr) error {
 	docsSvc, err := docsService(ctx, account)
 	if err != nil {
 		return err
 	}
-
-	pm, err := fetchAndBuildMap(ctx, docsSvc, id, tabID)
+	pm, err := fetchAndBuildMap(ctx, docsSvc, id, c.Tab)
 	if err != nil {
 		return err
 	}
-
 	elements := addressElements(pm.Paragraphs)
 	targets, err := docssed.ResolveAddress(expr.addr, elements)
 	if err != nil {
 		return err
 	}
-	mutations := docssed.PlanAddressedDelete(elements, targets)
+
+	var mutations []docssed.AddressMutation
+	var action, resultKey string
+	switch expr.command {
+	case 'd':
+		mutations = docssed.PlanAddressedDelete(elements, targets)
+		action, resultKey = "delete", "deleted"
+	case 'a':
+		mutations = docssed.PlanAddressedAppend(targets, expr.replacement)
+		action, resultKey = "append", "appended"
+	case 'i':
+		mutations = docssed.PlanAddressedInsert(targets, expr.replacement)
+		action, resultKey = "insert", "inserted"
+	}
+
 	requests := buildAddressMutationRequests(mutations, pm.TabID)
-
-	if len(requests) == 0 {
-		return sedOutputOK(ctx, u, id, sedOutputKV{Key: "deleted", Value: "0"})
+	if expr.command == 'd' && len(requests) == 0 {
+		return sedOutputOK(ctx, u, id, sedOutputKV{Key: resultKey, Value: "0"})
 	}
-
 	if _, err := batchUpdate(ctx, docsSvc, id, requests); err != nil {
-		return fmt.Errorf("batch update (addressed delete): %w", err)
+		return fmt.Errorf("batch update (addressed %s): %w", action, err)
 	}
-
-	return sedOutputOK(ctx, u, id, sedOutputKV{Key: "deleted", Value: fmt.Sprintf("%d paragraphs", len(targets))})
-}
-
-// runAddressedAppend inserts text after the addressed paragraph(s).
-func (c *DocsSedCmd) runAddressedAppend(ctx context.Context, u *ui.UI, account, id, tabID string, expr sedExpr) error {
-	docsSvc, err := docsService(ctx, account)
-	if err != nil {
-		return err
-	}
-
-	pm, err := fetchAndBuildMap(ctx, docsSvc, id, tabID)
-	if err != nil {
-		return err
-	}
-
-	elements := addressElements(pm.Paragraphs)
-	targets, err := docssed.ResolveAddress(expr.addr, elements)
-	if err != nil {
-		return err
-	}
-	mutations := docssed.PlanAddressedAppend(targets, expr.replacement)
-	requests := buildAddressMutationRequests(mutations, pm.TabID)
-
-	if _, err := batchUpdate(ctx, docsSvc, id, requests); err != nil {
-		return fmt.Errorf("batch update (addressed append): %w", err)
-	}
-
-	return sedOutputOK(ctx, u, id, sedOutputKV{Key: "appended", Value: fmt.Sprintf("%d paragraphs", len(targets))})
-}
-
-// runAddressedInsert inserts text before the addressed paragraph(s).
-func (c *DocsSedCmd) runAddressedInsert(ctx context.Context, u *ui.UI, account, id, tabID string, expr sedExpr) error {
-	docsSvc, err := docsService(ctx, account)
-	if err != nil {
-		return err
-	}
-
-	pm, err := fetchAndBuildMap(ctx, docsSvc, id, tabID)
-	if err != nil {
-		return err
-	}
-
-	elements := addressElements(pm.Paragraphs)
-	targets, err := docssed.ResolveAddress(expr.addr, elements)
-	if err != nil {
-		return err
-	}
-	mutations := docssed.PlanAddressedInsert(targets, expr.replacement)
-	requests := buildAddressMutationRequests(mutations, pm.TabID)
-
-	if _, err := batchUpdate(ctx, docsSvc, id, requests); err != nil {
-		return fmt.Errorf("batch update (addressed insert): %w", err)
-	}
-
-	return sedOutputOK(ctx, u, id, sedOutputKV{Key: "inserted", Value: fmt.Sprintf("%d paragraphs", len(targets))})
+	return sedOutputOK(ctx, u, id, sedOutputKV{Key: resultKey, Value: fmt.Sprintf("%d paragraphs", len(targets))})
 }
 
 // runAddressedSubstitute applies a substitution only within the addressed paragraph(s).

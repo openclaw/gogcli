@@ -68,7 +68,7 @@ func (c *CalendarCalendarsCmd) Run(ctx context.Context, flags *RootFlags) error 
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactCalendarRows(items),
+		compactRows(items),
 		calendarListColumns(),
 	); err != nil {
 		return err
@@ -205,7 +205,7 @@ func (c *CalendarAclCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactCalendarRows(items),
+		compactRows(items),
 		calendarACLColumns(),
 	); err != nil {
 		return err

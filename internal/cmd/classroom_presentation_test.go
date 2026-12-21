@@ -185,13 +185,3 @@ func TestClassroomPresentationSchemas(t *testing.T) {
 		)
 	})
 }
-
-func TestCompactClassroomRows(t *testing.T) {
-	t.Parallel()
-
-	course := &classroom.Course{Id: "c1"}
-	rows := compactClassroomRows([]*classroom.Course{nil, course, nil})
-	if len(rows) != 1 || rows[0] != course {
-		t.Fatalf("rows = %#v, want only c1", rows)
-	}
-}

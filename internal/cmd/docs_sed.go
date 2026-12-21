@@ -238,34 +238,23 @@ func (c *DocsSedCmd) runPositionalInsert(ctx context.Context, u *ui.UI, account,
 	return false, nil
 }
 
-// runSingle executes a single sed expression, routing to the appropriate handler
-// based on the expression type (command, table, positional, cell, image, native, or manual).
 func (c *DocsSedCmd) runSingle(ctx context.Context, u *ui.UI, account, id string, expr sedExpr) error {
-	// Handle addressed expressions (paragraph-number targeting)
 	if expr.addr != nil {
 		switch expr.command {
-		case 'd':
-			return c.runAddressedDelete(ctx, u, account, id, c.Tab, expr)
-		case 'a':
-			return c.runAddressedAppend(ctx, u, account, id, c.Tab, expr)
-		case 'i':
-			return c.runAddressedInsert(ctx, u, account, id, c.Tab, expr)
+		case 'd', 'a', 'i':
+			return c.runAddressedEdit(ctx, u, account, id, expr)
 		case 0:
-			// s// substitution scoped to addressed paragraphs
 			return c.runAddressedSubstitute(ctx, u, account, id, c.Tab, expr)
 		default:
 			return fmt.Errorf("addressed %c command not supported", expr.command)
 		}
 	}
 
-	// Handle non-substitution commands
 	switch expr.command {
 	case 'd':
 		return c.runDeleteCommand(ctx, u, account, id, expr)
-	case 'a':
-		return c.runAppendCommand(ctx, u, account, id, expr)
-	case 'i':
-		return c.runInsertCommand(ctx, u, account, id, expr)
+	case 'a', 'i':
+		return c.runInsertAroundMatch(ctx, u, account, id, expr)
 	case 'y':
 		return c.runTransliterate(ctx, u, account, id, expr)
 	}

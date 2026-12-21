@@ -164,7 +164,7 @@ func (c *ChatMessagesReactionsListCmd) Run(ctx context.Context, flags *RootFlags
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactChatRows(reactions),
+		compactRows(reactions),
 		chatReactionColumns(),
 	); err != nil {
 		return err

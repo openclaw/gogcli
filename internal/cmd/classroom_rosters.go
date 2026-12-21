@@ -333,7 +333,7 @@ func (c *ClassroomRosterCmd) Run(ctx context.Context, flags *RootFlags) error {
 		if err != nil {
 			return err
 		}
-		students = nonNilClassroomItems(students)
+		students = nonNilSlice(students)
 	}
 	if includeTeachers {
 		fetch := func(pageToken string) ([]*classroom.Teacher, string, error) {
@@ -351,7 +351,7 @@ func (c *ClassroomRosterCmd) Run(ctx context.Context, flags *RootFlags) error {
 		if err != nil {
 			return err
 		}
-		teachers = nonNilClassroomItems(teachers)
+		teachers = nonNilSlice(teachers)
 	}
 
 	if outfmt.IsJSON(ctx) {

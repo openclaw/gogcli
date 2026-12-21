@@ -4,16 +4,13 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"regexp"
 	"sort"
 	"strconv"
 	"strings"
-	"time"
 
 	"google.golang.org/api/docs/v1"
-	gapi "google.golang.org/api/googleapi"
 )
 
 // markdownImage holds a parsed image reference from a markdown file.
@@ -282,59 +279,11 @@ func insertImagesIntoDocs(ctx context.Context, svc *docs.Service, docID string, 
 	return batchUpdateImageInsertRequests(ctx, svc, docID, reqs)
 }
 
-var docsImageInsertRetryDelays = []time.Duration{
-	2 * time.Second,
-	5 * time.Second,
-	10 * time.Second,
-	20 * time.Second,
-}
-
 func batchUpdateImageInsertRequests(ctx context.Context, svc *docs.Service, docID string, reqs []*docs.Request) error {
-	var lastErr error
-	for attempt := 0; ; attempt++ {
-		_, err := svc.Documents.BatchUpdate(docID, &docs.BatchUpdateDocumentRequest{
-			Requests: reqs,
-		}).Context(ctx).Do()
-		if err == nil {
-			return nil
-		}
-		lastErr = err
-		if attempt >= len(docsImageInsertRetryDelays) || !isRetryableDocsImageInsertError(err) {
-			return lastErr
-		}
-		if err := waitDocsImageInsertRetry(ctx, docsImageInsertRetryDelays[attempt]); err != nil {
-			return err
-		}
-	}
-}
-
-func waitDocsImageInsertRetry(ctx context.Context, delay time.Duration) error {
-	if delay <= 0 {
-		return nil
-	}
-	timer := time.NewTimer(delay)
-	defer timer.Stop()
-	select {
-	case <-ctx.Done():
-		return ctx.Err()
-	case <-timer.C:
-		return nil
-	}
-}
-
-func isRetryableDocsImageInsertError(err error) bool {
-	var apiErr *gapi.Error
-	if errors.As(err, &apiErr) {
-		if apiErr.Code >= 500 {
-			return true
-		}
-		if apiErr.Code == 400 && strings.Contains(apiErr.Message, "retrieving the image") {
-			return true
-		}
-	}
-	errStr := err.Error()
-	return strings.Contains(errStr, "retrieving the image") ||
-		strings.Contains(errStr, "provided image should be publicly accessible")
+	return retryImageInsert(ctx, func() error {
+		_, err := svc.Documents.BatchUpdate(docID, &docs.BatchUpdateDocumentRequest{Requests: reqs}).Context(ctx).Do()
+		return err
+	})
 }
 
 // defaultImageMaxWidthPt is the maximum width for inserted inline images in points.

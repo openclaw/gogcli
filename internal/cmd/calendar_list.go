@@ -313,7 +313,7 @@ func renderCalendarEventsTable(ctx context.Context, events []*eventWithCalendar,
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactCalendarRows(events),
+		compactRows(events),
 		calendarEventColumns(includeCalendar, showWeekday, showLocation),
 	); err != nil {
 		return err

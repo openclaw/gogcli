@@ -100,7 +100,7 @@ func (c *AdminGroupsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return failEmptyExit(c.FailEmpty)
 	}
 
-	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), nonNilAdminRows(groups), adminGroupColumns()); err != nil {
+	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), compactRows(groups), adminGroupColumns()); err != nil {
 		return err
 	}
 	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
@@ -193,7 +193,7 @@ func (c *AdminGroupsMembersListCmd) Run(ctx context.Context, flags *RootFlags) e
 		return failEmptyExit(c.FailEmpty)
 	}
 
-	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), nonNilAdminRows(members), adminMemberColumns()); err != nil {
+	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), compactRows(members), adminMemberColumns()); err != nil {
 		return err
 	}
 	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")

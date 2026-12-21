@@ -144,13 +144,3 @@ func TestYouTubePresentationSchemas(t *testing.T) {
 		)
 	})
 }
-
-func TestCompactYouTubeRows(t *testing.T) {
-	t.Parallel()
-
-	video := &youtube.Video{Id: "video1"}
-	rows := compactYouTubeRows([]*youtube.Video{nil, video, nil})
-	if len(rows) != 1 || rows[0] != video {
-		t.Fatalf("rows = %#v, want only video1", rows)
-	}
-}

@@ -12,7 +12,7 @@ func TestAdminPresentationSchemas(t *testing.T) {
 
 	t.Run("users", func(t *testing.T) {
 		t.Parallel()
-		got := renderPlainTable(t, nonNilAdminRows([]*admin.User{
+		got := renderPlainTable(t, compactRows([]*admin.User{
 			nil,
 			{
 				PrimaryEmail: "ada@example.com",

@@ -152,7 +152,7 @@ func (c *PeopleSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactPeopleRows(peopleList),
+		compactRows(peopleList),
 		directoryPersonColumns(),
 	); err != nil {
 		return err

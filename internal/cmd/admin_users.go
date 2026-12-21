@@ -110,7 +110,7 @@ func (c *AdminUsersListCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return failEmptyExit(c.FailEmpty)
 	}
 
-	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), nonNilAdminRows(users), adminUserColumns()); err != nil {
+	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), compactRows(users), adminUserColumns()); err != nil {
 		return err
 	}
 	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")

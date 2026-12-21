@@ -92,7 +92,7 @@ func (c *AnalyticsAccountsCmd) Run(ctx context.Context, flags *RootFlags) error 
 			continue
 		}
 		fmt.Fprintf(w, "%s\t%s\t%d\n",
-			sanitizeTab(analyticsResourceID(item.Account)),
+			sanitizeTab(accountResourceID(item.Account)),
 			sanitizeTab(item.DisplayName),
 			len(item.PropertySummaries),
 		)
@@ -203,15 +203,4 @@ func analyticsMetricValue(row *analyticsdata.Row, index int) string {
 		return ""
 	}
 	return row.MetricValues[index].Value
-}
-
-func analyticsResourceID(resource string) string {
-	resource = strings.TrimSpace(resource)
-	if resource == "" {
-		return ""
-	}
-	if i := strings.LastIndex(resource, "/"); i >= 0 && i+1 < len(resource) {
-		return resource[i+1:]
-	}
-	return resource
 }

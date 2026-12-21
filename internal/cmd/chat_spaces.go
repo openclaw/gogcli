@@ -67,7 +67,7 @@ func (c *ChatSpacesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	spaces = compactChatRows(spaces)
+	spaces = compactRows(spaces)
 	if c.Sort == "recent" {
 		sortChatSpacesByActivity(spaces)
 	}
@@ -216,7 +216,7 @@ func (c *ChatSpacesFindCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return nil
 	}
 
-	return outfmt.WriteTable(ctx, stdoutWriter(ctx), compactChatRows(matches), chatSpaceColumns())
+	return outfmt.WriteTable(ctx, stdoutWriter(ctx), compactRows(matches), chatSpaceColumns())
 }
 
 func chatSpaceDisplayNameMatches(displayName, query string, exact bool) bool {

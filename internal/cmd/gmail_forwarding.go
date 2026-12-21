@@ -26,7 +26,7 @@ func (c *GmailForwardingListCmd) Run(ctx context.Context, flags *RootFlags) erro
 	if err != nil {
 		return err
 	}
-	addresses := normalizeGmailSettingsItems(resp.ForwardingAddresses)
+	addresses := nonNilSlice(resp.ForwardingAddresses)
 	rows := make([]gmailEmailStatusRow, 0, len(addresses))
 	for _, f := range addresses {
 		if f == nil {

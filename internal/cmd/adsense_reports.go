@@ -232,7 +232,7 @@ func (c *AdSenseReportsSavedListCmd) Run(ctx context.Context, flags *RootFlags) 
 				return
 			}
 			fmt.Fprintf(w, "%s\t%s\n",
-				sanitizeTab(adSenseResourceID(item.Name)),
+				sanitizeTab(accountResourceID(item.Name)),
 				sanitizeTab(item.Title),
 			)
 		},

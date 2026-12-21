@@ -104,7 +104,7 @@ func (c *ContactsDirectoryListCmd) Run(ctx context.Context, flags *RootFlags) er
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactPeopleRows(peopleList),
+		compactRows(peopleList),
 		directoryPersonColumns(),
 	); err != nil {
 		return err
@@ -198,7 +198,7 @@ func (c *ContactsDirectorySearchCmd) Run(ctx context.Context, flags *RootFlags) 
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactPeopleRows(peopleList),
+		compactRows(peopleList),
 		directoryPersonColumns(),
 	); err != nil {
 		return err
@@ -294,7 +294,7 @@ func (c *ContactsOtherListCmd) Run(ctx context.Context, flags *RootFlags) error 
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactPeopleRows(contacts),
+		compactRows(contacts),
 		otherContactColumns(),
 	); err != nil {
 		return err
