@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -10,7 +9,6 @@ import (
 	"strings"
 
 	"google.golang.org/api/drive/v3"
-	gapi "google.golang.org/api/googleapi"
 	"google.golang.org/api/slides/v1"
 
 	"github.com/openclaw/gogcli/internal/errfmt"
@@ -280,33 +278,8 @@ func slidesTableCellLocation(row, col int64) *slides.TableCellLocation {
 }
 
 func batchUpdateSlidesImageRequests(ctx context.Context, svc *slides.Service, presentationID string, req *slides.BatchUpdatePresentationRequest) error {
-	var lastErr error
-	for attempt := 0; ; attempt++ {
+	return retryImageInsert(ctx, func() error {
 		_, err := svc.Presentations.BatchUpdate(presentationID, req).Context(ctx).Do()
-		if err == nil {
-			return nil
-		}
-		lastErr = err
-		if attempt >= len(docsImageInsertRetryDelays) || !isRetryableSlidesImageRequestError(err) {
-			return lastErr
-		}
-		if err := waitDocsImageInsertRetry(ctx, docsImageInsertRetryDelays[attempt]); err != nil {
-			return err
-		}
-	}
-}
-
-func isRetryableSlidesImageRequestError(err error) bool {
-	var apiErr *gapi.Error
-	if errors.As(err, &apiErr) {
-		if apiErr.Code >= 500 {
-			return true
-		}
-		if apiErr.Code == 400 && strings.Contains(apiErr.Message, "retrieving the image") {
-			return true
-		}
-	}
-	errStr := err.Error()
-	return strings.Contains(errStr, "retrieving the image") ||
-		strings.Contains(errStr, "provided image should be publicly accessible")
+		return err
+	})
 }

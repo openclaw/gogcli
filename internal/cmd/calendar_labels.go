@@ -67,7 +67,7 @@ func listCalendarEventLabels(ctx context.Context, svc *calendar.Service, calenda
 	if cal.LabelProperties == nil {
 		return []*calendar.EventLabel{}, nil
 	}
-	return compactCalendarRows(cal.LabelProperties.EventLabels), nil
+	return compactRows(cal.LabelProperties.EventLabels), nil
 }
 
 // resolveEventLabelID matches an exact label ID first, then a label name

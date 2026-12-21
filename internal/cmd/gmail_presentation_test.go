@@ -122,13 +122,3 @@ func TestGmailPresentationSchemas(t *testing.T) {
 		assertTableOutput(t, got, "EMAIL\tSTATUS\nuser example.com\tpending verification\n")
 	})
 }
-
-func TestCompactGmailRows(t *testing.T) {
-	t.Parallel()
-
-	label := &gmail.Label{Id: "Label_1"}
-	rows := compactGmailRows([]*gmail.Label{nil, label, nil})
-	if len(rows) != 1 || rows[0] != label {
-		t.Fatalf("rows = %#v, want only Label_1", rows)
-	}
-}

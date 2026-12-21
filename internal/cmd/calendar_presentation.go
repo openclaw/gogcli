@@ -228,16 +228,6 @@ func calendarEventColumns(includeCalendar, showWeekday, showLocation bool) []out
 	return columns
 }
 
-func compactCalendarRows[T any](rows []*T) []*T {
-	filtered := make([]*T, 0, len(rows))
-	for _, row := range rows {
-		if row != nil {
-			filtered = append(filtered, row)
-		}
-	}
-	return filtered
-}
-
 func calendarEvent(event *eventWithCalendar) *calendar.Event {
 	if event == nil || event.Event == nil {
 		return &calendar.Event{}

@@ -82,16 +82,6 @@ func contactsDedupeColumns() []outfmt.Column[contactsDedupeRow] {
 	}
 }
 
-func compactPeopleRows(rows []*people.Person) []*people.Person {
-	filtered := make([]*people.Person, 0, len(rows))
-	for _, row := range rows {
-		if row != nil {
-			filtered = append(filtered, row)
-		}
-	}
-	return filtered
-}
-
 func contactSearchRows(results []*people.SearchResult) []*people.Person {
 	rows := make([]*people.Person, 0, len(results))
 	for _, result := range results {

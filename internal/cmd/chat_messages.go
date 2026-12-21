@@ -295,7 +295,7 @@ func (c *ChatMessagesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactChatRows(messages),
+		compactRows(messages),
 		chatMessageColumns(),
 	); err != nil {
 		return err

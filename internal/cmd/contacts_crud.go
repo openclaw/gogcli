@@ -82,7 +82,7 @@ func (c *ContactsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactPeopleRows(resp.Connections),
+		compactRows(resp.Connections),
 		contactColumns(),
 	); err != nil {
 		return err

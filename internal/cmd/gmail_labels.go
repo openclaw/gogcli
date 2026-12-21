@@ -309,7 +309,7 @@ func (c *GmailLabelsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return nil
 	}
 
-	return outfmt.WriteTable(ctx, stdoutWriter(ctx), compactGmailRows(resp.Labels), gmailLabelColumns())
+	return outfmt.WriteTable(ctx, stdoutWriter(ctx), compactRows(resp.Labels), gmailLabelColumns())
 }
 
 type GmailLabelsModifyCmd struct {

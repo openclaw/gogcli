@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"unicode/utf16"
 
 	"google.golang.org/api/drive/v3"
 	"google.golang.org/api/slides/v1"
@@ -75,7 +74,7 @@ func RenderSlides(in []slidesmarkdown.Slide, assets AssetMap, g LayoutGeometry) 
 				})
 			}
 			// Style first paragraph (the h1 line) at 44pt bold.
-			if firstLineLen := utf16CodeUnits(strings.SplitN(text, "\n", 2)[0]); firstLineLen > 0 {
+			if firstLineLen := utf16Len(strings.SplitN(text, "\n", 2)[0]); firstLineLen > 0 {
 				reqs = append(reqs, &slides.Request{
 					UpdateTextStyle: &slides.UpdateTextStyleRequest{
 						ObjectId: bodyID,
@@ -548,10 +547,6 @@ func defaultPageGeometry() LayoutGeometry {
 }
 
 func int64Ptr(v int64) *int64 { return &v }
-
-func utf16CodeUnits(s string) int64 {
-	return int64(len(utf16.Encode([]rune(s))))
-}
 
 // findColumnsBlock returns the column contents from the first ColumnsBlock,
 // padded/truncated to exactly n columns. Surrounding blocks are preserved:

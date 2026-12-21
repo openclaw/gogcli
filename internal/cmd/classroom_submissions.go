@@ -91,7 +91,7 @@ func (c *ClassroomSubmissionsListCmd) Run(ctx context.Context, flags *RootFlags)
 	if err != nil {
 		return err
 	}
-	submissions = nonNilClassroomItems(submissions)
+	submissions = nonNilSlice(submissions)
 
 	if outfmt.IsJSON(ctx) {
 		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
@@ -114,7 +114,7 @@ func (c *ClassroomSubmissionsListCmd) Run(ctx context.Context, flags *RootFlags)
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactClassroomRows(submissions),
+		compactRows(submissions),
 		classroomSubmissionColumns(),
 	); err != nil {
 		return err

@@ -111,13 +111,3 @@ func gmailEmailStatusColumns() []outfmt.Column[gmailEmailStatusRow] {
 		{Header: "STATUS", Value: func(row gmailEmailStatusRow) string { return sanitizeTab(row.Status) }},
 	}
 }
-
-func compactGmailRows[T any](rows []*T) []*T {
-	filtered := make([]*T, 0, len(rows))
-	for _, row := range rows {
-		if row != nil {
-			filtered = append(filtered, row)
-		}
-	}
-	return filtered
-}

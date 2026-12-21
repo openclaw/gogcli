@@ -301,7 +301,7 @@ func (c *YouTubePlaylistsItemsListCmd) Run(ctx context.Context, flags *RootFlags
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactYouTubeRows(items),
+		compactRows(items),
 		youtubePlaylistItemColumns(),
 	); err != nil {
 		return err
@@ -610,7 +610,7 @@ func (c *YouTubeCommentsListCmd) Run(ctx context.Context, flags *RootFlags) erro
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactYouTubeRows(resp.Items),
+		compactRows(resp.Items),
 		youtubeCommentColumns(),
 	); err != nil {
 		return err
@@ -684,7 +684,7 @@ func (c *YouTubeChannelsListCmd) Run(ctx context.Context, flags *RootFlags) erro
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactYouTubeRows(resp.Items),
+		compactRows(resp.Items),
 		youtubeChannelColumns(),
 	); err != nil {
 		return err
@@ -761,7 +761,7 @@ func (c *YouTubeSearchListCmd) Run(ctx context.Context, flags *RootFlags) error 
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactYouTubeRows(resp.Items),
+		compactRows(resp.Items),
 		youtubeSearchColumns(),
 	); err != nil {
 		return err
@@ -1000,7 +1000,7 @@ func writeYouTubeList[T any](ctx context.Context, items []*T, nextPageToken, emp
 		u.Err().Println(emptyMessage)
 		return nil
 	}
-	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), compactYouTubeRows(items), columns); err != nil {
+	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), compactRows(items), columns); err != nil {
 		return err
 	}
 	printNextPageHint(u, nextPageToken)

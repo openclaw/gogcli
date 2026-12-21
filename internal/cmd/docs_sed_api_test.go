@@ -139,14 +139,12 @@ func TestRunInsertAroundMatch(t *testing.T) {
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
 
-	// Test append (after)
 	expr, _ := parseAICommand("a/target/new text/", 'a')
-	err := cmd.runAppendCommand(ctx, u, "", "test-doc", expr)
+	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 
-	// Test insert (before)
 	expr, _ = parseAICommand("i/target/before text/", 'i')
-	err = cmd.runInsertCommand(ctx, u, "", "test-doc", expr)
+	err = cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
 
@@ -168,7 +166,7 @@ func TestRunInsertAroundMatch_NoMatch(t *testing.T) {
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
 	expr, _ := parseAICommand("a/nope/text/", 'a')
-	err := cmd.runAppendCommand(ctx, u, "", "test-doc", expr)
+	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err) // no matches, but not an error
 }
 

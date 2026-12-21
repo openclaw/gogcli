@@ -236,16 +236,6 @@ func youtubeSearchColumns() []outfmt.Column[*youtube.SearchResult] {
 	}
 }
 
-func compactYouTubeRows[T any](rows []*T) []*T {
-	filtered := make([]*T, 0, len(rows))
-	for _, row := range rows {
-		if row != nil {
-			filtered = append(filtered, row)
-		}
-	}
-	return filtered
-}
-
 func youtubeTopLevelCommentSnippet(thread *youtube.CommentThread) *youtube.CommentSnippet {
 	if thread == nil || thread.Snippet == nil || thread.Snippet.TopLevelComment == nil {
 		return nil

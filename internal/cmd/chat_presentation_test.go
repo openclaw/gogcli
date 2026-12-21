@@ -70,14 +70,8 @@ func TestChatPresentationSchemas(t *testing.T) {
 	})
 }
 
-func TestCompactChatRows(t *testing.T) {
+func TestCompactChatThreadRows(t *testing.T) {
 	t.Parallel()
-
-	space := &chat.Space{Name: "spaces/aaa"}
-	rows := compactChatRows([]*chat.Space{nil, space, nil})
-	if len(rows) != 1 || rows[0] != space {
-		t.Fatalf("rows = %#v, want only spaces/aaa", rows)
-	}
 
 	message := &chat.Message{Name: "spaces/aaa/messages/m1"}
 	threadRows := compactChatThreadRows([]*chatMessageThreadItem{

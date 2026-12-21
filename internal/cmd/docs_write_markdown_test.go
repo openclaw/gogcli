@@ -273,11 +273,11 @@ func TestDocsWrite_MarkdownReplaceStripsExplicitHeadingAnchors(t *testing.T) {
 }
 
 func TestDocsWrite_MarkdownImagesInsertedAfterDriveUpdate(t *testing.T) {
-	origRetryDelays := docsImageInsertRetryDelays
+	origRetryDelays := imageInsertRetryDelays
 	t.Cleanup(func() {
-		docsImageInsertRetryDelays = origRetryDelays
+		imageInsertRetryDelays = origRetryDelays
 	})
-	docsImageInsertRetryDelays = []time.Duration{0}
+	imageInsertRetryDelays = []time.Duration{0}
 
 	var uploadBody string
 	var sawDocsGet bool

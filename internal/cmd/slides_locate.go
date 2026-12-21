@@ -258,11 +258,7 @@ func slidesTextSegments(content *slides.TextContent) []slidesTextSegment {
 		boundaries[byteOffset] = apiIndex
 		for _, r := range runContent {
 			text.WriteRune(r)
-			if r > 0xffff {
-				apiIndex += int64(len(utf16.Encode([]rune{r})))
-			} else {
-				apiIndex++
-			}
+			apiIndex += int64(utf16.RuneLen(r))
 			boundaries[text.Len()] = apiIndex
 		}
 		lastEnd = element.EndIndex

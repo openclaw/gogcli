@@ -55,7 +55,7 @@ func (c *AdminOrgunitsListCmd) Run(ctx context.Context, flags *RootFlags) error 
 	return outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		nonNilAdminRows(resp.OrganizationUnits),
+		compactRows(resp.OrganizationUnits),
 		adminOrgUnitColumns(),
 	)
 }

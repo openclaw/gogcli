@@ -200,7 +200,7 @@ func printAdSenseAccountRow(w io.Writer, item *adsenseapi.Account) {
 		return
 	}
 	fmt.Fprintf(w, "%s\t%s\t%s\t%t\n",
-		sanitizeTab(adSenseResourceID(item.Name)),
+		sanitizeTab(accountResourceID(item.Name)),
 		sanitizeTab(item.DisplayName),
 		sanitizeTab(item.State),
 		item.Premium,
@@ -298,7 +298,7 @@ func (c *AdSenseAdClientsListCmd) Run(ctx context.Context, flags *RootFlags) err
 				return
 			}
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n",
-				sanitizeTab(adSenseResourceID(item.Name)),
+				sanitizeTab(accountResourceID(item.Name)),
 				sanitizeTab(item.ProductCode),
 				sanitizeTab(item.State),
 				sanitizeTab(item.ReportingDimensionId),
@@ -370,7 +370,7 @@ func printAdSenseAdUnitRow(w io.Writer, item *adsenseapi.AdUnit) {
 		return
 	}
 	fmt.Fprintf(w, "%s\t%s\t%s\n",
-		sanitizeTab(adSenseResourceID(item.Name)),
+		sanitizeTab(accountResourceID(item.Name)),
 		sanitizeTab(item.DisplayName),
 		sanitizeTab(item.State),
 	)
@@ -492,7 +492,7 @@ func printAdSenseCustomChannelRow(w io.Writer, item *adsenseapi.CustomChannel) {
 		return
 	}
 	fmt.Fprintf(w, "%s\t%s\t%t\n",
-		sanitizeTab(adSenseResourceID(item.Name)),
+		sanitizeTab(accountResourceID(item.Name)),
 		sanitizeTab(item.DisplayName),
 		item.Active,
 	)
@@ -612,7 +612,7 @@ func (c *AdSenseUrlChannelsListCmd) Run(ctx context.Context, flags *RootFlags) e
 				return
 			}
 			fmt.Fprintf(w, "%s\t%s\n",
-				sanitizeTab(adSenseResourceID(item.Name)),
+				sanitizeTab(accountResourceID(item.Name)),
 				sanitizeTab(item.UriPattern),
 			)
 		},
@@ -764,7 +764,7 @@ func (c *AdSensePaymentsListCmd) Run(ctx context.Context, flags *RootFlags) erro
 			continue
 		}
 		fmt.Fprintf(w, "%s\t%s\t%s\n",
-			sanitizeTab(adSenseResourceID(item.Name)),
+			sanitizeTab(accountResourceID(item.Name)),
 			sanitizeTab(adSenseDateString(item.Date)),
 			sanitizeTab(item.Amount),
 		)
@@ -810,7 +810,7 @@ func (c *AdSensePolicyIssuesListCmd) Run(ctx context.Context, flags *RootFlags) 
 				return
 			}
 			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%d\t%s\n",
-				sanitizeTab(adSenseResourceID(item.Name)),
+				sanitizeTab(accountResourceID(item.Name)),
 				sanitizeTab(item.Site),
 				sanitizeTab(item.EntityType),
 				sanitizeTab(item.Action),
@@ -884,7 +884,7 @@ func (c *AdSenseSitesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 				return
 			}
 			fmt.Fprintf(w, "%s\t%s\t%s\t%t\n",
-				sanitizeTab(adSenseResourceID(item.Name)),
+				sanitizeTab(accountResourceID(item.Name)),
 				sanitizeTab(item.Domain),
 				sanitizeTab(item.State),
 				item.AutoAdsEnabled,
@@ -934,17 +934,6 @@ func requireAdSenseResource(raw, argName string) (string, error) {
 		return "", usagef("empty %s", argName)
 	}
 	return value, nil
-}
-
-func adSenseResourceID(resource string) string {
-	resource = strings.TrimSpace(resource)
-	if resource == "" {
-		return ""
-	}
-	if i := strings.LastIndex(resource, "/"); i >= 0 && i+1 < len(resource) {
-		return resource[i+1:]
-	}
-	return resource
 }
 
 func adSenseTimeZoneID(tz *adsenseapi.TimeZone) string {
