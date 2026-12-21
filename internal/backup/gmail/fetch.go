@@ -350,7 +350,7 @@ func reachedSelectionMax(ids []string, maxMessages int64) bool {
 	return maxMessages > 0 && int64(len(ids)) >= maxMessages
 }
 
-func emitEvent(progress func(Event), event Event) {
+func emitEvent[T any](progress func(T), event T) {
 	if progress != nil {
 		progress(event)
 	}

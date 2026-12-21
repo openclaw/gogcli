@@ -219,7 +219,7 @@ func TestPushCheckpointWritesIncompleteManifestOutsideMainSnapshot(t *testing.T)
 	if _, statErr := os.Stat(filepath.Join(repo, "manifest.json")); !os.IsNotExist(statErr) {
 		t.Fatalf("main manifest should not be created by checkpoint: %v", statErr)
 	}
-	manifest, err := readCheckpointManifest(repo, "checkpoints/gmail/acct/run-one/manifest.json")
+	manifest, err := ReadCheckpointManifest(repo, "checkpoints/gmail/acct/run-one/manifest.json")
 	if err != nil {
 		t.Fatalf("readCheckpointManifest: %v", err)
 	}
@@ -250,7 +250,7 @@ func TestPushSnapshotCanReferenceExistingCheckpointShard(t *testing.T) {
 	}, Checkpoint{RunID: "run-one", Service: "gmail", Account: "acct", Done: 1, Total: 1}, testOptions(t, Options{ConfigPath: config, Push: false})); err != nil {
 		t.Fatalf("PushCheckpoint: %v", err)
 	}
-	checkpointManifest, err := readCheckpointManifest(repo, "checkpoints/gmail/acct/run-one/manifest.json")
+	checkpointManifest, err := ReadCheckpointManifest(repo, "checkpoints/gmail/acct/run-one/manifest.json")
 	if err != nil {
 		t.Fatalf("readCheckpointManifest: %v", err)
 	}
@@ -358,7 +358,7 @@ func TestCommitAndPushRemovesInterruptedShardTemps(t *testing.T) {
 	}
 }
 
-func TestCatAndDecryptSnapshotVerifyPlaintext(t *testing.T) {
+func TestCatAndWalkSnapshotVerifyPlaintext(t *testing.T) {
 	ctx, repo, config, _ := initTestBackup(t)
 	shardPath := "data/gmail/acct/messages/2026/04/part-0001.jsonl.gz.age"
 	pushSingleShard(t, ctx, config, mustGmailMessageShard(t, shardPath, []map[string]string{{
@@ -383,9 +383,13 @@ func TestCatAndDecryptSnapshotVerifyPlaintext(t *testing.T) {
 		t.Fatalf("absolute Cat plaintext mismatch")
 	}
 
-	manifest, gotRepo, shards, err := DecryptSnapshot(ctx, testOptions(t, Options{ConfigPath: config}))
+	var shards []PlainShard
+	manifest, gotRepo, err := WalkSnapshot(ctx, testOptions(t, Options{ConfigPath: config}), func(_ Manifest, _ string, shard PlainShard) error {
+		shards = append(shards, shard)
+		return nil
+	})
 	if err != nil {
-		t.Fatalf("DecryptSnapshot: %v", err)
+		t.Fatalf("WalkSnapshot: %v", err)
 	}
 	if gotRepo != repo || len(manifest.Shards) != 1 || len(shards) != 1 || string(shards[0].Plaintext) != string(cat.Plaintext) {
 		t.Fatalf("unexpected decrypt snapshot repo=%s manifest=%+v shards=%+v", gotRepo, manifest, shards)
@@ -893,12 +897,21 @@ func TestEncryptDecryptRoundTripMultipleRecipients(t *testing.T) {
 		t.Fatalf("EnsureIdentity second: %v", err)
 	}
 
-	encrypted, hash, err := encryptShard([]byte("secret jsonl\n"), []string{firstRecipient, secondRecipient})
+	cfg := Config{Repo: dir, Recipients: []string{firstRecipient, secondRecipient}}
+	shard := PlainShard{Service: "gmail", Path: "data/gmail/messages.jsonl.gz.age", Rows: 1, Plaintext: []byte("secret jsonl\n")}
+	entry, err := writeShard(cfg, Manifest{}, shard, false)
 	if err != nil {
-		t.Fatalf("encryptShard: %v", err)
+		t.Fatal(err)
 	}
-	if hash != sha256Hex([]byte("secret jsonl\n")) {
-		t.Fatalf("hash = %s, want plaintext sha256", hash)
+	if entry.SHA256 != sha256Hex(shard.Plaintext) {
+		t.Fatalf("hash = %s, want plaintext sha256", entry.SHA256)
+	}
+	encrypted, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(entry.Path)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if entry.Bytes != int64(len(encrypted)) {
+		t.Fatalf("recorded %d bytes for %d bytes on disk", entry.Bytes, len(encrypted))
 	}
 	for _, identity := range []string{firstIdentity, secondIdentity} {
 		plaintext, err := decryptShard(encrypted, identity)
@@ -1105,5 +1118,16 @@ func TestInitAddsConfiguredRemoteToLocalRepository(t *testing.T) {
 	origin, err = gitOutput(ctx, repo, "remote", "get-url", "origin")
 	if err != nil || strings.TrimSpace(origin) != remote {
 		t.Fatalf("existing origin was rewritten: %q %v", origin, err)
+	}
+}
+
+func TestJSONLWhitespaceAndFinalLine(t *testing.T) {
+	raw := []byte(" \n1\r\n\t\n  2 ")
+	var values []int
+	if err := DecodeJSONL(raw, &values); err != nil {
+		t.Fatal(err)
+	}
+	if count := countJSONLLines(raw); count != 2 || len(values) != count || values[0] != 1 || values[1] != 2 {
+		t.Fatalf("line count %d, decoded %v", count, values)
 	}
 }
