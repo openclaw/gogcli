@@ -1,11 +1,15 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -698,7 +702,7 @@ func TestExecute_ChatMessagesSend_JSON(t *testing.T) {
 		if wrapUntrusted {
 			args = append(args, "--wrap-untrusted")
 		}
-		args = append(args, "chat", "messages", "send", "spaces/aaa", "--text", "hello", "--thread", "t1")
+		args = append(args, "chat", "messages", "send", "spaces/aaa", "--text", "hello", "--thread", "t1", "--attach=")
 		result := executeWithChatTestService(t, args, svc)
 		if result.err != nil {
 			t.Fatalf("Execute: %v", result.err)
@@ -730,7 +734,7 @@ func TestExecute_ChatMessagesSend_JSON(t *testing.T) {
 
 func TestExecute_ChatMessagesSend_WithAttachment(t *testing.T) {
 	dir := t.TempDir()
-	imgPath := filepath.Join(dir, "pic.png")
+	imgPath := filepath.Join(dir, "Photo, final.png")
 	if err := os.WriteFile(imgPath, []byte("\x89PNG\r\n\x1a\nfake"), 0o600); err != nil {
 		t.Fatalf("write temp image: %v", err)
 	}
@@ -816,6 +820,50 @@ func TestExecute_ChatMessagesSend_AttachmentOnlyNoText(t *testing.T) {
 	}
 	if !messageSent {
 		t.Fatalf("expected message to be sent with attachment-only payload")
+	}
+}
+
+func TestUploadChatAttachments_MarkdownContentType(t *testing.T) {
+	dir := t.TempDir()
+	mdPath := filepath.Join(dir, "rca.md")
+	if err := os.WriteFile(mdPath, []byte("# Title\n\n- item\n"), 0o600); err != nil {
+		t.Fatalf("write markdown file: %v", err)
+	}
+	imagePath := filepath.Join(dir, "pic.jpg")
+	if err := os.WriteFile(imagePath, []byte("\x89PNG\r\n\x1a\nfake"), 0o600); err != nil {
+		t.Fatalf("write image file: %v", err)
+	}
+
+	var gotMediaTypes []string
+	svc := newChatTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil {
+			t.Errorf("parse upload content type: %v", err)
+			return
+		}
+		parts := multipart.NewReader(r.Body, params["boundary"])
+		if _, metaErr := parts.NextPart(); metaErr != nil {
+			t.Errorf("read metadata part: %v", metaErr)
+			return
+		}
+		media, err := parts.NextPart()
+		if err != nil {
+			t.Errorf("read media part: %v", err)
+			return
+		}
+		gotMediaTypes = append(gotMediaTypes, media.Header.Get("Content-Type"))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"attachmentDataRef": map[string]any{"attachmentUploadToken": "tok"},
+		})
+	}))
+
+	if _, err := uploadChatAttachments(context.Background(), svc, "spaces/aaa", []string{mdPath, imagePath}); err != nil {
+		t.Fatalf("uploadChatAttachments: %v", err)
+	}
+	want := []string{"text/markdown", "image/png"}
+	if !slices.Equal(gotMediaTypes, want) {
+		t.Fatalf("media part content types = %q, want %q", gotMediaTypes, want)
 	}
 }
 

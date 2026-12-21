@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +42,11 @@ func requireGmailSendService(ctx context.Context, flags *RootFlags) (string, *gm
 		return "", nil, err
 	}
 	return account, svc, nil
+}
+
+// An empty --attach must preserve the existing attachments on draft updates.
+func nonEmptyAttachmentPaths(paths []string) []string {
+	return slices.DeleteFunc(paths, func(path string) bool { return path == "" })
 }
 
 func expandComposeAttachmentPaths(paths []string) ([]string, error) {

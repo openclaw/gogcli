@@ -161,6 +161,45 @@ func TestExecute_ContactsGet_ByEmail_JSON(t *testing.T) {
 	}
 }
 
+func TestExecute_ContactsGet_PrefersExactSecondaryEmail(t *testing.T) {
+	svc, closeServer := newGoogleTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("query") == "" {
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"results":[
+			{"person":{"resourceName":"people/prefix","emailAddresses":[{"value":"ada@example.com.au"}]}},
+			{"person":{"resourceName":"people/exact","emailAddresses":[
+				{"value":"work@example.org","metadata":{"primary":true}},
+				{"value":"Ada@example.com"}
+			]}}
+		]}`))
+	}), people.NewService)
+	defer closeServer()
+
+	for _, tt := range []struct{ query, want string }{
+		{"ada@example.com", "people/exact"},
+		{"ada@example.co", "people/prefix"},
+	} {
+		t.Run(tt.query, func(t *testing.T) {
+			result := executeWithPeopleContactsTestService(t, []string{"--json", "--account", "a@b.com", "contacts", "get", tt.query}, svc)
+			if result.err != nil {
+				t.Fatalf("Execute: %v", result.err)
+			}
+			var parsed struct {
+				Contact people.Person `json:"contact"`
+			}
+			if err := json.Unmarshal([]byte(result.stdout), &parsed); err != nil {
+				t.Fatal(err)
+			}
+			if got := parsed.Contact.ResourceName; got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestExecute_ContactsSearch_WarmsCache(t *testing.T) {
 	var queries []string
 	svc := newPeopleSearchTestService(t, "people:searchContacts", "people/c1", "Ada Lovelace", "ada@example.com", &queries)

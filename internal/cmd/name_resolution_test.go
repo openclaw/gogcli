@@ -1,206 +1,94 @@
 package cmd
 
 import (
-	"context"
+	"io"
+	"net/http"
 	"testing"
+
+	"google.golang.org/api/tasks/v1"
 )
 
-// --- resolveTasklistID bypass/short-circuit cases ---
-
-func TestResolveTasklistID_EmptyString(t *testing.T) {
-	got, err := resolveTasklistID(context.TODO(), nil, "")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "" {
-		t.Fatalf("expected empty string, got %q", got)
-	}
-}
-
-func TestResolveTasklistID_WhitespaceOnly(t *testing.T) {
-	got, err := resolveTasklistID(context.TODO(), nil, "   ")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "" {
-		t.Fatalf("expected empty string, got %q", got)
-	}
-}
-
-func TestResolveTasklistID_DefaultLowercase(t *testing.T) {
-	got, err := resolveTasklistID(context.TODO(), nil, "default")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "@default" {
-		t.Fatalf("expected %q, got %q", "@default", got)
-	}
-}
-
-func TestResolveTasklistID_DefaultMixedCase(t *testing.T) {
-	got, err := resolveTasklistID(context.TODO(), nil, "Default")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "@default" {
-		t.Fatalf("expected %q, got %q", "@default", got)
-	}
-}
-
-func TestResolveTasklistID_DefaultUppercase(t *testing.T) {
-	got, err := resolveTasklistID(context.TODO(), nil, "DEFAULT")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "@default" {
-		t.Fatalf("expected %q, got %q", "@default", got)
-	}
-}
-
-func TestResolveTasklistID_AtDefault(t *testing.T) {
-	got, err := resolveTasklistID(context.TODO(), nil, "@default")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "@default" {
-		t.Fatalf("expected %q, got %q", "@default", got)
-	}
-}
-
-func TestResolveTasklistID_DefaultWithLeadingWhitespace(t *testing.T) {
-	got, err := resolveTasklistID(context.TODO(), nil, "  default  ")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "@default" {
-		t.Fatalf("expected %q, got %q", "@default", got)
-	}
-}
-
-func TestResolveTasklistID_LongOpaqueID(t *testing.T) {
-	id := "MDQ2NTI3MjEwMzA0NjUyOTM1NzA6MDow"
-	got, err := resolveTasklistID(context.TODO(), nil, id)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != id {
-		t.Fatalf("expected %q, got %q", id, got)
-	}
-}
-
-func TestResolveTasklistID_Exactly16Chars(t *testing.T) {
-	id := "abcdefghij012345"
-	got, err := resolveTasklistID(context.TODO(), nil, id)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != id {
-		t.Fatalf("expected %q, got %q", id, got)
+func TestResolveTasklistID_WithoutLookup(t *testing.T) {
+	svc, closeServer := newGoogleTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected task list lookup: %s", r.URL.Path)
+		http.NotFound(w, r)
+	}), tasks.NewService)
+	defer closeServer()
+	const opaque = "MDQ2NTI3MjEwMzA0NjUyOTM1NzA6MDow"
+	const sixteen = "abcdefghij012345"
+	for _, tc := range []struct{ input, want string }{
+		{"", ""},
+		{"   ", ""},
+		{"default", "@default"},
+		{"Default", "@default"},
+		{"DEFAULT", "@default"},
+		{"@default", "@default"},
+		{"  default  ", "@default"},
+		{opaque, opaque},
+		{sixteen, sixteen},
+	} {
+		got, err := resolveTasklistID(t.Context(), svc, tc.input)
+		if err != nil || got != tc.want {
+			t.Errorf("resolveTasklistID(%q) = %q, %v, want %q", tc.input, got, err, tc.want)
+		}
 	}
 }
 
 func TestResolveTasklistID_LongStringWithSpacesNotBypassed(t *testing.T) {
-	// A long string that contains spaces should NOT be treated as an ID.
-	// This would require an API call, so passing nil svc should panic.
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatalf("expected panic due to nil service for API resolution path")
+	svc, closeServer := newGoogleTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/tasks/v1/users/@me/lists" {
+			http.NotFound(w, r)
+			return
 		}
-	}()
-	_, _ = resolveTasklistID(context.TODO(), nil, "my very long tasklist name here")
-}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"items":[{"id":"list-1","title":"My Very Long Tasklist Name Here"}]}`)
+	}), tasks.NewService)
+	defer closeServer()
 
-// --- resolveCalendarID bypass/short-circuit cases ---
-
-func TestResolveCalendarID_EmptyString(t *testing.T) {
-	got, err := resolveCalendarID(context.TODO(), nil, "")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "" {
-		t.Fatalf("expected empty string, got %q", got)
+	got, err := resolveTasklistID(t.Context(), svc, "my very long tasklist name here")
+	if err != nil || got != "list-1" {
+		t.Fatalf("got %q, %v, want list-1", got, err)
 	}
 }
 
-func TestResolveCalendarID_WhitespaceOnly(t *testing.T) {
-	got, err := resolveCalendarID(context.TODO(), nil, "   ")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "" {
-		t.Fatalf("expected empty string, got %q", got)
-	}
-}
-
-func TestResolveCalendarID_PrimaryLowercase(t *testing.T) {
-	got, err := resolveCalendarID(context.TODO(), nil, "primary")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "primary" {
-		t.Fatalf("expected %q, got %q", "primary", got)
-	}
-}
-
-func TestResolveCalendarID_PrimaryMixedCase(t *testing.T) {
-	got, err := resolveCalendarID(context.TODO(), nil, "Primary")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "primary" {
-		t.Fatalf("expected %q, got %q", "primary", got)
-	}
-}
-
-func TestResolveCalendarID_PrimaryUppercase(t *testing.T) {
-	got, err := resolveCalendarID(context.TODO(), nil, "PRIMARY")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "primary" {
-		t.Fatalf("expected %q, got %q", "primary", got)
-	}
-}
-
-func TestResolveCalendarID_PrimaryWithWhitespace(t *testing.T) {
-	got, err := resolveCalendarID(context.TODO(), nil, "  primary  ")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != "primary" {
-		t.Fatalf("expected %q, got %q", "primary", got)
-	}
-}
-
-func TestResolveCalendarID_EmailAddress(t *testing.T) {
-	id := "user@example.com"
-	got, err := resolveCalendarID(context.TODO(), nil, id)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != id {
-		t.Fatalf("expected %q, got %q", id, got)
-	}
-}
-
-func TestResolveCalendarID_GroupCalendarID(t *testing.T) {
-	id := "company.com_abcdef1234@group.calendar.google.com"
-	got, err := resolveCalendarID(context.TODO(), nil, id)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if got != id {
-		t.Fatalf("expected %q, got %q", id, got)
-	}
-}
-
-func TestResolveCalendarID_NameWithoutAtTriggeresAPI(t *testing.T) {
-	// A plain name without "@" would trigger API resolution.
-	// Passing nil svc should panic.
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatalf("expected panic due to nil service for API resolution path")
+func TestResolveCalendarID_WithoutLookup(t *testing.T) {
+	svc, closeServer := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected calendar lookup: %s", r.URL.Path)
+		http.NotFound(w, r)
+	}))
+	defer closeServer()
+	const email = "user@example.com"
+	const group = "company.com_abcdef1234@group.calendar.google.com"
+	for _, tc := range []struct{ input, want string }{
+		{"", ""},
+		{"   ", ""},
+		{"primary", "primary"},
+		{"Primary", "primary"},
+		{"PRIMARY", "primary"},
+		{"  primary  ", "primary"},
+		{email, email},
+		{group, group},
+	} {
+		got, err := resolveCalendarID(t.Context(), svc, tc.input)
+		if err != nil || got != tc.want {
+			t.Errorf("resolveCalendarID(%q) = %q, %v, want %q", tc.input, got, err, tc.want)
 		}
-	}()
-	_, _ = resolveCalendarID(context.TODO(), nil, "Work Calendar")
+	}
+}
+
+func TestResolveCalendarID_NameWithoutAt(t *testing.T) {
+	svc, closeServer := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet || r.URL.Path != "/users/me/calendarList" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"items":[{"id":"work@example.com","summary":"Work Calendar"}]}`)
+	}))
+	defer closeServer()
+
+	got, err := resolveCalendarID(t.Context(), svc, "Work Calendar")
+	if err != nil || got != "work@example.com" {
+		t.Fatalf("got %q, %v, want work@example.com", got, err)
+	}
 }

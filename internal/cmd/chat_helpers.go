@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"google.golang.org/api/chat/v1"
+	gapi "google.golang.org/api/googleapi"
 
 	"github.com/openclaw/gogcli/internal/config"
 )
@@ -253,7 +254,11 @@ func uploadChatAttachments(ctx context.Context, svc *chat.Service, space string,
 			return nil, fmt.Errorf("open attachment %q: %w", path, err)
 		}
 		req := &chat.UploadAttachmentRequest{Filename: filepath.Base(path)}
-		resp, err := svc.Media.Upload(space, req).Media(f).Context(ctx).Do()
+		var mediaOptions []gapi.MediaOption
+		if strings.EqualFold(filepath.Ext(path), extMD) {
+			mediaOptions = append(mediaOptions, gapi.ContentType(mimeTextMarkdown))
+		}
+		resp, err := svc.Media.Upload(space, req).Media(f, mediaOptions...).Context(ctx).Do()
 		closeErr := f.Close()
 		if err != nil {
 			return nil, fmt.Errorf("upload attachment %q: %w", path, err)

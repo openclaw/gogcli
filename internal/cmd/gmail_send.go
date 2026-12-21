@@ -31,7 +31,7 @@ type GmailSendCmd struct {
 	ThreadID                string   `name:"thread-id" help:"Reply within a Gmail thread (uses latest message for headers)"`
 	ReplyAll                bool     `name:"reply-all" help:"Auto-populate recipients from original message (requires --reply-to-message-id or --thread-id)"`
 	ReplyTo                 string   `name:"reply-to" help:"Reply-To header address"`
-	Attach                  []string `name:"attach" help:"Attachment file path (repeatable)"`
+	Attach                  []string `name:"attach" sep:"none" help:"Attachment file path (repeatable)"`
 	From                    string   `name:"from" help:"Send from this email address (must be a verified send-as alias)"`
 	composeSignatureOptions `embed:""`
 	composeTextHTMLOptions  `embed:""`
@@ -81,6 +81,7 @@ type sendMessageOptions struct {
 }
 
 func (c *GmailSendCmd) Run(ctx context.Context, flags *RootFlags) error {
+	c.Attach = nonEmptyAttachmentPaths(c.Attach)
 	if strings.TrimSpace(c.RawFile) != "" {
 		return c.runRaw(ctx, flags)
 	}

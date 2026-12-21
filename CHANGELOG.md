@@ -2,6 +2,10 @@
 
 ## 0.49.1 - Unreleased
 
+- Gmail and Chat: keep commas in attachment paths for sends and Gmail draft changes. Repeat `--attach` once per file instead of using comma lists. Empty values preserve existing draft attachments. (#1388) Thanks @remote-controlled-man.
+- Sheets: quote whole-tab A1 references to distinguish tab titles from cells and named ranges. (#1389) Thanks @remote-controlled-man.
+- Contacts: prefer an exact match on any email address over an earlier prefix match in `contacts get`. (#1393) Thanks @remote-controlled-man.
+- Chat: upload `.md` files as `text/markdown` while keeping content detection for other attachments. (#1394) Thanks @Mathuv.
 - Chat: show `lastActiveTime` when available and sort spaces newest first with `chat spaces list --all --sort recent`. (#1379) Thanks @Atcold.
 - Auth: request Gmail mailbox modification without settings scopes with `--gmail-scope modify`, including on reauthorization and service accounts. (#1390) Thanks @ellingtonsp.
 - Dependencies: update Google clients, MCP, Markdown parsing, tracking worker tooling, and CI actions while keeping Go 1.26 support and the worker’s 24-hour release cooldown.
