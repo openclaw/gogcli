@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
@@ -112,11 +111,7 @@ func TestCalendarTeamEvents_ReadsLaterPagesPerCalendar(t *testing.T) {
 	var calls atomic.Int32
 	srv := httptest.NewServer(twoPageEventsHandler(&calls))
 	t.Cleanup(srv.Close)
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(), option.WithHTTPClient(srv.Client()), option.WithEndpoint(srv.URL+"/"))
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := newCalendarServiceFromServer(t, srv)
 	tr := &TimeRange{
 		From:     time.Date(2026, 11, 9, 0, 0, 0, 0, time.UTC),
 		To:       time.Date(2026, 11, 13, 0, 0, 0, 0, time.UTC),

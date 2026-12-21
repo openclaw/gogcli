@@ -9,7 +9,6 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/api/calendar/v3"
 	"google.golang.org/api/option"
 	"google.golang.org/api/people/v1"
 
@@ -17,7 +16,7 @@ import (
 )
 
 func TestCalendarOOOCmd_JSON(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/events") {
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
@@ -33,16 +32,7 @@ func TestCalendarOOOCmd_JSON(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 
 	result := executeWithCalendarTestService(t, []string{"--json", "--account", "a@b.com", "calendar", "ooo", "--from", "2025-01-01T09:00:00Z", "--to", "2025-01-01T17:00:00Z"}, svc)
 	if result.err != nil {

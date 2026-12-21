@@ -78,7 +78,7 @@ func TestRawCommandsPreserveJSON(t *testing.T) {
 				t.Cleanup(server.Close)
 				var output bytes.Buffer
 				ctx := withRawTestHTTP(t, newCmdRuntimeOutputContext(t, &output, io.Discard), server.URL)
-				ctx = withCalendarTestService(ctx, newMockCalendarService(t, server))
+				ctx = withCalendarTestService(ctx, newCalendarServiceFromServer(t, server))
 				ctx = withTasksTestService(ctx, newTasksServiceFromServer(t, server))
 				ctx = withMockPeopleContactsService(t, ctx, server)
 				ctx = outfmt.WithJSONTransform(ctx, outfmt.JSONTransform{Select: []string{"title"}})

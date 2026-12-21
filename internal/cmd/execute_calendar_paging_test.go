@@ -1,19 +1,14 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func TestExecute_CalendarCalendars_MaxAndPage_JSON(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "calendarList") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -32,16 +27,7 @@ func TestExecute_CalendarCalendars_MaxAndPage_JSON(t *testing.T) {
 			"nextPageToken": "npt",
 		})
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",
@@ -71,7 +57,7 @@ func TestExecute_CalendarCalendars_MaxAndPage_JSON(t *testing.T) {
 func TestExecute_CalendarCalendars_AllPages_JSON(t *testing.T) {
 	page1Calls := 0
 	page2Calls := 0
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "calendarList") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -102,16 +88,7 @@ func TestExecute_CalendarCalendars_AllPages_JSON(t *testing.T) {
 			t.Fatalf("unexpected pageToken=%q", r.URL.Query().Get("pageToken"))
 		}
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",
@@ -142,7 +119,7 @@ func TestExecute_CalendarCalendars_AllPages_JSON(t *testing.T) {
 }
 
 func TestExecute_CalendarCalendars_FailEmpty_JSON(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "calendarList") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -153,16 +130,7 @@ func TestExecute_CalendarCalendars_FailEmpty_JSON(t *testing.T) {
 			"nextPageToken": "",
 		})
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",
@@ -192,7 +160,7 @@ func TestExecute_CalendarCalendars_FailEmpty_JSON(t *testing.T) {
 }
 
 func TestExecute_CalendarAcl_MaxAndPage_JSON(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/calendars/c1@example.com/acl") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -211,16 +179,7 @@ func TestExecute_CalendarAcl_MaxAndPage_JSON(t *testing.T) {
 			"nextPageToken": "npt2",
 		})
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",

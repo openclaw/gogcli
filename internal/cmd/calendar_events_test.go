@@ -529,7 +529,7 @@ func TestResolveCalendarIDs_IndexOutOfRange(t *testing.T) {
 }
 
 func TestResolveCalendarIDs_AmbiguousName(t *testing.T) {
-	svc, closeServer := newTestCalendarService(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeServer := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/calendarList") &&
 			!strings.Contains(r.URL.Path, "/calendarList/primary") &&
 			r.Method == http.MethodGet {
@@ -561,7 +561,7 @@ func TestResolveCalendarIDs_AmbiguousName(t *testing.T) {
 }
 
 func TestResolveCalendarIDs_UnrecognizedName(t *testing.T) {
-	svc, closeServer := newTestCalendarService(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeServer := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/calendarList") &&
 			!strings.Contains(r.URL.Path, "/calendarList/primary") &&
 			r.Method == http.MethodGet {
@@ -617,7 +617,7 @@ func TestResolveCalendarIDs_UnrecognizedName(t *testing.T) {
 }
 
 func TestResolveCalendarIDs_LiteralIDsWithName(t *testing.T) {
-	svc, closeServer := newTestCalendarService(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeServer := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/calendarList") &&
 			!strings.Contains(r.URL.Path, "/calendarList/primary") &&
 			r.Method == http.MethodGet {
@@ -647,7 +647,7 @@ func TestResolveCalendarIDs_LiteralIDsWithName(t *testing.T) {
 }
 
 func TestResolveCalendarIDs_KnownEmailSelectors(t *testing.T) {
-	svc, closeServer := newTestCalendarService(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeServer := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/calendarList") &&
 			!strings.Contains(r.URL.Path, "/calendarList/primary") &&
 			r.Method == http.MethodGet {

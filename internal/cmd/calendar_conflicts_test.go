@@ -1,19 +1,14 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func TestCalendarConflictsCmd_WithConflicts_JSON(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -40,16 +35,7 @@ func TestCalendarConflictsCmd_WithConflicts_JSON(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",
@@ -93,7 +79,7 @@ func TestCalendarConflictsCmd_WithConflicts_JSON(t *testing.T) {
 }
 
 func TestCalendarConflictsCmd_NoConflicts_JSON(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -120,16 +106,7 @@ func TestCalendarConflictsCmd_NoConflicts_JSON(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",
@@ -162,7 +139,7 @@ func TestCalendarConflictsCmd_NoConflicts_JSON(t *testing.T) {
 }
 
 func TestCalendarConflictsCmd_TableOutput(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -189,16 +166,7 @@ func TestCalendarConflictsCmd_TableOutput(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--account", "a@b.com",
 		"calendar", "conflicts",
@@ -230,7 +198,7 @@ func TestCalendarConflictsCmd_TableOutput(t *testing.T) {
 }
 
 func TestCalendarConflictsCmd_MultiCalendar(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -265,16 +233,7 @@ func TestCalendarConflictsCmd_MultiCalendar(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",
@@ -320,7 +279,7 @@ func TestCalendarConflictsCmd_MultiCalendar(t *testing.T) {
 }
 
 func TestCalendarConflictsCmd_NoConflicts_TableOutput(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -337,16 +296,7 @@ func TestCalendarConflictsCmd_NoConflicts_TableOutput(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--account", "a@b.com",
 		"calendar", "conflicts",

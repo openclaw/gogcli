@@ -12,70 +12,84 @@ func requireUsageError(t *testing.T, err error) {
 	}
 }
 
+type calendarOptionCase struct {
+	input, want string
+	wantErr     bool
+}
+
+func checkCalendarOption(t *testing.T, validate func(string) (string, error), cases []calendarOptionCase) {
+	t.Helper()
+	for _, tc := range cases {
+		t.Run(tc.input, func(t *testing.T) {
+			got, err := validate(tc.input)
+			if tc.wantErr {
+				requireUsageError(t, err)
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("validate(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
 func TestValidateColorID(t *testing.T) {
-	if got, err := validateColorId(""); err != nil || got != "" {
-		t.Fatalf("expected empty ok, got %q %v", got, err)
-	}
-	if got, err := validateColorId("3"); err != nil || got != "3" {
-		t.Fatalf("expected valid id, got %q %v", got, err)
-	}
-	_, err := validateColorId("12")
-	requireUsageError(t, err)
-	_, err = validateColorId("nope")
-	requireUsageError(t, err)
+	checkCalendarOption(t, validateColorId, []calendarOptionCase{
+		{"1", "1", false},
+		{"3", "3", false},
+		{"11", "11", false},
+		{"0", "", true},
+		{"12", "", true},
+		{"", "", false},
+		{"abc", "", true},
+	})
 }
 
 func TestValidateCalendarColorID(t *testing.T) {
-	if got, err := validateCalendarColorId(""); err != nil || got != "" {
-		t.Fatalf("expected empty ok, got %q %v", got, err)
-	}
-	if got, err := validateCalendarColorId("24"); err != nil || got != "24" {
-		t.Fatalf("expected valid id, got %q %v", got, err)
-	}
-	_, err := validateCalendarColorId("25")
-	requireUsageError(t, err)
-	_, err = validateCalendarColorId("nope")
-	requireUsageError(t, err)
+	checkCalendarOption(t, validateCalendarColorId, []calendarOptionCase{
+		{"", "", false},
+		{" 1 ", "1", false},
+		{"24", "24", false},
+		{"0", "", true},
+		{"25", "", true},
+		{"nope", "", true},
+	})
 }
 
-func TestValidateVisibilityMore(t *testing.T) {
-	if got, err := validateVisibility(""); err != nil || got != "" {
-		t.Fatalf("expected empty ok, got %q %v", got, err)
-	}
-	if got, err := validateVisibility("Public"); err != nil || got != "public" {
-		t.Fatalf("expected public, got %q %v", got, err)
-	}
-	_, err := validateVisibility("nope")
-	requireUsageError(t, err)
+func TestValidateVisibility(t *testing.T) {
+	checkCalendarOption(t, validateVisibility, []calendarOptionCase{
+		{"default", "default", false},
+		{"public", "public", false},
+		{"Public", "public", false},
+		{"private", "private", false},
+		{"confidential", "confidential", false},
+		{"DEFAULT", "default", false},
+		{"", "", false},
+		{"invalid", "", true},
+	})
 }
 
-func TestValidateTransparencyMore(t *testing.T) {
-	if got, err := validateTransparency(""); err != nil || got != "" {
-		t.Fatalf("expected empty ok, got %q %v", got, err)
-	}
-	if got, err := validateTransparency("busy"); err != nil || got != transparencyOpaque {
-		t.Fatalf("expected opaque, got %q %v", got, err)
-	}
-	if got, err := validateTransparency("free"); err != nil || got != transparencyTransparent {
-		t.Fatalf("expected transparent, got %q %v", got, err)
-	}
-	_, err := validateTransparency("nope")
-	requireUsageError(t, err)
+func TestValidateTransparency(t *testing.T) {
+	checkCalendarOption(t, validateTransparency, []calendarOptionCase{
+		{"opaque", "opaque", false},
+		{"transparent", "transparent", false},
+		{"busy", "opaque", false},
+		{"free", "transparent", false},
+		{"OPAQUE", "opaque", false},
+		{"", "", false},
+		{"invalid", "", true},
+	})
 }
 
-func TestValidateSendUpdatesMore(t *testing.T) {
-	if got, err := validateSendUpdates(""); err != nil || got != "" {
-		t.Fatalf("expected empty ok, got %q %v", got, err)
-	}
-	if got, err := validateSendUpdates("all"); err != nil || got != scopeAll {
-		t.Fatalf("expected all, got %q %v", got, err)
-	}
-	if got, err := validateSendUpdates("externalonly"); err != nil || got != "externalOnly" {
-		t.Fatalf("expected externalOnly, got %q %v", got, err)
-	}
-	if got, err := validateSendUpdates("none"); err != nil || got != "none" {
-		t.Fatalf("expected none, got %q %v", got, err)
-	}
-	_, err := validateSendUpdates("nope")
-	requireUsageError(t, err)
+func TestValidateSendUpdates(t *testing.T) {
+	checkCalendarOption(t, validateSendUpdates, []calendarOptionCase{
+		{"all", "all", false},
+		{"externalOnly", "externalOnly", false},
+		{"externalonly", "externalOnly", false},
+		{"none", "none", false},
+		{"ALL", "all", false},
+		{"", "", false},
+		{"invalid", "", true},
+	})
 }

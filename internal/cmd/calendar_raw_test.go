@@ -8,8 +8,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
 )
 
 func newCalendarRawTestServer(t *testing.T, status int, body map[string]any) *httptest.Server {
@@ -40,11 +38,6 @@ func newCalendarRawTestServer(t *testing.T, status int, body map[string]any) *ht
 	}))
 }
 
-func newMockCalendarService(t *testing.T, srv *httptest.Server) *calendar.Service {
-	t.Helper()
-	return newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/", calendar.NewService)
-}
-
 func fullCalendarEventResponse(id string) map[string]any {
 	return map[string]any{
 		"id":      id,
@@ -60,7 +53,7 @@ func fullCalendarEventResponse(id string) map[string]any {
 func TestCalendarRaw_HappyPath(t *testing.T) {
 	srv := newCalendarRawTestServer(t, 0, fullCalendarEventResponse("ev1"))
 	defer srv.Close()
-	svc := newMockCalendarService(t, srv)
+	svc := newCalendarServiceFromServer(t, srv)
 
 	var output bytes.Buffer
 	ctx := withCalendarTestService(newCmdRuntimeOutputContext(t, &output, io.Discard), svc)
@@ -85,7 +78,7 @@ func TestCalendarRaw_HappyPath(t *testing.T) {
 func TestCalendarRaw_APIError(t *testing.T) {
 	srv := newCalendarRawTestServer(t, http.StatusInternalServerError, nil)
 	defer srv.Close()
-	svc := newMockCalendarService(t, srv)
+	svc := newCalendarServiceFromServer(t, srv)
 
 	ctx := withCalendarTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 	ctx = withRawTestHTTP(t, ctx, srv.URL)
@@ -98,7 +91,7 @@ func TestCalendarRaw_APIError(t *testing.T) {
 func TestCalendarRaw_NotFound(t *testing.T) {
 	srv := newCalendarRawTestServer(t, http.StatusNotFound, nil)
 	defer srv.Close()
-	svc := newMockCalendarService(t, srv)
+	svc := newCalendarServiceFromServer(t, srv)
 
 	ctx := withCalendarTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 	ctx = withRawTestHTTP(t, ctx, srv.URL)

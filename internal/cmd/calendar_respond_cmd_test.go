@@ -2,20 +2,15 @@ package cmd
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func TestCalendarRespondCmd_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case strings.Contains(path, "/calendars/cal1@example.com/events/evt1") && r.Method == http.MethodGet:
@@ -73,16 +68,7 @@ func TestCalendarRespondCmd_Text(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	var output bytes.Buffer
@@ -140,7 +126,7 @@ func TestCalendarRespondCmd_AttendeeValidationIsUsage(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 				if strings.Contains(path, "/calendars/cal1@example.com/events/evt1") && r.Method == http.MethodGet {
 					w.Header().Set("Content-Type", "application/json")
@@ -156,21 +142,12 @@ func TestCalendarRespondCmd_AttendeeValidationIsUsage(t *testing.T) {
 				}
 				http.NotFound(w, r)
 			}))
-			defer srv.Close()
-
-			svc, err := calendar.NewService(context.Background(),
-				option.WithoutAuthentication(),
-				option.WithHTTPClient(srv.Client()),
-				option.WithEndpoint(srv.URL+"/"),
-			)
-			if err != nil {
-				t.Fatalf("NewService: %v", err)
-			}
+			defer closeCalendar()
 
 			ctx := withCalendarTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 
 			cmd := &CalendarRespondCmd{}
-			err = runKong(t, cmd, []string{"cal1@example.com", "evt1", "--status", "accepted"}, ctx, &RootFlags{Account: "a@b.com"})
+			err := runKong(t, cmd, []string{"cal1@example.com", "evt1", "--status", "accepted"}, ctx, &RootFlags{Account: "a@b.com"})
 			if err == nil {
 				t.Fatal("expected attendee validation error")
 			}

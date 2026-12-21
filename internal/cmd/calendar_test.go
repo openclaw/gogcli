@@ -30,125 +30,6 @@ func TestBuildEventDateTime(t *testing.T) {
 	}
 }
 
-func TestIsAllDayEvent(t *testing.T) {
-	if isAllDayEvent(nil) {
-		t.Fatalf("expected false")
-	}
-	if !isAllDayEvent(&calendar.Event{Start: &calendar.EventDateTime{Date: "2025-01-01"}}) {
-		t.Fatalf("expected true")
-	}
-}
-
-func TestBuildColorId(t *testing.T) {
-	tests := []struct {
-		input   string
-		want    string
-		wantErr bool
-	}{
-		{"1", "1", false},
-		{"11", "11", false},
-		{"0", "", true},
-		{"12", "", true},
-		{"", "", false},
-		{"abc", "", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			got, err := validateColorId(tt.input)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("validateColorId(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
-				return
-			}
-			if got != tt.want {
-				t.Errorf("validateColorId(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestValidateVisibility(t *testing.T) {
-	tests := []struct {
-		input   string
-		want    string
-		wantErr bool
-	}{
-		{"default", "default", false},
-		{"public", "public", false},
-		{"private", "private", false},
-		{"confidential", "confidential", false},
-		{"DEFAULT", "default", false},
-		{"", "", false},
-		{"invalid", "", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			got, err := validateVisibility(tt.input)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("validateVisibility(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
-				return
-			}
-			if got != tt.want {
-				t.Errorf("validateVisibility(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestValidateTransparency(t *testing.T) {
-	tests := []struct {
-		input   string
-		want    string
-		wantErr bool
-	}{
-		{"opaque", "opaque", false},
-		{"transparent", "transparent", false},
-		{"busy", "opaque", false},
-		{"free", "transparent", false},
-		{"OPAQUE", "opaque", false},
-		{"", "", false},
-		{"invalid", "", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			got, err := validateTransparency(tt.input)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("validateTransparency(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
-				return
-			}
-			if got != tt.want {
-				t.Errorf("validateTransparency(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
-func TestValidateSendUpdates(t *testing.T) {
-	tests := []struct {
-		input   string
-		want    string
-		wantErr bool
-	}{
-		{"all", "all", false},
-		{"externalOnly", "externalOnly", false},
-		{"none", "none", false},
-		{"ALL", "all", false},
-		{"", "", false},
-		{"invalid", "", true},
-	}
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			got, err := validateSendUpdates(tt.input)
-			if (err != nil) != tt.wantErr {
-				t.Errorf("validateSendUpdates(%q) error = %v, wantErr %v", tt.input, err, tt.wantErr)
-				return
-			}
-			if got != tt.want {
-				t.Errorf("validateSendUpdates(%q) = %q, want %q", tt.input, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestParseAttendee(t *testing.T) {
 	tests := []struct {
 		input    string
@@ -177,8 +58,7 @@ func TestParseAttendee(t *testing.T) {
 				return
 			}
 			if got == nil {
-				t.Fatalf("expected attendee, got nil")
-				return
+				t.Fatal("expected attendee, got nil")
 			}
 			if got.Email != tt.email || got.Optional != tt.optional || got.Resource != tt.resource || got.Comment != tt.comment {
 				t.Fatalf("unexpected attendee: %#v", got)

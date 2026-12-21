@@ -13,31 +13,24 @@ const (
 )
 
 func validateColorId(s string) (string, error) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return "", nil
-	}
-	id, err := strconv.Atoi(s)
-	if err != nil {
-		return "", usagef("invalid color ID: %q (must be 1-11)", s)
-	}
-	if id < 1 || id > 11 {
-		return "", usagef("color ID must be 1-11 (got %d)", id)
-	}
-	return s, nil
+	return validateColorRange(s, "color ID", 11)
 }
 
 func validateCalendarColorId(s string) (string, error) {
+	return validateColorRange(s, "calendar color ID", 24)
+}
+
+func validateColorRange(s, label string, maxID int) (string, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return "", nil
 	}
 	id, err := strconv.Atoi(s)
 	if err != nil {
-		return "", usagef("invalid calendar color ID: %q (must be 1-24)", s)
+		return "", usagef("invalid %s: %q (must be 1-%d)", label, s, maxID)
 	}
-	if id < 1 || id > 24 {
-		return "", usagef("calendar color ID must be 1-24 (got %d)", id)
+	if id < 1 || id > maxID {
+		return "", usagef("%s must be 1-%d (got %d)", label, maxID, id)
 	}
 	return s, nil
 }
