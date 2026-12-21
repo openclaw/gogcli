@@ -17,13 +17,9 @@ type SheetsNotesCmd struct {
 func (c *SheetsNotesCmd) Run(ctx context.Context, flags *RootFlags) error {
 	u := ui.FromContext(ctx)
 
-	spreadsheetID := normalizeGoogleID(strings.TrimSpace(c.SpreadsheetID))
-	rangeSpec := cleanRange(c.Range)
-	if spreadsheetID == "" {
-		return usage("empty spreadsheetId")
-	}
-	if strings.TrimSpace(rangeSpec) == "" {
-		return usage("empty range")
+	spreadsheetID, rangeSpec, err := validateSheetsRangeTarget(c.SpreadsheetID, c.Range)
+	if err != nil {
+		return err
 	}
 
 	_, svc, err := requireSheetsService(ctx, flags)
@@ -42,44 +38,19 @@ func (c *SheetsNotesCmd) Run(ctx context.Context, flags *RootFlags) error {
 
 	notes := []sheetsCellNote{}
 
-	for _, sheet := range resp.Sheets {
-		if sheet == nil {
+	for pos, cell := range sheetCells(resp.Sheets) {
+		if cell.Note == "" {
 			continue
 		}
-		sheetTitle := ""
-		if sheet.Properties != nil {
-			sheetTitle = strings.TrimSpace(sheet.Properties.Title)
-		}
-		for _, data := range sheet.Data {
-			if data == nil {
-				continue
-			}
-			startRow := int(data.StartRow)
-			startCol := int(data.StartColumn)
-			for ri, row := range data.RowData {
-				if row == nil {
-					continue
-				}
-				for ci, cell := range row.Values {
-					if cell == nil {
-						continue
-					}
-					if cell.Note == "" {
-						continue
-					}
-					absRow := startRow + ri + 1
-					absCol := startCol + ci + 1
-					notes = append(notes, sheetsCellNote{
-						Sheet: sheetTitle,
-						A1:    sheetsa1.FormatCell(sheetTitle, absRow, absCol),
-						Row:   absRow,
-						Col:   absCol,
-						Value: cell.FormattedValue,
-						Note:  cell.Note,
-					})
-				}
-			}
-		}
+		title := strings.TrimSpace(pos.title)
+		notes = append(notes, sheetsCellNote{
+			Sheet: title,
+			A1:    sheetsa1.FormatCell(title, pos.row, pos.col),
+			Row:   pos.row,
+			Col:   pos.col,
+			Value: cell.FormattedValue,
+			Note:  cell.Note,
+		})
 	}
 
 	if outfmt.IsJSON(ctx) {

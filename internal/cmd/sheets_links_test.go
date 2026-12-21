@@ -1,12 +1,8 @@
 package cmd
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
 	"net/http"
-	"net/http/httptest"
-	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -21,29 +17,20 @@ func linksHandler() http.Handler {
 	})
 }
 
-func newSheetsLinksTestContext(t *testing.T, handler http.Handler, jsonOutput bool) (context.Context, *bytes.Buffer, *bytes.Buffer) {
-	t.Helper()
-
-	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
-	svc := newSheetsServiceFromServer(t, srv)
-	stdout := &bytes.Buffer{}
-	stderr := &bytes.Buffer{}
-	var ctx context.Context
-	if jsonOutput {
-		ctx = newCmdRuntimeJSONOutputContext(t, stdout, stderr)
-	} else {
-		ctx = newCmdRuntimeOutputContext(t, stdout, stderr)
-	}
-	return withSheetsTestService(ctx, svc), stdout, stderr
-}
-
 func TestSheetsLinksCmd_JSON(t *testing.T) {
-	assertSheetsAnnotationsJSON(t, &SheetsLinksCmd{}, linksHandler(), newSheetsLinksTestContext, "links", "link", "https://google.com", "Google")
+	got := readSheetAnnotations(t, &SheetsLinksCmd{}, linksHandler(), "links", "Sheet1!A1:B3")
+	want := []sheetAnnotation{
+		{Sheet: "Sheet1", A1: "Sheet1!A1", Row: 1, Col: 1, Value: "Google", Link: "https://google.com"},
+		{Sheet: "Sheet1", A1: "Sheet1!A2", Row: 2, Col: 1, Value: "GitHub", Link: "https://github.com"},
+		{Sheet: "Sheet1", A1: "Sheet1!B3", Row: 3, Col: 2, Value: "Docs", Link: "https://docs.google.com"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("links: got %#v, want %#v", got, want)
+	}
 }
 
 func TestSheetsLinksCmd_Text(t *testing.T) {
-	ctx, output, _ := newSheetsLinksTestContext(t, linksHandler(), false)
+	ctx, output, _ := newSheetsAnnotationsContext(t, linksHandler(), false)
 	flags := &RootFlags{Account: "a@b.com"}
 	if err := runKong(t, &SheetsLinksCmd{}, []string{"s1", "Sheet1!A1:B3"}, ctx, flags); err != nil {
 		t.Fatalf("links: %v", err)
@@ -62,83 +49,39 @@ func TestSheetsLinksCmd_Text(t *testing.T) {
 }
 
 func TestSheetsLinksCmd_OffsetRange_JSON(t *testing.T) {
-	assertSheetsOffsetAnnotations(t, &SheetsLinksCmd{}, linksHandler(), newSheetsLinksTestContext, "links")
+	assertSheetsOffsetAnnotations(t, &SheetsLinksCmd{}, linksHandler(), "links")
 }
 
 func TestSheetsLinksCmd_NoLinks(t *testing.T) {
-	assertSheetsNoAnnotations(t, &SheetsLinksCmd{}, []string{"s1", "Sheet1!A1"}, newSheetsLinksTestContext, "No links found")
+	assertSheetsNoAnnotations(t, &SheetsLinksCmd{}, []string{"s1", "Sheet1!A1"}, "No links found")
 }
 
 func TestSheetsLinksCmd_RichTextRunsAndCellLevelLinks(t *testing.T) {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"sheets": []map[string]any{
-				{
-					"properties": map[string]any{
-						"title": "Sheet1",
-					},
-					"data": []map[string]any{
-						{
-							"startRow":    2,
-							"startColumn": 2,
-							"rowData": []map[string]any{
-								{
-									"values": []map[string]any{
-										{
-											"formattedValue": "Rich links",
-											"userEnteredFormat": map[string]any{
-												"textFormat": map[string]any{
-													"link": map[string]any{"uri": "https://cell.example"},
-												},
-											},
-											"textFormatRuns": []map[string]any{
-												{"startIndex": 0, "format": map[string]any{"link": map[string]any{"uri": "https://cell.example"}}},
-												{"startIndex": 4, "format": map[string]any{"link": map[string]any{"uri": "https://run1.example"}}},
-												{"startIndex": 8, "format": map[string]any{"link": map[string]any{"uri": " https://run2.example "}}},
-											},
-										},
-									},
-								},
-							},
-						},
-					},
-				},
-			},
-		})
+		_, _ = w.Write([]byte(`{"sheets":[{"properties":{"title":"Sheet1"},"data":[{
+            "startRow":2,"startColumn":2,"rowData":[{"values":[{
+                "formattedValue":"Rich links",
+                "userEnteredFormat":{"textFormat":{"link":{"uri":"https://cell.example"}}},
+                "textFormatRuns":[
+                    {"startIndex":0,"format":{"link":{"uri":"https://cell.example"}}},
+                    {"startIndex":4,"format":{"link":{"uri":"https://run1.example"}}},
+                    {"startIndex":8,"format":{"link":{"uri":" https://run2.example "}}}
+                ]
+            }]}]
+        }]}]}`))
 	})
-
-	ctx, output, _ := newSheetsLinksTestContext(t, handler, true)
-	flags := &RootFlags{Account: "a@b.com"}
-	if err := runKong(t, &SheetsLinksCmd{}, []string{"s1", "Sheet1!C3"}, ctx, flags); err != nil {
-		t.Fatalf("links: %v", err)
-	}
-	out := output.String()
-
-	var result map[string]any
-	if err := json.Unmarshal([]byte(out), &result); err != nil {
-		t.Fatalf("unmarshal: %v (output: %q)", err, out)
-	}
-
-	linksAny, ok := result["links"].([]any)
-	if !ok {
-		t.Fatalf("expected links array, got %T", result["links"])
-	}
-	if len(linksAny) != 3 {
-		t.Fatalf("expected 3 deduped links, got %d", len(linksAny))
-	}
-
-	got := make([]string, 0, len(linksAny))
-	for _, entry := range linksAny {
-		row := entry.(map[string]any)
-		if row["a1"] != "Sheet1!C3" {
-			t.Fatalf("unexpected a1: %v", row["a1"])
+	links := readSheetAnnotations(t, &SheetsLinksCmd{}, handler, "links", "Sheet1!C3")
+	got := make([]string, 0, len(links))
+	for _, row := range links {
+		if row.A1 != "Sheet1!C3" {
+			t.Errorf("unexpected a1: %v", row.A1)
 		}
-		got = append(got, row["link"].(string))
+		got = append(got, row.Link)
 	}
 
 	want := []string{"https://cell.example", "https://run1.example", "https://run2.example"}
-	if !reflect.DeepEqual(got, want) {
+	if !slices.Equal(got, want) {
 		t.Fatalf("unexpected links: got %v want %v", got, want)
 	}
 }
@@ -162,7 +105,7 @@ func TestExtractCellLinks(t *testing.T) {
 
 	got := extractCellLinks(cell)
 	want := []string{"https://a.example", "https://b.example"}
-	if !reflect.DeepEqual(got, want) {
+	if !slices.Equal(got, want) {
 		t.Fatalf("unexpected links: got %v want %v", got, want)
 	}
 }
