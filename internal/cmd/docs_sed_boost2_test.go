@@ -394,7 +394,7 @@ func TestRunInsertAroundMatch_InsertWithFormatting(t *testing.T) {
 	u := sedTestUI()
 
 	// Test insert with bold formatting
-	expr, _ := parseAICommand("i/target/**bold text**/", 'i')
+	expr := mustParseSedCommand(t, "i/target/**bold text**/")
 	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
@@ -416,7 +416,7 @@ func TestRunInsertAroundMatch_AppendWithTable(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseAICommand("a/target/|2x3|/", 'a')
+	expr := mustParseSedCommand(t, "a/target/|2x3|/")
 	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
@@ -434,19 +434,6 @@ func TestRunTableMerge(t *testing.T) {
 		replacement: "merge",
 	}
 	err := cmd.runTableMerge(ctx, u, "", "test-doc-id", expr)
-	assert.NoError(t, err)
-}
-
-func TestRunTableOp_NegativeIndex(t *testing.T) {
-	doc := buildDocWithTable("", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-	ctx := mockDocsContext(t, svc)
-
-	cmd := &DocsSedCmd{}
-	u := sedTestUI()
-	expr := sedExpr{tableRef: -1, replacement: ""}
-	err := cmd.runTableOp(ctx, u, "", "test-doc-id", expr)
 	assert.NoError(t, err)
 }
 
@@ -478,7 +465,7 @@ func TestRunDeleteCommand_GlobalFlag(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, err := parseDCommand("d/match/")
+	expr, err := parseFullExpr("d/match/")
 	require.NoError(t, err)
 	expr.global = true
 

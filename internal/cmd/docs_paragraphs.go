@@ -193,15 +193,6 @@ func paragraphTextWithOptions(docID string, p *docs.Paragraph, renderChips bool)
 	return strings.TrimRight(sb.String(), "\n")
 }
 
-// get returns the paragraph at the given 1-based number.
-func (pm *paragraphMap) get(num int) (*docParagraph, error) {
-	if num < 1 || num > len(pm.Paragraphs) {
-		return nil, fmt.Errorf("paragraph %d out of range (document has %d paragraphs)", num, len(pm.Paragraphs))
-	}
-	return &pm.Paragraphs[num-1], nil
-}
-
-// fetchAndBuildMap fetches the document and builds a paragraph map.
 func fetchAndBuildMap(ctx context.Context, svc *docs.Service, docID, tabID string) (*paragraphMap, error) {
 	getCall := svc.Documents.Get(docID)
 	if tabID != "" {

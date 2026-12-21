@@ -260,33 +260,6 @@ func TestBuildParagraphMap_DefaultStyleType(t *testing.T) {
 	}
 }
 
-func TestParagraphMap_Get(t *testing.T) {
-	pm := &paragraphMap{
-		Paragraphs: []docParagraph{
-			{Num: 1, Text: "first"},
-			{Num: 2, Text: "second"},
-		},
-	}
-
-	p, err := pm.get(1)
-	if err != nil {
-		t.Fatalf("get(1): %v", err)
-	}
-	if p.Text != "first" {
-		t.Fatalf("get(1).Text = %q, want first", p.Text)
-	}
-
-	_, err = pm.get(0)
-	if err == nil {
-		t.Fatal("get(0) should fail")
-	}
-
-	_, err = pm.get(3)
-	if err == nil {
-		t.Fatal("get(3) should fail")
-	}
-}
-
 func TestBuildParagraphMap_WithNestedBullets(t *testing.T) {
 	doc := &docs.Document{
 		DocumentId: "doc-nested",

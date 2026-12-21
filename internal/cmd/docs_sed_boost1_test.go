@@ -2,52 +2,14 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
-	"io"
-	"net/http"
-	"net/http/httptest"
+	"math"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/api/docs/v1"
-	"google.golang.org/api/option"
 )
 
-// --- Helpers for advanced mock server ---
-
-// mockDocsServerWithImages creates a server that handles image-related requests.
-func mockDocsServerWithImages(t *testing.T, doc *docs.Document) (*docs.Service, func()) {
-	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet {
-			_ = json.NewEncoder(w).Encode(doc)
-			return
-		}
-		if r.Method == http.MethodPost {
-			var req docs.BatchUpdateDocumentRequest
-			body, _ := io.ReadAll(r.Body)
-			_ = json.Unmarshal(body, &req)
-			resp := &docs.BatchUpdateDocumentResponse{DocumentId: doc.DocumentId}
-			for range req.Requests {
-				resp.Replies = append(resp.Replies, &docs.Response{})
-			}
-			_ = json.NewEncoder(w).Encode(resp)
-			return
-		}
-		http.NotFound(w, r)
-	}))
-	svc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	require.NoError(t, err)
-	return svc, srv.Close
-}
-
-// buildDocWithInlineImage creates a document with inline objects.
 const (
 	testInlineObjectID  = "img1"
 	testInlineObjectAlt = "logo"
@@ -80,10 +42,6 @@ func buildDocWithInlineImage() *docs.Document {
 	}
 }
 
-// =============================================================================
-// runImageReplace coverage
-// =============================================================================
-
 func TestRunImageReplace_NoImages(t *testing.T) {
 	doc := &docs.Document{
 		DocumentId: "test-doc",
@@ -95,7 +53,7 @@ func TestRunImageReplace_NoImages(t *testing.T) {
 			}, StartIndex: 1, EndIndex: 11},
 		}},
 	}
-	svc, cleanup := mockDocsServerWithImages(t, doc)
+	svc, cleanup := newSedTestServer(t, doc)
 	defer cleanup()
 	ctx := mockDocsContext(t, svc)
 
@@ -108,7 +66,7 @@ func TestRunImageReplace_NoImages(t *testing.T) {
 
 func TestRunImageReplace_DeleteInlineImage(t *testing.T) {
 	doc := buildDocWithInlineImage()
-	svc, cleanup := mockDocsServerWithImages(t, doc)
+	svc, cleanup := newSedTestServer(t, doc)
 	defer cleanup()
 	ctx := mockDocsContext(t, svc)
 
@@ -121,7 +79,7 @@ func TestRunImageReplace_DeleteInlineImage(t *testing.T) {
 
 func TestRunImageReplace_ReplaceWithNewImage(t *testing.T) {
 	doc := buildDocWithInlineImage()
-	svc, cleanup := mockDocsServerWithImages(t, doc)
+	svc, cleanup := newSedTestServer(t, doc)
 	defer cleanup()
 	ctx := mockDocsContext(t, svc)
 
@@ -134,7 +92,7 @@ func TestRunImageReplace_ReplaceWithNewImage(t *testing.T) {
 
 func TestRunImageReplace_ReplaceWithText(t *testing.T) {
 	doc := buildDocWithInlineImage()
-	svc, cleanup := mockDocsServerWithImages(t, doc)
+	svc, cleanup := newSedTestServer(t, doc)
 	defer cleanup()
 	ctx := mockDocsContext(t, svc)
 
@@ -147,7 +105,7 @@ func TestRunImageReplace_ReplaceWithText(t *testing.T) {
 
 func TestRunImageReplace_AllImages(t *testing.T) {
 	doc := buildDocWithInlineImage()
-	svc, cleanup := mockDocsServerWithImages(t, doc)
+	svc, cleanup := newSedTestServer(t, doc)
 	defer cleanup()
 	ctx := mockDocsContext(t, svc)
 
@@ -160,7 +118,7 @@ func TestRunImageReplace_AllImages(t *testing.T) {
 
 func TestRunImageReplace_NoMatch(t *testing.T) {
 	doc := buildDocWithInlineImage()
-	svc, cleanup := mockDocsServerWithImages(t, doc)
+	svc, cleanup := newSedTestServer(t, doc)
 	defer cleanup()
 	ctx := mockDocsContext(t, svc)
 
@@ -171,21 +129,37 @@ func TestRunImageReplace_NoMatch(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// runTableOp coverage
-// =============================================================================
-
-func TestRunTableOp_DeleteTable(t *testing.T) {
-	doc := buildDocWithTable("pre", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "post")
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-	ctx := mockDocsContext(t, svc)
-
-	cmd := &DocsSedCmd{}
-	u := sedTestUI()
-	expr := sedExpr{tableRef: 1, replacement: ""}
-	err := cmd.runTableOp(ctx, u, "", "test-doc-id", expr)
-	assert.NoError(t, err)
+func TestRunTableOp_Delete(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		ref    int
+		ranges [][2]int64
+	}{
+		{"first", 1, [][2]int64{{2, 8}}},
+		{"last", -1, [][2]int64{{12, 20}}},
+		{"all", math.MinInt32, [][2]int64{{12, 20}, {2, 8}}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := &docs.Document{DocumentId: "doc1", Body: &docs.Body{Content: []*docs.StructuralElement{
+				{StartIndex: 1, EndIndex: 2, Paragraph: &docs.Paragraph{}},
+				{StartIndex: 2, EndIndex: 8, Table: &docs.Table{}},
+				{StartIndex: 8, EndIndex: 12, Paragraph: &docs.Paragraph{}},
+				{StartIndex: 12, EndIndex: 20, Table: &docs.Table{}},
+			}}}
+			svc, got := newDocsBatchUpdateTestService(t, doc)
+			ctx := mockDocsContext(t, svc)
+			err := (&DocsSedCmd{}).runTableOp(ctx, sedTestUI(), "", "doc1", sedExpr{tableRef: tc.ref})
+			require.NoError(t, err)
+			require.Len(t, got.Requests, 1)
+			require.Len(t, got.Requests[0], len(tc.ranges))
+			for i, request := range got.Requests[0] {
+				require.NotNil(t, request.DeleteContentRange)
+				r := request.DeleteContentRange.Range
+				require.NotNil(t, r)
+				assert.Equal(t, tc.ranges[i], [2]int64{r.StartIndex, r.EndIndex})
+			}
+		})
+	}
 }
 
 func TestRunTableOp_OutOfRange(t *testing.T) {
@@ -217,10 +191,6 @@ func TestRunTableOp_NoTables(t *testing.T) {
 	assert.Contains(t, err.Error(), "no tables")
 	assert.Equal(t, 2, ExitCode(err))
 }
-
-// =============================================================================
-// runTableCellReplace coverage
-// =============================================================================
 
 func TestRunTableCellReplace_WholeCell(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"old", "keep"}, {"keep", "keep"}}, "")
@@ -271,10 +241,6 @@ func TestRunTableCellReplace_CellNotFound(t *testing.T) {
 	assert.Error(t, err)
 	assert.Equal(t, 2, ExitCode(err))
 }
-
-// =============================================================================
-// runTableRowColOp coverage
-// =============================================================================
 
 func TestRunTableRowColOp_InsertRow(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
@@ -444,10 +410,6 @@ func TestRunTableRowColOp_NegativeRowTarget(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// runPositionalInsert coverage
-// =============================================================================
-
 func TestRunPositionalInsert_EmptyDocInsert(t *testing.T) {
 	// ^$ on empty doc with replacement — insert at index 1
 	doc := &docs.Document{
@@ -599,9 +561,7 @@ func TestRunPositionalInsert_EmptyDocClearNoOp(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
 // doPositionalInsert coverage — image and table paths
-// =============================================================================
 
 func TestDoPositionalInsert_Image(t *testing.T) {
 	doc := &docs.Document{DocumentId: "test-doc"}
@@ -671,9 +631,7 @@ func TestDoPositionalInsert_PipeTable(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
 // runSingle — more branches
-// =============================================================================
 
 func TestRunSingle_Transliterate(t *testing.T) {
 	doc := &docs.Document{
@@ -692,7 +650,7 @@ func TestRunSingle_Transliterate(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseYCommand("y/abc/ABC/")
+	expr := mustParseSedCommand(t, "y/abc/ABC/")
 	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
@@ -763,7 +721,7 @@ func TestRunSingle_TableCreate(t *testing.T) {
 
 func TestRunSingle_ImagePattern(t *testing.T) {
 	doc := buildDocWithInlineImage()
-	svc, cleanup := mockDocsServerWithImages(t, doc)
+	svc, cleanup := newSedTestServer(t, doc)
 	defer cleanup()
 	ctx := mockDocsContext(t, svc)
 
@@ -791,7 +749,7 @@ func TestRunSingle_InsertCommand(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseAICommand("i/target/before/", 'i')
+	expr := mustParseSedCommand(t, "i/target/before/")
 	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
@@ -813,7 +771,7 @@ func TestRunSingle_AppendCommand(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseAICommand("a/target/after/", 'a')
+	expr := mustParseSedCommand(t, "a/target/after/")
 	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
@@ -834,9 +792,7 @@ func TestRunSingle_MergeOp(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
 // runBatch — more coverage for cell, table-create, positional, image branches
-// =============================================================================
 
 func TestRunBatch_CellExpressions(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"old1", "old2"}, {"old3", "old4"}}, "")
