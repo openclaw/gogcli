@@ -4,17 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	gapi "google.golang.org/api/googleapi"
-	"google.golang.org/api/option"
 	"google.golang.org/api/people/v1"
 )
 
 func TestExecute_PeopleMe_JSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/me") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -27,17 +25,8 @@ func TestExecute_PeopleMe_JSON(t *testing.T) {
 				{"value": "a@b.com"},
 			},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleContactsTestService(t, []string{"--json", "--account", "a@b.com", "people", "me"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -57,7 +46,7 @@ func TestExecute_PeopleMe_JSON(t *testing.T) {
 }
 
 func TestExecute_PeopleMe_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/me") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -73,17 +62,8 @@ func TestExecute_PeopleMe_Text(t *testing.T) {
 				{"url": "https://example.com/p.jpg"},
 			},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleContactsTestService(t, []string{"--account", "a@b.com", "people", "me"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -97,7 +77,7 @@ func TestExecute_PeopleMe_FallsBackWhenPeopleAPIDisabled(t *testing.T) {
 	origFallback := fallbackPeopleMeProfile
 	t.Cleanup(func() { fallbackPeopleMeProfile = origFallback })
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/me") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -111,17 +91,8 @@ func TestExecute_PeopleMe_FallsBackWhenPeopleAPIDisabled(t *testing.T) {
 				Reason: "accessNotConfigured",
 			}},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	fallbackPeopleMeProfile = func(context.Context, string) (*people.Person, error) {
 		return &people.Person{
 			ResourceName: peopleMeResource,
@@ -144,7 +115,7 @@ func TestExecute_PeopleMe_NoTokenFallbackWithAPIBaseURL(t *testing.T) {
 	origFallback := fallbackPeopleMeProfile
 	t.Cleanup(func() { fallbackPeopleMeProfile = origFallback })
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/me") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -158,17 +129,8 @@ func TestExecute_PeopleMe_NoTokenFallbackWithAPIBaseURL(t *testing.T) {
 				Reason: "accessNotConfigured",
 			}},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	t.Setenv("GOG_GOOGLE_API_BASE_URL", "http://127.0.0.1:18080")
 	called := false
 	fallbackPeopleMeProfile = func(context.Context, string) (*people.Person, error) {

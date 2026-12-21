@@ -2,21 +2,18 @@ package cmd
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 )
 
 func TestDriveCommentsListCmd_TextAndJSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/drive/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/files/id1/comments":
@@ -56,16 +53,7 @@ func TestDriveCommentsListCmd_TextAndJSON(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	flags := &RootFlags{Account: "a@b.com"}
 
@@ -115,7 +103,7 @@ func TestDriveCommentsListCmd_TextAndJSON(t *testing.T) {
 }
 
 func TestDriveCommentsCreateCmd_JSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/drive/v3")
 		switch {
 		case r.Method == http.MethodPost && path == "/files/id1/comments":
@@ -149,16 +137,7 @@ func TestDriveCommentsCreateCmd_JSON(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	var out bytes.Buffer

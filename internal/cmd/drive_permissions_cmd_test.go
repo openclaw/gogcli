@@ -2,22 +2,19 @@ package cmd
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 )
 
 func TestDrivePermissionsCmd_TextAndJSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/files/id1/permissions"):
 			if r.URL.Query().Get("pageSize") != "1" {
@@ -39,16 +36,7 @@ func TestDrivePermissionsCmd_TextAndJSON(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	flags := &RootFlags{Account: "a@b.com"}
 
@@ -101,7 +89,7 @@ func TestDrivePermissionsCmd_TextAndJSON(t *testing.T) {
 }
 
 func TestDrivePermissionsCmd_OmitsEmptyPageToken(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/files/id1/permissions"):
 			if r.URL.Query().Get("pageSize") != "1" {
@@ -122,16 +110,7 @@ func TestDrivePermissionsCmd_OmitsEmptyPageToken(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	var out bytes.Buffer

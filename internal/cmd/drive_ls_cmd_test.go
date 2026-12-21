@@ -12,13 +12,12 @@ import (
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 )
 
 func TestDriveLsCmd_TextAndJSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && (r.URL.Path == "/drive/v3/files" || r.URL.Path == "/files"):
 			if got := r.URL.Query().Get("orderBy"); got != "modifiedTime desc" {
@@ -69,16 +68,7 @@ func TestDriveLsCmd_TextAndJSON(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	flags := &RootFlags{Account: "a@b.com"}
 
@@ -173,14 +163,7 @@ func TestDriveLsCmd_NoAllDrives(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
@@ -201,7 +184,7 @@ func TestDriveLsCmd_Sort(t *testing.T) {
 		{[]string{"--order", "asc"}, "modifiedTime"},
 	} {
 		t.Run(tc.want, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				if got := r.URL.Query().Get("orderBy"); got != tc.want {
 					t.Errorf("orderBy = %q, want %q", got, tc.want)
 				}
@@ -211,11 +194,7 @@ func TestDriveLsCmd_Sort(t *testing.T) {
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = io.WriteString(w, `{"files":[]}`)
 			}))
-			defer srv.Close()
-			svc, err := drive.NewService(context.Background(), option.WithoutAuthentication(), option.WithHTTPClient(srv.Client()), option.WithEndpoint(srv.URL+"/"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			defer closeDrive()
 			ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 			args := slices.Clone(tc.args)
 			args = append(args, "--page", "next-page")

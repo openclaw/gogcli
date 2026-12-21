@@ -12,7 +12,6 @@ import (
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 )
@@ -51,14 +50,7 @@ func TestDriveSearchCmd_TextAndJSON(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 
@@ -105,14 +97,7 @@ func TestDriveSearchCmd_NoResultsAndEmptyQuery(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	var errBuf bytes.Buffer
@@ -152,14 +137,7 @@ func TestDriveSearchCmd_NoAllDrives(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
@@ -206,14 +184,7 @@ func TestDriveSearchCmd_PassesThroughDriveFilterQueries(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
@@ -250,14 +221,7 @@ func TestDriveSearchCmd_RawQueryBypassesFullTextWrapping(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
@@ -303,14 +267,7 @@ func TestDriveSearchCmd_WithDrive(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
@@ -352,14 +309,7 @@ func TestDriveSearchCmd_WithParent(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
@@ -403,14 +353,7 @@ func TestDriveSearchCmd_DriveAndParent_Combine(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)

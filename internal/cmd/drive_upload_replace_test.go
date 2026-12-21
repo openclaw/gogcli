@@ -60,14 +60,7 @@ func TestDriveUpload_Replace_JSON(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	local := filepath.Join(t.TempDir(), "upload.pdf")
 	if writeErr := os.WriteFile(local, []byte("%PDF-1.4"), 0o600); writeErr != nil {
@@ -105,7 +98,7 @@ func TestDriveUpload_Replace_JSON(t *testing.T) {
 }
 
 func TestDriveUpload_Replace_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/drive/v3")
 
 		switch {
@@ -132,16 +125,7 @@ func TestDriveUpload_Replace_Text(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	local := filepath.Join(t.TempDir(), "upload.pdf")
 	if writeErr := os.WriteFile(local, []byte("%PDF-1.4"), 0o600); writeErr != nil {
@@ -190,7 +174,7 @@ func TestDriveUpload_Replace_ParentValidation(t *testing.T) {
 }
 
 func TestDriveUpload_Replace_GoogleWorkspaceUnsupported(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/drive/v3")
 		switch {
 		case strings.HasPrefix(path, "/files/") && r.Method == http.MethodGet:
@@ -206,16 +190,7 @@ func TestDriveUpload_Replace_GoogleWorkspaceUnsupported(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	local := filepath.Join(t.TempDir(), "upload.pdf")
 	if writeErr := os.WriteFile(local, []byte("%PDF-1.4"), 0o600); writeErr != nil {
@@ -263,7 +238,7 @@ func TestDriveUpload_Replace_KeepRevisionForeverAndMimeType(t *testing.T) {
 	var sawKeepRevisionForever bool
 	var sawMimeType bool
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/drive/v3")
 
 		switch {
@@ -297,16 +272,7 @@ func TestDriveUpload_Replace_KeepRevisionForeverAndMimeType(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	local := filepath.Join(t.TempDir(), "upload.pdf")
 	if writeErr := os.WriteFile(local, []byte("%PDF-1.4"), 0o600); writeErr != nil {
@@ -762,7 +728,7 @@ func newDriveUploadReplaceTestService(t *testing.T, withRetryTransport bool, han
 
 func TestDriveUpload_Create_KeepRevisionForever(t *testing.T) {
 	var sawKeepRevisionForever bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/upload/drive/v3/files" && r.Method == http.MethodPost:
 			parsedKeepRevisionForever, parseBoolErr := strconv.ParseBool(r.URL.Query().Get("keepRevisionForever"))
@@ -781,16 +747,7 @@ func TestDriveUpload_Create_KeepRevisionForever(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	local := filepath.Join(t.TempDir(), "upload.pdf")
 	if writeErr := os.WriteFile(local, []byte("%PDF-1.4"), 0o600); writeErr != nil {

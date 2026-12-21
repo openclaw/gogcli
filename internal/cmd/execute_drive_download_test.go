@@ -5,18 +5,16 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 )
 
 func TestExecute_DriveDownload_WithOutFile_JSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/files/id1") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -28,16 +26,7 @@ func TestExecute_DriveDownload_WithOutFile_JSON(t *testing.T) {
 			"mimeType": "text/plain",
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	download := func(context.Context, *drive.Service, string) (*http.Response, error) {
 		return &http.Response{
@@ -79,7 +68,7 @@ func TestExecute_DriveDownload_WithOutFile_JSON(t *testing.T) {
 }
 
 func TestExecute_DriveDownload_WithOutDir_JSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/files/id1") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -91,16 +80,7 @@ func TestExecute_DriveDownload_WithOutDir_JSON(t *testing.T) {
 			"mimeType": "text/plain",
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	download := func(context.Context, *drive.Service, string) (*http.Response, error) {
 		return &http.Response{
@@ -139,7 +119,7 @@ func TestExecute_DriveDownload_WithOutDir_JSON(t *testing.T) {
 }
 
 func TestExecute_DriveDownload_FormatRejected_NonGoogle(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/files/id1") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -151,16 +131,7 @@ func TestExecute_DriveDownload_FormatRejected_NonGoogle(t *testing.T) {
 			"mimeType": "text/plain",
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	called := false
 	download := func(context.Context, *drive.Service, string) (*http.Response, error) {
