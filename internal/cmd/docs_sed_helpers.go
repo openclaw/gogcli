@@ -304,21 +304,6 @@ func greyColor(intensity float64) *docs.OptionalColor {
 	return &docs.OptionalColor{Color: &docs.Color{RgbColor: &docs.RgbColor{Red: intensity, Green: intensity, Blue: intensity}}}
 }
 
-// containsFormat returns true if the format slice contains the given format string.
-func containsFormat(formats []string, f string) bool {
-	for _, v := range formats {
-		if v == f {
-			return true
-		}
-	}
-	return false
-}
-
-// inlineScriptRe matches inline superscript/subscript markers:
-//   - {super=text} and {sub=text} (preferred)
-//   - ^{text} and ~{text} (deprecated, still supported)
-// (Legacy buildInlineScriptRequests and buildAttrRequests removed — use brace syntax instead)
-
 // parseHexColor converts #RRGGBB or #RGB to normalized 0.0-1.0 RGB floats.
 func parseHexColor(hex string) (r, g, b float64, ok bool) {
 	hex = strings.TrimPrefix(hex, "#")
