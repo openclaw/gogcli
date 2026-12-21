@@ -37,15 +37,23 @@ func pkceChallengeForTest() string {
 	return base64.RawURLEncoding.EncodeToString(sum[:])
 }
 
-func useManualRedirectURI(t *testing.T) {
+func useTestOAuthClient(t *testing.T) {
 	t.Helper()
 
-	orig := manualRedirectURIFn
-	manualRedirectURIFn = func(context.Context) (string, error) { return testRedirectURI, nil }
+	read, endpoint := readClientCredentials, oauthEndpoint
+	state, verifier := randomStateFn, generateVerifierFn
+	open, redirect := openBrowserFn, manualRedirectURIFn
 
 	t.Cleanup(func() {
-		manualRedirectURIFn = orig
+		readClientCredentials, oauthEndpoint = read, endpoint
+		randomStateFn, generateVerifierFn = state, verifier
+		openBrowserFn, manualRedirectURIFn = open, redirect
 	})
+
+	readClientCredentials = func(string) (config.ClientCredentials, error) {
+		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
+	}
+	oauthEndpoint = oauth2EndpointForTest("http://127.0.0.1:1")
 }
 
 func useStdinPipe(t *testing.T) *os.File {
@@ -67,10 +75,10 @@ func useStdinPipe(t *testing.T) *os.File {
 	return w
 }
 
-func newTokenServer(t *testing.T) *httptest.Server {
+func useTokenServer(t *testing.T, want map[string]string) {
 	t.Helper()
 
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/token" {
 			http.NotFound(w, r)
 			return
@@ -91,6 +99,15 @@ func newTokenServer(t *testing.T) *httptest.Server {
 			return
 		}
 
+		for field, value := range want {
+			if r.Form.Get(field) != value {
+				t.Errorf("unexpected %s in token request", field)
+				http.Error(w, "bad "+field, http.StatusBadRequest)
+
+				return
+			}
+		}
+
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"access_token":  "at",
@@ -99,6 +116,8 @@ func newTokenServer(t *testing.T) *httptest.Server {
 			"expires_in":    3600,
 		})
 	}))
+	t.Cleanup(srv.Close)
+	oauthEndpoint = oauth2EndpointForTest(srv.URL)
 }
 
 func newTestManualStateStore(t *testing.T) *ManualStateStore {
@@ -127,143 +146,54 @@ func TestAuthorize_Manual_Success_NoNewline(t *testing.T) {
 	assertAuthorizeManualSuccess(t, "")
 }
 
-func assertAuthorizeManualSuccess(t *testing.T, suffix string) {
+func authorizeFromStdin(t *testing.T, input string) (string, error) {
 	t.Helper()
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origState := randomStateFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		randomStateFn = origState
-	})
-
-	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
+	useTestOAuthClient(t)
 	randomStateFn = func() (string, error) { return "state123", nil }
+	manualRedirectURIFn = func(context.Context) (string, error) { return testRedirectURI, nil }
 
-	useManualRedirectURI(t)
-
-	tokenSrv := newTokenServer(t)
-	defer tokenSrv.Close()
-	oauthEndpoint = oauth2EndpointForTest(tokenSrv.URL)
+	useTokenServer(t, nil)
 
 	w := useStdinPipe(t)
-	_, _ = w.WriteString("http://127.0.0.1:55555/oauth2/callback?code=abc&state=state123" + suffix)
-	_ = w.Close()
-
-	rt, err := Authorize(context.Background(), AuthorizeOptions{
-		Scopes:           []string{"s1"},
-		Manual:           true,
-		Timeout:          2 * time.Second,
-		ManualStateStore: stateStore,
-	})
-	if err != nil {
-		t.Fatalf("Authorize: %v", err)
+	if _, err := w.WriteString(input); err != nil {
+		t.Fatalf("write callback: %v", err)
 	}
 
-	if rt != "rt" {
-		t.Fatalf("unexpected refresh token: %q", rt)
+	if err := w.Close(); err != nil {
+		t.Fatalf("close pipe: %v", err)
+	}
+
+	return Authorize(context.Background(), AuthorizeOptions{
+		Scopes: []string{"s1"}, Manual: true, Timeout: 2 * time.Second,
+		ManualStateStore: newTestManualStateStore(t),
+	})
+}
+
+func assertAuthorizeManualSuccess(t *testing.T, suffix string) {
+	t.Helper()
+
+	rt, err := authorizeFromStdin(t, testRedirectURI+"?code=abc&state=state123"+suffix)
+	if err != nil || rt != "rt" {
+		t.Fatalf("Authorize: token %q, error %v", rt, err)
 	}
 }
 
 func TestAuthorize_Manual_CancelEOF(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origState := randomStateFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		randomStateFn = origState
-	})
-	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
-	randomStateFn = func() (string, error) { return "state123", nil }
-
-	useManualRedirectURI(t)
-
-	tokenSrv := newTokenServer(t)
-	defer tokenSrv.Close()
-	oauthEndpoint = oauth2EndpointForTest(tokenSrv.URL)
-
-	w := useStdinPipe(t)
-	_ = w.Close()
-
-	_, err := Authorize(context.Background(), AuthorizeOptions{
-		Scopes:           []string{"s1"},
-		Manual:           true,
-		Timeout:          2 * time.Second,
-		ManualStateStore: stateStore,
-	})
-	if err == nil {
-		t.Fatalf("expected error")
-	}
-
-	if !errors.Is(err, context.Canceled) {
+	if _, err := authorizeFromStdin(t, ""); !errors.Is(err, context.Canceled) {
 		t.Fatalf("expected context.Canceled, got: %v", err)
 	}
 }
 
 func TestAuthorize_Manual_StateMismatch(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origState := randomStateFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		randomStateFn = origState
-	})
-	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
-	randomStateFn = func() (string, error) { return "state123", nil }
-
-	useManualRedirectURI(t)
-
-	tokenSrv := newTokenServer(t)
-	defer tokenSrv.Close()
-	oauthEndpoint = oauth2EndpointForTest(tokenSrv.URL)
-
-	w := useStdinPipe(t)
-	_, _ = w.WriteString("http://127.0.0.1:55555/oauth2/callback?code=abc&state=DIFFERENT\n")
-	_ = w.Close()
-
-	if _, err := Authorize(context.Background(), AuthorizeOptions{
-		Scopes:           []string{"s1"},
-		Manual:           true,
-		Timeout:          2 * time.Second,
-		ManualStateStore: stateStore,
-	}); err == nil || !strings.Contains(err.Error(), "state mismatch") {
+	_, err := authorizeFromStdin(t, testRedirectURI+"?code=abc&state=DIFFERENT\n")
+	if err == nil || !strings.Contains(err.Error(), "state mismatch") {
 		t.Fatalf("expected state mismatch, got: %v", err)
 	}
 }
 
 func TestAuthorize_Manual_AuthCode(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origState := randomStateFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		randomStateFn = origState
-	})
+	useTestOAuthClient(t)
 	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
 
 	if err := stateStore.save("", []string{"s1"}, false, "state123", testRedirectURI, testCodeVerifier); err != nil {
 		t.Fatalf("save manual state: %v", err)
@@ -275,9 +205,7 @@ func TestAuthorize_Manual_AuthCode(t *testing.T) {
 		return "state123", nil
 	}
 
-	tokenSrv := newTokenServer(t)
-	defer tokenSrv.Close()
-	oauthEndpoint = oauth2EndpointForTest(tokenSrv.URL)
+	useTokenServer(t, nil)
 
 	rt, err := Authorize(context.Background(), AuthorizeOptions{
 		Scopes:           []string{"s1"},
@@ -300,50 +228,15 @@ func TestAuthorize_Manual_AuthCode(t *testing.T) {
 }
 
 func TestAuthorize_Manual_AuthCode_WithRedirectURI(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-	})
+	useTestOAuthClient(t)
 	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
 
 	wantRedirectURI := "https://host.example/oauth2/callback"
 	if err := stateStore.save("", []string{"s1"}, false, "state123", wantRedirectURI, testCodeVerifier); err != nil {
 		t.Fatalf("save manual state: %v", err)
 	}
 
-	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/token" {
-			http.NotFound(w, r)
-			return
-		}
-
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "bad form", http.StatusBadRequest)
-			return
-		}
-
-		if r.Form.Get("redirect_uri") != wantRedirectURI {
-			http.Error(w, "bad redirect_uri", http.StatusBadRequest)
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"access_token":  "at",
-			"refresh_token": "rt",
-			"token_type":    "Bearer",
-			"expires_in":    3600,
-		})
-	}))
-	defer tokenSrv.Close()
-	oauthEndpoint = oauth2EndpointForTest(tokenSrv.URL)
+	useTokenServer(t, map[string]string{"redirect_uri": wantRedirectURI})
 
 	rt, err := Authorize(context.Background(), AuthorizeOptions{
 		Scopes:           []string{"s1"},
@@ -363,50 +256,15 @@ func TestAuthorize_Manual_AuthCode_WithRedirectURI(t *testing.T) {
 }
 
 func TestAuthorize_Manual_AuthURL_PrefersAuthURLRedirectOverOverride(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-	})
+	useTestOAuthClient(t)
 	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
 
 	redirectFromAuthURL := "https://from-auth-url.example/oauth2/callback"
 	if err := stateStore.save("", []string{"s1"}, false, "state123", redirectFromAuthURL, testCodeVerifier); err != nil {
 		t.Fatalf("save manual state: %v", err)
 	}
 
-	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/token" {
-			http.NotFound(w, r)
-			return
-		}
-
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "bad form", http.StatusBadRequest)
-			return
-		}
-
-		if r.Form.Get("redirect_uri") != redirectFromAuthURL {
-			http.Error(w, "bad redirect_uri", http.StatusBadRequest)
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"access_token":  "at",
-			"refresh_token": "rt",
-			"token_type":    "Bearer",
-			"expires_in":    3600,
-		})
-	}))
-	defer tokenSrv.Close()
-	oauthEndpoint = oauth2EndpointForTest(tokenSrv.URL)
+	useTokenServer(t, map[string]string{"redirect_uri": redirectFromAuthURL})
 
 	rt, err := Authorize(context.Background(), AuthorizeOptions{
 		Scopes:           []string{"s1"},
@@ -425,154 +283,48 @@ func TestAuthorize_Manual_AuthURL_PrefersAuthURLRedirectOverOverride(t *testing.
 	}
 }
 
-func TestAuthorize_Manual_AuthURL_RequireStateMissing(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
+func TestAuthorize_Manual_AuthURL_RequireState(t *testing.T) {
+	useTestOAuthClient(t)
 
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-	})
-	stateStore := newTestManualStateStore(t)
+	for _, tc := range []struct {
+		name             string
+		callback, stored string
+		want             error
+	}{
+		{"missing state", "", "", errMissingState},
+		{"empty cache", "&state=state123", "", errManualStateMissing},
+		{"different state", "&state=DIFFERENT", "state123", errManualStateMissing},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := newTestManualStateStore(t)
+			if tc.stored != "" {
+				if err := store.save("default", []string{"s1"}, false, tc.stored, testRedirectURI, testCodeVerifier); err != nil {
+					t.Fatalf("save manual state: %v", err)
+				}
+			}
 
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
-	oauthEndpoint = oauth2EndpointForTest("http://example.com")
-
-	_, err := Authorize(context.Background(), AuthorizeOptions{
-		Scopes:           []string{"s1"},
-		Manual:           true,
-		AuthURL:          "http://127.0.0.1:55555/oauth2/callback?code=abc",
-		RequireState:     true,
-		Client:           "default",
-		Timeout:          2 * time.Second,
-		ManualStateStore: stateStore,
-	})
-	if err == nil {
-		t.Fatalf("expected error")
-	}
-
-	if !errors.Is(err, errMissingState) {
-		t.Fatalf("expected missing state error, got: %v", err)
-	}
-}
-
-func TestAuthorize_Manual_AuthURL_RequireStateMissingCache(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-	})
-	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
-	oauthEndpoint = oauth2EndpointForTest("http://example.com")
-
-	_, err := Authorize(context.Background(), AuthorizeOptions{
-		Scopes:           []string{"s1"},
-		Manual:           true,
-		AuthURL:          "http://127.0.0.1:55555/oauth2/callback?code=abc&state=state123",
-		RequireState:     true,
-		Client:           "default",
-		Timeout:          2 * time.Second,
-		ManualStateStore: stateStore,
-	})
-	if err == nil {
-		t.Fatalf("expected error")
-	}
-
-	if !errors.Is(err, errManualStateMissing) {
-		t.Fatalf("expected manual state missing error, got: %v", err)
-	}
-}
-
-func TestAuthorize_Manual_AuthURL_RequireStateMissingForDifferentState(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-	})
-	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
-	oauthEndpoint = oauth2EndpointForTest("http://example.com")
-
-	if err := stateStore.save("default", []string{"s1"}, false, "state123", "http://127.0.0.1:55555/oauth2/callback", testCodeVerifier); err != nil {
-		t.Fatalf("save manual state: %v", err)
-	}
-
-	_, err := Authorize(context.Background(), AuthorizeOptions{
-		Scopes:           []string{"s1"},
-		Manual:           true,
-		AuthURL:          "http://127.0.0.1:55555/oauth2/callback?code=abc&state=DIFFERENT",
-		RequireState:     true,
-		Client:           "default",
-		Timeout:          2 * time.Second,
-		ManualStateStore: stateStore,
-	})
-	if err == nil {
-		t.Fatalf("expected error")
-	}
-
-	if !errors.Is(err, errManualStateMissing) {
-		t.Fatalf("expected manual state missing error, got: %v", err)
+			_, err := Authorize(context.Background(), AuthorizeOptions{
+				Scopes:           []string{"s1"},
+				Manual:           true,
+				AuthURL:          testRedirectURI + "?code=abc" + tc.callback,
+				RequireState:     true,
+				Client:           "default",
+				Timeout:          2 * time.Second,
+				ManualStateStore: store,
+			})
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+		})
 	}
 }
 
 func TestAuthorize_ServerFlow_Success(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origOpen := openBrowserFn
-	origVerifier := generateVerifierFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		openBrowserFn = origOpen
-		generateVerifierFn = origVerifier
-	})
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
+	useTestOAuthClient(t)
 
 	generateVerifierFn = func() string { return testCodeVerifier }
 
-	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/token" {
-			http.NotFound(w, r)
-			return
-		}
-
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "bad form", http.StatusBadRequest)
-			return
-		}
-
-		if got := r.Form.Get("code_verifier"); got != testCodeVerifier {
-			http.Error(w, "bad code_verifier", http.StatusBadRequest)
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"access_token":  "at",
-			"refresh_token": "rt",
-			"token_type":    "Bearer",
-			"expires_in":    3600,
-		})
-	}))
-	defer tokenSrv.Close()
-	oauthEndpoint = oauth2EndpointForTest(tokenSrv.URL)
+	useTokenServer(t, map[string]string{"code_verifier": testCodeVerifier})
 
 	openBrowserFn = func(authURL string) error {
 		u, err := url.Parse(authURL)
@@ -580,9 +332,6 @@ func TestAuthorize_ServerFlow_Success(t *testing.T) {
 			return fmt.Errorf("parse auth url: %w", err)
 		}
 		q := u.Query()
-		redirect := q.Get("redirect_uri")
-
-		var state string
 
 		if got := q.Get("code_challenge_method"); got != "S256" {
 			return fmt.Errorf("%w: got %q", errUnexpectedCodeChallengeMethod, got)
@@ -596,30 +345,7 @@ func TestAuthorize_ServerFlow_Success(t *testing.T) {
 			return fmt.Errorf("%w: got %q", errExposedCodeVerifier, got)
 		}
 
-		if s := q.Get("state"); redirect == "" || s == "" {
-			return errMissingRedirectState
-		} else {
-			state = s
-		}
-		cb := redirect + "?code=abc&state=" + url.QueryEscape(state)
-
-		var req *http.Request
-
-		if r, err := http.NewRequestWithContext(context.Background(), http.MethodGet, cb, nil); err != nil {
-			return fmt.Errorf("build callback request: %w", err)
-		} else {
-			req = r
-		}
-		var resp *http.Response
-
-		if r, err := http.DefaultClient.Do(req); err != nil {
-			return fmt.Errorf("send callback request: %w", err)
-		} else {
-			resp = r
-		}
-		_ = resp.Body.Close()
-
-		return nil
+		return sendOAuthCallback(q, "code=abc&state=%s")
 	}
 
 	rt, err := Authorize(context.Background(), AuthorizeOptions{
@@ -636,52 +362,12 @@ func TestAuthorize_ServerFlow_Success(t *testing.T) {
 }
 
 func TestAuthorize_Manual_AuthURL_UsesStoredPKCEVerifier(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origState := randomStateFn
-	origVerifier := generateVerifierFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		randomStateFn = origState
-		generateVerifierFn = origVerifier
-	})
-
+	useTestOAuthClient(t)
 	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
 	randomStateFn = func() (string, error) { return "state123", nil }
 	generateVerifierFn = func() string { return testCodeVerifier }
 
-	tokenSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/token" {
-			http.NotFound(w, r)
-			return
-		}
-
-		if err := r.ParseForm(); err != nil {
-			http.Error(w, "bad form", http.StatusBadRequest)
-			return
-		}
-
-		if got := r.Form.Get("code_verifier"); got != testCodeVerifier {
-			http.Error(w, "bad code_verifier", http.StatusBadRequest)
-			return
-		}
-
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{
-			"access_token":  "at",
-			"refresh_token": "rt",
-			"token_type":    "Bearer",
-			"expires_in":    3600,
-		})
-	}))
-	defer tokenSrv.Close()
-	oauthEndpoint = oauth2EndpointForTest(tokenSrv.URL)
+	useTokenServer(t, map[string]string{"code_verifier": testCodeVerifier})
 
 	res, err := ManualAuthURL(context.Background(), AuthorizeOptions{
 		Scopes:           []string{"s1"},
@@ -738,65 +424,17 @@ func TestAuthorize_ServerFlow_CallbackErrors(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			origRead := readClientCredentials
-			origEndpoint := oauthEndpoint
-			origOpen := openBrowserFn
+			useTestOAuthClient(t)
 
-			t.Cleanup(func() {
-				readClientCredentials = origRead
-				oauthEndpoint = origEndpoint
-				openBrowserFn = origOpen
-			})
-
-			readClientCredentials = func(string) (config.ClientCredentials, error) {
-				return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-			}
-
-			tokenSrv := newTokenServer(t)
-			defer tokenSrv.Close()
-			oauthEndpoint = oauth2EndpointForTest(tokenSrv.URL)
+			useTokenServer(t, nil)
 
 			openBrowserFn = func(authURL string) error {
 				u, err := url.Parse(authURL)
 				if err != nil {
 					return fmt.Errorf("parse auth url: %w", err)
 				}
-				q := u.Query()
-				redirect := q.Get("redirect_uri")
 
-				var state string
-
-				if s := q.Get("state"); redirect == "" || s == "" {
-					return errMissingRedirectState
-				} else {
-					state = s
-				}
-				var query string
-
-				if q := tt.query; strings.Contains(q, "%s") {
-					query = fmtSprintf(q, url.QueryEscape(state))
-				} else {
-					query = q
-				}
-				cb := redirect + "?" + query
-
-				var req *http.Request
-
-				if r, err := http.NewRequestWithContext(context.Background(), http.MethodGet, cb, nil); err != nil {
-					return fmt.Errorf("build callback request: %w", err)
-				} else {
-					req = r
-				}
-				var resp *http.Response
-
-				if r, err := http.DefaultClient.Do(req); err != nil {
-					return fmt.Errorf("send callback request: %w", err)
-				} else {
-					resp = r
-				}
-				_ = resp.Body.Close()
-
-				return nil
+				return sendOAuthCallback(u.Query(), tt.query)
 			}
 
 			_, err := Authorize(context.Background(), AuthorizeOptions{
@@ -810,7 +448,6 @@ func TestAuthorize_ServerFlow_CallbackErrors(t *testing.T) {
 	}
 }
 
-// oauth2.Endpoint is a plain struct; keep construction centralized.
 func oauth2EndpointForTest(base string) oauth2.Endpoint {
 	return oauth2.Endpoint{
 		AuthURL:  base + "/auth",
@@ -818,7 +455,27 @@ func oauth2EndpointForTest(base string) oauth2.Endpoint {
 	}
 }
 
-// Minimal sprintf to avoid importing fmt just for one small helper in tests.
-func fmtSprintf(format string, v string) string {
-	return strings.ReplaceAll(format, "%s", v)
+func sendOAuthCallback(auth url.Values, query string) error {
+	redirect, state := auth.Get("redirect_uri"), auth.Get("state")
+	if redirect == "" || state == "" {
+		return errMissingRedirectState
+	}
+
+	callback := redirect + "?" + strings.ReplaceAll(query, "%s", url.QueryEscape(state))
+
+	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, callback, nil)
+	if err != nil {
+		return fmt.Errorf("build callback request: %w", err)
+	}
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("send callback request: %w", err)
+	}
+
+	if err := resp.Body.Close(); err != nil {
+		return fmt.Errorf("close callback response: %w", err)
+	}
+
+	return nil
 }
