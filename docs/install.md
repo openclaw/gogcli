@@ -12,8 +12,12 @@ brew install openclaw/tap/gogcli
 gog --version
 ```
 
-The Homebrew formula lives in `openclaw/homebrew-tap` and installs the `gog`
-binary. Release verification should run:
+Homebrew 7 may ask you to trust a third-party formula. Review the
+[OpenClaw tap](https://github.com/openclaw/homebrew-tap) before accepting.
+For a noninteractive install, `brew trust --formula openclaw/tap/gogcli`
+limits trust to this formula.
+
+Maintainers can verify the installed formula with these commands.
 
 ```bash
 brew test openclaw/tap/gogcli

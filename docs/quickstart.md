@@ -34,10 +34,10 @@ Google Cloud's [Personal mode](https://support.google.com/cloud/answer/15544987#
 
 3. Choose or create a project, keep "Desktop app" and "Use this client for an AI-powered agent", accept the terms and click **Continue**.
 4. In the "OAuth client created" dialog, click **Download JSON** before closing it. The secret can't be shown again.
-5. Store and authorize in one step. Pass the downloaded file as it is; gog keeps its own copy, so there's no need to move or rename it:
+5. Store and authorize in one step. Replace the example path with the downloaded file.
 
    ```bash
-   gog auth setup you@gmail.com --personal --credentials ~/Downloads/client_secret_*.json --login
+   gog auth setup you@gmail.com --personal --credentials "$HOME/Downloads/client_secret.json" --login
    ```
 
 Things to know:
@@ -62,7 +62,7 @@ Desktop OAuth client JSON, one command can store it and start authorization:
 
 ```bash
 gog auth setup you@gmail.com --gcloud-project my-gog-project \
-  --credentials ~/Downloads/client_secret_*.json --login
+  --credentials "$HOME/Downloads/client_secret.json" --login
 ```
 
 Use `--dry-run --json --no-input` to inspect the complete plan without creating a project,
@@ -100,12 +100,15 @@ Keep with domain-wide delegation) require a managed domain — see
 
 ## 3. Store the OAuth client
 
+Pass the path to the JSON file you downloaded.
+
 ```bash
-gog auth credentials ~/Downloads/client_secret_*.json
+gog auth credentials set "$HOME/Downloads/client_secret.json"
 ```
 
-The file is copied to your per-user config (`$XDG_CONFIG_HOME/gogcli/` or the
-OS-equivalent) with mode `0600`.
+By default, `gog` stores the client secret in the keyring and writes only the
+client ID to a file with mode `0600` in the [data directory](paths.md#what-goes-where).
+See [OAuth clients](auth-clients.md) for named clients and legacy paths.
 
 ## 4. Authorize an account
 

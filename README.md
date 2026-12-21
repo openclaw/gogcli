@@ -1,4 +1,4 @@
-# gog 🧭 — Google Workspace from the terminal
+# gog — Google Workspace from the terminal
 
 ![gogcli banner](docs/assets/readme-banner.jpg)
 
@@ -8,18 +8,15 @@
 [![License](https://img.shields.io/github/license/openclaw/gogcli?style=flat-square)](LICENSE)
 [![Homebrew](https://img.shields.io/badge/Homebrew-openclaw%2Ftap-fbb040?style=flat-square&logo=homebrew)](https://github.com/openclaw/homebrew-tap)
 
-`gog` is one command-line client for Gmail, Calendar, Drive, Docs, Sheets, and
-the wider Google Workspace surface. It is built for people, scripts, CI, and
-agents that need explicit account routing, machine-readable output, and safety
-controls.
+Use `gog` to search Gmail, manage calendars and work with Google Workspace
+files. Choose the account with `--account`, limit API requests to reads with
+`--readonly`, and use `--json` for scripts.
 
 ```bash
 gog --readonly gmail search 'is:unread newer_than:7d' --max 10 --json
 gog --readonly calendar events --today --json
-gog --readonly drive audit sharing --parent <folderId> --json
+gog --readonly drive audit sharing --parent "$folder_id" --json
 ```
-
-For least-privilege Gmail authorization, use `gog auth add you@example.com --services gmail --gmail-scope send` for sending only, or `--gmail-scope read-send` to also read messages without mailbox-modification or settings-management permissions. For mailbox changes without the settings scopes, use [`--gmail-scope modify`](docs/auth-clients.md#gmail-mailbox-access).
 
 ## Google's AI agent rules
 
@@ -51,15 +48,16 @@ and [`gwscli`](https://developers.google.com/workspace/guides/workspace-cli).
 
 ## Install
 
-Homebrew is the shortest path on macOS and Linux. Prebuilt macOS binaries
-require macOS 15 or later:
+Homebrew supports macOS and Linux. Prebuilt macOS binaries require macOS 15
+or later. See the [install guide](docs/install.md) for Homebrew trust,
+Docker, Windows and standalone binaries.
 
 ```bash
 brew install openclaw/tap/gogcli
 gog --version
 ```
 
-With Go:
+You can also install the latest release with Go.
 
 ```bash
 go install github.com/openclaw/gogcli/cmd/gog@latest
@@ -69,16 +67,13 @@ gog --version
 Install scripts using the former `github.com/steipete/gogcli` module path should
 switch to `github.com/openclaw/gogcli` as shown above.
 
-Docker images, Windows archives, raw macOS/Linux binaries, and source builds
-are covered in the [install guide](docs/install.md).
-
 ## Quick start
 
 Create a Desktop OAuth client in a [Google Cloud project](https://console.cloud.google.com/auth/clients),
-download its JSON file, and authorize only the services you need:
+download its JSON file, and substitute its path in the first command.
 
 ```bash
-gog auth credentials set ~/Downloads/client_secret_*.json
+gog auth credentials set "$HOME/Downloads/client_secret.json"
 gog auth add you@gmail.com --services gmail,calendar,drive
 export GOG_ACCOUNT=you@gmail.com
 gog auth doctor --check
@@ -87,7 +82,7 @@ gog gmail search 'newer_than:7d' --max 10
 
 `gog auth you@gmail.com` is shorthand for `gog auth add you@gmail.com`, with the same flags.
 
-For Gmail queries beginning with `-`, place all flags before `--`; see
+For Gmail queries beginning with `-`, place all flags before `--`. See
 [Search and Read](docs/gmail-workflows.md#search-and-read).
 
 The [five-minute quickstart](docs/quickstart.md) covers API enablement, the OAuth
@@ -95,10 +90,6 @@ consent screen, weekly-token-expiry avoidance, headless authorization, and
 account defaults.
 
 ## Work with Google services
-
-Commands follow the resource you are working with. These are the common entry
-points; the [examples](docs/examples.md) and generated
-[command index](docs/commands/README.md) cover the full surface.
 
 | Work | Start with |
 | --- | --- |
@@ -137,6 +128,14 @@ Identity Groups, Chat, Keep, and domain-wide delegation require a managed
 Google Workspace domain. The [Workspace Admin guide](docs/workspace-admin.md)
 explains that setup.
 
+### Drive metadata
+
+`gog drive get <fileId> --fields id,trashed --json` preserves `"trashed": false`.
+The default metadata also includes false `starred` and `hasThumbnail` values.
+Conditionally absent fields (`shared`, `ownedByMe`, `writersCanShare`, and
+`hasAugmentedPermissions`) and nested booleans retain the SDK's omission behavior.
+Use `gog drive raw` when you need the exact API response.
+
 ## Automate safely
 
 `--json` emits structured output and `--plain` emits stable TSV. Prompts,
@@ -168,11 +167,16 @@ gog auth alias set work you@company.com
 gog --account work gmail search 'is:unread'
 ```
 
+For send-only Gmail access, run
+`gog auth add you@example.com --services gmail --gmail-scope send`.
+Choose [`read-send` or `modify`](docs/auth-clients.md#gmail-mailbox-access)
+to also read or modify mail without settings access. Both permit sending.
+
 See [OAuth clients](docs/auth-clients.md) for client selection and service
 accounts, and [Paths and State](docs/paths.md) for `GOG_HOME`, XDG paths, and
 keyring storage.
 
-## Discover the contract
+## Inspect commands and output
 
 Running `gog` with no arguments shows the executable path, a short description,
 and local auth/config status. Use `gog --help` for the command overview. When
@@ -237,12 +241,6 @@ mandatory passkey enrollment. Add it only when you need it:
 
 ## Documentation
 
-`gog drive get <fileId> --fields id,trashed --json` preserves `"trashed": false`.
-The default metadata also includes false `starred` and `hasThumbnail` values.
-Conditionally absent fields (`shared`, `ownedByMe`, `writersCanShare`, and
-`hasAugmentedPermissions`) and nested booleans retain the SDK's omission behavior;
-use `gog drive raw` when you need the exact API response.
-
 - [Overview and guides](https://gogcli.sh/)
 - [Examples](docs/examples.md)
 - [Command index](docs/commands/README.md)
@@ -262,11 +260,12 @@ Inspired by Mario Zechner's [gmcli](https://github.com/badlogic/gmcli),
 
 ## Development
 
-The project requires the Go version declared in `go.mod`.
+The minimum Go version is declared in [go.mod](go.mod). Run `make build`
+to build `bin/gog`, or `make ci` for the full local Go and documentation checks.
 
 ```bash
 make build
-make test
+bin/gog --help
 make ci
 ```
 
