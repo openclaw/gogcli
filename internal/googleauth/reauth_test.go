@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -288,8 +289,8 @@ func TestReauthPreservesStoredScopes(t *testing.T) {
 		t.Fatalf("returned token should have 3 scopes, got %d: %v", len(tok.Scopes), tok.Scopes)
 	}
 
-	if disableIncludeGrantedScopes {
-		t.Fatal("full-scope Gmail reauth must preserve incremental grants")
+	if !disableIncludeGrantedScopes {
+		t.Fatal("reauth must not reintroduce Gmail settings access")
 	}
 }
 
@@ -323,6 +324,7 @@ func TestReauthReplaysStoredAdsScopeOnlyForAdsRequests(t *testing.T) {
 			scopes:       []string{adsScope},
 			wantScopes:   []string{gmailScope, adsScope},
 			wantServices: []string{"gmail", "ads"},
+			wantNarrowed: true,
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -391,11 +393,14 @@ func TestReauthPreservesLimitedGmailGrants(t *testing.T) {
 		scopes []string
 		exact  bool
 	}{
+		{name: "modify only", scopes: []string{"openid", "email", "https://www.googleapis.com/auth/gmail.modify"}, exact: true},
+		{name: "full preset", scopes: []string{"https://www.googleapis.com/auth/gmail.modify", "https://www.googleapis.com/auth/gmail.settings.basic", "https://www.googleapis.com/auth/gmail.settings.sharing"}},
 		{name: "send only", scopes: []string{"https://www.googleapis.com/auth/gmail.send"}, exact: true},
 		{name: "read only", scopes: []string{"https://www.googleapis.com/auth/gmail.readonly"}, exact: true},
 		{name: "read and send", scopes: []string{"https://www.googleapis.com/auth/gmail.readonly", "https://www.googleapis.com/auth/gmail.send"}, exact: true},
 		{name: "read send and calendar", scopes: []string{"https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/calendar"}, exact: true},
-		{name: "full mailbox", scopes: []string{"https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.modify"}},
+		{name: "modify with compose", scopes: []string{"https://www.googleapis.com/auth/gmail.compose", "https://www.googleapis.com/auth/gmail.modify"}, exact: true},
+		{name: "modify with send", scopes: []string{"https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.modify"}, exact: true},
 		{name: "settings access", scopes: []string{"https://www.googleapis.com/auth/gmail.send", "https://www.googleapis.com/auth/gmail.settings.basic"}},
 		{name: "non Gmail", scopes: []string{"https://www.googleapis.com/auth/calendar"}},
 	} {
@@ -408,6 +413,10 @@ func TestReauthPreservesLimitedGmailGrants(t *testing.T) {
 				StoredToken: &secrets.Token{Services: []string{"gmail"}, Scopes: tc.scopes},
 				Confirm:     func(context.Context, string) (bool, error) { return true, nil },
 				AuthorizeFunc: func(_ context.Context, authOpts AuthorizeOptions) (string, error) {
+					if !slices.Equal(authOpts.Scopes, tc.scopes) {
+						t.Fatalf("reauth scopes = %v, want %v", authOpts.Scopes, tc.scopes)
+					}
+
 					if authOpts.DisableIncludeGrantedScopes != tc.exact {
 						t.Fatalf("disable incremental grants = %t, want %t", authOpts.DisableIncludeGrantedScopes, tc.exact)
 					}
@@ -435,7 +444,7 @@ func TestReauthPreservesLimitedCalendarGrants(t *testing.T) {
 	}{
 		{name: "read only", scopes: []string{"openid", calendar + ".readonly"}, exact: true},
 		{name: "read only with event writes", scopes: []string{calendar + ".readonly", calendar + ".events"}, exact: true},
-		{name: "read only with full Gmail", scopes: []string{calendar + ".readonly", "https://www.googleapis.com/auth/gmail.modify"}, exact: true},
+		{name: "read only with Gmail modify", scopes: []string{calendar + ".readonly", "https://www.googleapis.com/auth/gmail.modify"}, exact: true},
 		{name: "full calendar", scopes: []string{calendar}},
 		{name: "full calendar with readonly", scopes: []string{calendar + ".readonly", calendar}},
 	} {

@@ -29,7 +29,7 @@ gog auth service-account set <email> [flags]
 | `--enable-commands-exact` | `string` |  | Comma-separated list of exact enabled commands; dot paths allowed and parent commands do not enable children |
 | `-y`<br>`--force`<br>`--assume-yes`<br>`--yes` | `bool` |  | Skip confirmations for destructive commands |
 | `--gmail-no-send` | `bool` | false | Block Gmail send operations (agent safety) |
-| `--gmail-scope` | `string` |  | Persist a Gmail scope preset: full\|readonly\|send\|read-send |
+| `--gmail-scope` | `string` |  | Persist a Gmail scope preset: full\|readonly\|send\|read-send\|modify |
 | `-h`<br>`--help` | `kong.helpFlag` |  | Show context-sensitive help. |
 | `--home` | `string` |  | Override gogcli config/data/state/cache root (equivalent to GOG_HOME) |
 | `-j`<br>`--json`<br>`--machine` | `bool` | false | Output JSON to stdout (best for scripting) |

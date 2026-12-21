@@ -81,6 +81,8 @@ const (
 	GmailScopeReadonly GmailScopeMode = "readonly"
 	GmailScopeSend     GmailScopeMode = "send"
 	GmailScopeReadSend GmailScopeMode = "read-send"
+	GmailScopeModify   GmailScopeMode = "modify"
+	gmailModifyScope                  = "https://www.googleapis.com/auth/gmail.modify"
 )
 
 type ScopeOptions struct {
@@ -131,7 +133,7 @@ var serviceOrder = []Service{
 var serviceInfoByService = map[Service]serviceInfo{
 	ServiceGmail: {
 		scopes: []string{
-			"https://www.googleapis.com/auth/gmail.modify",
+			gmailModifyScope,
 			"https://www.googleapis.com/auth/gmail.settings.basic",
 			"https://www.googleapis.com/auth/gmail.settings.sharing",
 		},
@@ -588,14 +590,20 @@ func scopesForServicesWithOptions(services []Service, opts ScopeOptions) ([]stri
 	return out, nil
 }
 
+func (mode GmailScopeMode) ConflictsWithReadonly() bool {
+	return mode == GmailScopeSend || mode == GmailScopeReadSend || mode == GmailScopeModify
+}
+
 func gmailScopesWithOptions(opts ScopeOptions) ([]string, error) {
-	if opts.Readonly && (opts.GmailScope == GmailScopeSend || opts.GmailScope == GmailScopeReadSend) {
-		return nil, fmt.Errorf("%w %q: sending is incompatible with read-only access", errInvalidGmailScope, opts.GmailScope)
+	if opts.Readonly && opts.GmailScope.ConflictsWithReadonly() {
+		return nil, fmt.Errorf("%w %q: write access is incompatible with read-only access", errInvalidGmailScope, opts.GmailScope)
 	}
 
 	switch {
 	case opts.Readonly || opts.GmailScope == GmailScopeReadonly:
 		return []string{"https://www.googleapis.com/auth/gmail.readonly"}, nil
+	case opts.GmailScope == GmailScopeModify:
+		return []string{gmailModifyScope}, nil
 	case opts.GmailScope == GmailScopeSend:
 		return []string{"https://www.googleapis.com/auth/gmail.send"}, nil
 	case opts.GmailScope == GmailScopeReadSend:
@@ -635,9 +643,9 @@ func scopesForServiceWithOptions(service Service, opts ScopeOptions) ([]string, 
 
 	gmailScope := strings.TrimSpace(string(opts.GmailScope))
 	switch gmailScope {
-	case "", string(GmailScopeFull), string(GmailScopeReadonly), string(GmailScopeSend), string(GmailScopeReadSend):
+	case "", string(GmailScopeFull), string(GmailScopeReadonly), string(GmailScopeSend), string(GmailScopeReadSend), string(GmailScopeModify):
 	default:
-		return nil, fmt.Errorf("%w %q (expected full|readonly|send|read-send)", errInvalidGmailScope, opts.GmailScope)
+		return nil, fmt.Errorf("%w %q (expected full|readonly|send|read-send|modify)", errInvalidGmailScope, opts.GmailScope)
 	}
 	driveScopeValue := func() string {
 		if opts.Readonly {

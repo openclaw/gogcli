@@ -380,8 +380,8 @@ func TestScopesForManageWithOptions_GmailSendingScopes(t *testing.T) {
 	}
 }
 
-func TestScopesForManageWithOptions_ReadonlyRejectsGmailSendingScopes(t *testing.T) {
-	for _, mode := range []GmailScopeMode{GmailScopeSend, GmailScopeReadSend} {
+func TestScopesForManageWithOptions_ReadonlyRejectsGmailWriteScopes(t *testing.T) {
+	for _, mode := range []GmailScopeMode{"modify", GmailScopeSend, GmailScopeReadSend} {
 		t.Run(string(mode), func(t *testing.T) {
 			_, err := ScopesForManageWithOptions([]Service{ServiceGmail}, ScopeOptions{
 				Readonly:   true,

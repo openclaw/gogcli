@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	"slices"
 	"strings"
+	"time"
 
 	"google.golang.org/api/chat/v1"
 
@@ -17,6 +19,7 @@ type ChatSpacesCmd struct {
 }
 
 type ChatSpacesListCmd struct {
+	Sort      string `name:"sort" help:"Use recent for newest activity first (requires --all without --page)"`
 	Max       int64  `name:"max" aliases:"limit" help:"Max results" default:"100"`
 	Page      string `name:"page" aliases:"cursor" help:"Page token"`
 	All       bool   `name:"all" aliases:"all-pages,allpages" help:"Fetch all pages"`
@@ -27,6 +30,12 @@ func (c *ChatSpacesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 	u := ui.FromContext(ctx)
 	if c.Max <= 0 {
 		return usage("max must be > 0")
+	}
+	if c.Sort != "" && c.Sort != "recent" {
+		return usage("--sort must be recent")
+	}
+	if c.Sort == "recent" && (!c.All || strings.TrimSpace(c.Page) != "") {
+		return usage("--sort recent requires --all without --page")
 	}
 	account, err := requireAccount(flags)
 	if err != nil {
@@ -58,25 +67,29 @@ func (c *ChatSpacesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
+	spaces = compactChatRows(spaces)
+	if c.Sort == "recent" {
+		sortChatSpacesByActivity(spaces)
+	}
+
 	if outfmt.IsJSON(ctx) {
 		type item struct {
-			Resource    string `json:"resource"`
-			Name        string `json:"name,omitempty"`
-			SpaceType   string `json:"type,omitempty"`
-			SpaceURI    string `json:"uri,omitempty"`
-			ThreadState string `json:"threading,omitempty"`
+			Resource       string `json:"resource"`
+			Name           string `json:"name,omitempty"`
+			SpaceType      string `json:"type,omitempty"`
+			SpaceURI       string `json:"uri,omitempty"`
+			ThreadState    string `json:"threading,omitempty"`
+			LastActiveTime string `json:"lastActiveTime,omitempty"`
 		}
 		items := make([]item, 0, len(spaces))
 		for _, space := range spaces {
-			if space == nil {
-				continue
-			}
 			items = append(items, item{
-				Resource:    space.Name,
-				Name:        space.DisplayName,
-				SpaceType:   chatSpaceType(space),
-				SpaceURI:    space.SpaceUri,
-				ThreadState: space.SpaceThreadingState,
+				Resource:       space.Name,
+				Name:           space.DisplayName,
+				SpaceType:      chatSpaceType(space),
+				SpaceURI:       space.SpaceUri,
+				ThreadState:    space.SpaceThreadingState,
+				LastActiveTime: space.LastActiveTime,
 			})
 		}
 		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
@@ -96,16 +109,29 @@ func (c *ChatSpacesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return failEmptyExit(c.FailEmpty)
 	}
 
-	if err := outfmt.WriteTable(
-		ctx,
-		stdoutWriter(ctx),
-		compactChatRows(spaces),
-		chatSpaceColumns(),
-	); err != nil {
+	columns := chatSpaceColumns()
+	if c.Sort == "recent" {
+		columns = append(columns, outfmt.Column[*chat.Space]{
+			Header: "LAST_ACTIVE_TIME",
+			Value:  func(space *chat.Space) string { return sanitizeTab(space.LastActiveTime) },
+		})
+	}
+	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), spaces, columns); err != nil {
 		return err
 	}
 	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
 	return nil
+}
+
+func sortChatSpacesByActivity(spaces []*chat.Space) {
+	// RFC3339 offsets and fractional seconds make string ordering unreliable.
+	activity := make(map[*chat.Space]time.Time, len(spaces))
+	for _, space := range spaces {
+		if when, err := time.Parse(time.RFC3339Nano, space.LastActiveTime); err == nil {
+			activity[space] = when
+		}
+	}
+	slices.SortStableFunc(spaces, func(a, b *chat.Space) int { return activity[b].Compare(activity[a]) })
 }
 
 type ChatSpacesFindCmd struct {

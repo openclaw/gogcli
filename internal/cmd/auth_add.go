@@ -30,7 +30,7 @@ type AuthAddCmd struct {
 	NoIncludeGrantedScopes bool          `name:"no-include-granted-scopes" help:"Request only the selected scopes, without merging previous grants (retry consent failures)"`
 	ServicesCSV            string        `name:"services" help:"Services to authorize: user|all-user or comma-separated ${auth_services}; explicit opt-in: adsense, ads, photospicker (combine with a preset, e.g. user,ads); all means all default user OAuth services. Workspace service-account-only services: admin, groups, keep" default:"user"`
 	DriveScope             string        `name:"drive-scope" help:"Drive scope mode: full|readonly|file" enum:"full,readonly,file" default:"full"`
-	GmailScope             string        `name:"gmail-scope" help:"Gmail scope mode: full|readonly|send|read-send" enum:"full,readonly,send,read-send" default:"full"`
+	GmailScope             string        `name:"gmail-scope" help:"Gmail scope mode: full|readonly|send|read-send|modify" enum:"full,readonly,send,read-send,modify" default:"full"`
 	PhotosScope            string        `name:"photos-scope" help:"Photos scope mode: readonly|append (append adds upload and app-created album create)" enum:"readonly,append" default:"readonly"`
 	ExtraScopes            string        `name:"extra-scopes" help:"Comma-separated list of additional OAuth scope URIs to request (appended after service scopes)"`
 }
@@ -94,8 +94,8 @@ func authScopeModes(readonly bool, rawDriveScope, rawGmailScope string) (string,
 	}
 
 	gmailScope := strings.ToLower(strings.TrimSpace(rawGmailScope))
-	if readonly && (gmailScope == string(googleauth.GmailScopeSend) || gmailScope == string(googleauth.GmailScopeReadSend)) {
-		return "", "", false, usagef("cannot combine --readonly with --gmail-scope=%s (sending is write-capable)", gmailScope)
+	if readonly && googleauth.GmailScopeMode(gmailScope).ConflictsWithReadonly() {
+		return "", "", false, usagef("cannot combine --readonly with --gmail-scope=%s (write access required)", gmailScope)
 	}
 
 	limitedGmailScope := gmailScope != "" && gmailScope != string(googleauth.GmailScopeFull)
