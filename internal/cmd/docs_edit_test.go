@@ -1,18 +1,17 @@
 package cmd
 
 import (
-	"context"
+	"bytes"
 	"encoding/json"
+	"io"
 	"net/http"
-	"net/http/httptest"
-	"strings"
+	"slices"
 	"testing"
 
 	"google.golang.org/api/docs/v1"
-	"google.golang.org/api/option"
-)
 
-// --- Unit tests for parseSedExpr ---
+	"github.com/openclaw/gogcli/internal/docssed"
+)
 
 func TestParseSedExpr_Basic(t *testing.T) {
 	tests := []struct {
@@ -91,30 +90,16 @@ func TestParseSedExpr_Basic(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pattern, replacement, global, err := parseSedExpr(tt.expr)
-			if tt.wantErr {
-				if err == nil {
-					t.Error("expected error, got nil")
-				}
-				return
+			expr, err := docssed.ParseSubstitution(tt.expr)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("parse %q: %v, want error %t", tt.expr, err, tt.wantErr)
 			}
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if pattern != tt.wantPattern {
-				t.Errorf("pattern = %q, want %q", pattern, tt.wantPattern)
-			}
-			if replacement != tt.wantReplace {
-				t.Errorf("replacement = %q, want %q", replacement, tt.wantReplace)
-			}
-			if global != tt.wantGlobal {
-				t.Errorf("global = %v, want %v", global, tt.wantGlobal)
+			if err == nil && (expr.Pattern != tt.wantPattern || expr.Replacement != tt.wantReplace || expr.Global != tt.wantGlobal) {
+				t.Errorf("parsed %q as %q -> %q (global %t), want %q -> %q (global %t)", tt.expr, expr.Pattern, expr.Replacement, expr.Global, tt.wantPattern, tt.wantReplace, tt.wantGlobal)
 			}
 		})
 	}
 }
-
-// --- Unit tests for parseMarkdownReplacement ---
 
 func TestParseMarkdownReplacement(t *testing.T) {
 	tests := []struct {
@@ -227,114 +212,69 @@ func TestParseMarkdownReplacement(t *testing.T) {
 			if text != tt.wantText {
 				t.Errorf("text = %q, want %q", text, tt.wantText)
 			}
-			if len(formats) != len(tt.wantFormats) {
+			if !slices.Equal(formats, tt.wantFormats) {
 				t.Errorf("formats = %v, want %v", formats, tt.wantFormats)
-				return
-			}
-			for i, f := range formats {
-				if f != tt.wantFormats[i] {
-					t.Errorf("formats[%d] = %q, want %q", i, f, tt.wantFormats[i])
-				}
 			}
 		})
 	}
 }
 
-// --- Integration tests for DocsEditCmd ---
-
-// mockDocsServer creates a test server that simulates the Google Docs API
-func mockDocsServer(t *testing.T, docContent string, onBatchUpdate func(reqs []*docs.Request)) *httptest.Server {
-	t.Helper()
-
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := r.URL.Path
-
-		// GET /v1/documents/{docId}
-		if r.Method == http.MethodGet && strings.Contains(path, "/documents/") {
-			w.Header().Set("Content-Type", "application/json")
-			doc := &docs.Document{
-				DocumentId: "test-doc-id",
-				Title:      "Test Document",
-				Body: &docs.Body{
-					Content: []*docs.StructuralElement{
-						{
-							StartIndex: 0,
-							EndIndex:   int64(len(docContent)),
-							Paragraph: &docs.Paragraph{
-								Elements: []*docs.ParagraphElement{
-									{
-										StartIndex: 0,
-										EndIndex:   int64(len(docContent)),
-										TextRun: &docs.TextRun{
-											Content: docContent,
-										},
-									},
-								},
-							},
-						},
-					},
-				},
-			}
-			_ = json.NewEncoder(w).Encode(doc)
-			return
-		}
-
-		// POST /v1/documents/{docId}:batchUpdate
-		if r.Method == http.MethodPost && strings.Contains(path, ":batchUpdate") {
-			var req docs.BatchUpdateDocumentRequest
-			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			if onBatchUpdate != nil {
-				onBatchUpdate(req.Requests)
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(&docs.BatchUpdateDocumentResponse{
-				DocumentId: "test-doc-id",
+func TestDocsEditCmd(t *testing.T) {
+	for _, tc := range []struct {
+		name                  string
+		matchCase, jsonOutput bool
+	}{
+		{"case insensitive text", false, false},
+		{"case sensitive JSON", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var batch docs.BatchUpdateDocumentRequest
+			svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+				if r.Method != http.MethodPost || r.URL.Path != "/v1/documents/test-doc:batchUpdate" {
+					http.NotFound(w, r)
+					return
+				}
+				if err := json.NewDecoder(r.Body).Decode(&batch); err != nil {
+					t.Errorf("decode batch: %v", err)
+					http.Error(w, "bad batch", http.StatusBadRequest)
+					return
+				}
+				w.Header().Set("Content-Type", "application/json")
+				_, _ = io.WriteString(w, `{"documentId":"test-doc","replies":[{"replaceAllText":{"occurrencesChanged":5}}]}`)
 			})
-			return
-		}
-
-		http.NotFound(w, r)
-	}))
-}
-
-func TestDocsEditCmd_JSON(t *testing.T) {
-	var capturedReqs []*docs.Request
-	srv := mockDocsServer(t, "Hello world, hello universe!", func(reqs []*docs.Request) {
-		capturedReqs = reqs
-	})
-	defer srv.Close()
-
-	// Create docs service with test server
-	docsSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-
-	// We need to inject the mock service - for now test the helper functions
-	// Full integration requires refactoring to use a mockable service variable
-	_ = docsSvc
-
-	// Test that parseSedExpr handles edit-style input correctly
-	// The edit command internally constructs a simple replacement
-	pattern := "hello"
-	replacement := "hi"
-
-	if pattern != "hello" || replacement != "hi" {
-		t.Errorf("unexpected values")
-	}
-
-	// Verify captured requests would have correct structure
-	if len(capturedReqs) > 0 {
-		for _, req := range capturedReqs {
-			if req.ReplaceAllText == nil {
-				t.Error("expected ReplaceAllText request")
+			var out bytes.Buffer
+			ctx := newCmdRuntimeOutputContext(t, &out, io.Discard)
+			if tc.jsonOutput {
+				ctx = newCmdRuntimeJSONOutputContext(t, &out, io.Discard)
 			}
-		}
+			args := []string{"test-doc", "hello", "hi"}
+			if tc.matchCase {
+				args = append(args, "--match-case")
+			}
+			if err := runKong(t, &DocsEditCmd{}, args, withDocsTestService(ctx, svc), &RootFlags{Account: "user@example.com"}); err != nil {
+				t.Fatal(err)
+			}
+			if len(batch.Requests) != 1 || batch.Requests[0].ReplaceAllText == nil {
+				t.Fatalf("unexpected edit requests: %+v", batch.Requests)
+			}
+			req := batch.Requests[0].ReplaceAllText
+			if req.ContainsText == nil || req.ContainsText.Text != "hello" || req.ContainsText.MatchCase != tc.matchCase || req.ReplaceText != "hi" {
+				t.Fatalf("unexpected replacement: %+v", req)
+			}
+			if tc.jsonOutput {
+				var got struct {
+					DocumentID, Find, Replace string
+					Replacements              int
+				}
+				if err := json.Unmarshal(out.Bytes(), &got); err != nil {
+					t.Fatal(err)
+				}
+				if got.DocumentID != "test-doc" || got.Find != "hello" || got.Replace != "hi" || got.Replacements != 5 {
+					t.Fatalf("unexpected JSON: %s", &out)
+				}
+			} else if got := out.String(); got != "documentId\ttest-doc\nfind\thello\nreplace\thi\nreplacements\t5\n" {
+				t.Fatalf("unexpected text output: %q", got)
+			}
+		})
 	}
 }

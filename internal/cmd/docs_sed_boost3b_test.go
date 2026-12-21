@@ -141,20 +141,6 @@ func TestSedIntegration_BatchTableCreate(t *testing.T) {
 	assert.Equal(t, 2, tableInserts)
 }
 
-func TestRunTableOp_AllTables(t *testing.T) {
-	doc := buildDocWithTable("pre", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "post")
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-	ctx := mockDocsContext(t, svc)
-
-	cmd := &DocsSedCmd{}
-	u := sedTestUI()
-	// math.MinInt32 = all tables
-	expr := sedExpr{tableRef: -2147483648, replacement: ""}
-	err := cmd.runTableOp(ctx, u, "", "test-doc-id", expr)
-	assert.NoError(t, err)
-}
-
 func TestRunTableCellReplace_WildcardCol(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
 	svc, cleanup := newSedTestServer(t, doc)
@@ -328,7 +314,7 @@ func TestRunInsertAroundMatch_GlobalAppend(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseAICommand("a/target/appended text/", 'a')
+	expr := mustParseSedCommand(t, "a/target/appended text/")
 	expr.global = true
 	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
@@ -392,7 +378,7 @@ func TestSedIntegration_BatchAllTypes(t *testing.T) {
 
 func TestRunBatch_ImagePattern(t *testing.T) {
 	doc := buildDocWithInlineImage()
-	svc, cleanup := mockDocsServerWithImages(t, doc)
+	svc, cleanup := newSedTestServer(t, doc)
 	defer cleanup()
 	ctx := mockDocsContext(t, svc)
 
@@ -445,7 +431,7 @@ func TestRunDeleteCommand_InTable(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, err := parseDCommand("d/delete/")
+	expr, err := parseFullExpr("d/delete/")
 	require.NoError(t, err)
 	err = cmd.runDeleteCommand(ctx, u, "", "test-doc-id", expr)
 	assert.NoError(t, err)
@@ -468,7 +454,7 @@ func TestRunTransliterate_NoMatch(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseYCommand("y/abc/ABC/")
+	expr := mustParseSedCommand(t, "y/abc/ABC/")
 	err := cmd.runTransliterate(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }

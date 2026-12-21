@@ -1,11 +1,12 @@
 package cmd
 
-import "testing"
+import (
+	"testing"
 
-// FuzzParseSedExpr fuzzes the sed expression parser with arbitrary input.
-// It ensures no panics on malformed expressions.
+	"github.com/openclaw/gogcli/internal/docssed"
+)
+
 func FuzzParseSedExpr(f *testing.F) {
-	// Seed corpus with valid and edge-case expressions
 	seeds := []string{
 		"s/hello/world/",
 		"s/hello/world/g",
@@ -48,12 +49,10 @@ func FuzzParseSedExpr(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, input string) {
-		// Must not panic
-		parseSedExpr(input)
+		_, _ = docssed.ParseSubstitution(input)
 	})
 }
 
-// FuzzParseSedExprWithCell fuzzes the cell-aware sed expression parser.
 func FuzzParseSedExprWithCell(f *testing.F) {
 	seeds := []string{
 		"s/|1|[1,1]/hello/",
@@ -82,11 +81,12 @@ func FuzzParseSedExprWithCell(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, input string) {
-		parseSedExprWithCell(input)
+		if expr, err := docssed.ParseSubstitution(input); err == nil {
+			tableCellRefFromParsed(docssed.ParseTableCellReference(expr.Pattern))
+		}
 	})
 }
 
-// FuzzParseTableFromPipes fuzzes the markdown pipe-table parser.
 func FuzzParseTableFromPipes(f *testing.F) {
 	seeds := []string{
 		"| A | B |\n| C | D |",
@@ -115,7 +115,6 @@ func FuzzParseTableFromPipes(f *testing.F) {
 	})
 }
 
-// FuzzParseTableCreate fuzzes the explicit table creation parser (|RxC| syntax).
 func FuzzParseTableCreate(f *testing.F) {
 	seeds := []string{
 		"|3x4|",
@@ -142,7 +141,6 @@ func FuzzParseTableCreate(f *testing.F) {
 	})
 }
 
-// FuzzParseTableCellRef fuzzes the table cell reference parser.
 func FuzzParseTableCellRef(f *testing.F) {
 	seeds := []string{
 		"|1|[1,1]",
@@ -174,11 +172,10 @@ func FuzzParseTableCellRef(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, input string) {
-		parseTableCellRef(input)
+		tableCellRefFromParsed(docssed.ParseTableCellReference(input))
 	})
 }
 
-// FuzzParseFullExpr fuzzes the unified expression parser (s/d/a/i/y commands).
 func FuzzParseFullExpr(f *testing.F) {
 	seeds := []string{
 		"s/hello/world/",
@@ -209,28 +206,26 @@ func FuzzParseFullExpr(f *testing.F) {
 	}
 
 	f.Fuzz(func(t *testing.T, input string) {
-		parseFullExpr(input)
+		_, _ = parseFullExpr(input)
 	})
 }
 
-// FuzzParseDCommand fuzzes the delete command parser.
 func FuzzParseDCommand(f *testing.F) {
 	seeds := []string{"d/foo/", "d/foo/i", "d/foo/m", "d//", "d", "d/\\//"}
 	for _, s := range seeds {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, input string) {
-		parseDCommand(input)
+		_, _ = docssed.ParseDelete(input)
 	})
 }
 
-// FuzzParseYCommand fuzzes the transliterate command parser.
 func FuzzParseYCommand(f *testing.F) {
 	seeds := []string{"y/abc/xyz/", "y/a/b/", "y//x/", "y/ab/x/", "y", "y/abc/"}
 	for _, s := range seeds {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, input string) {
-		parseYCommand(input)
+		_, _ = docssed.ParseTransliterate(input)
 	})
 }

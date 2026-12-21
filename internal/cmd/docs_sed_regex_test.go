@@ -3,11 +3,12 @@ package cmd
 import (
 	"context"
 	"io"
-	"regexp"
+	"slices"
 	"strings"
 	"testing"
+	"unicode/utf16"
 
-	"github.com/openclaw/gogcli/internal/ui"
+	"github.com/openclaw/gogcli/internal/docssed"
 )
 
 func TestDocsSedCmd_RegexMatching(t *testing.T) {
@@ -18,6 +19,13 @@ func TestDocsSedCmd_RegexMatching(t *testing.T) {
 		want  string
 		wantN int
 	}{
+		{
+			name:  "UTF-16 offsets",
+			expr:  "s/a/long/g",
+			input: "🌍a🌍a",
+			want:  "🌍long🌍long",
+			wantN: 2,
+		},
 		{
 			name:  "simple global replace",
 			expr:  "s/foo/bar/g",
@@ -60,41 +68,99 @@ func TestDocsSedCmd_RegexMatching(t *testing.T) {
 			want:  "foo",
 			wantN: 1,
 		},
+		{
+			name:  "email obfuscation",
+			expr:  `s/(\w+)@(\w+)\.(\w+)/\1[at]\2[dot]\3/g`,
+			input: "Contact: john@example.com or jane@test.org",
+			want:  "Contact: john[at]example[dot]com or jane[at]test[dot]org",
+			wantN: 2,
+		},
+		{
+			name:  "date format conversion",
+			expr:  `s#(\d{4})-(\d{2})-(\d{2})#\2/\3/\1#g`,
+			input: "Date: 2026-02-07",
+			want:  "Date: 02/07/2026",
+			wantN: 1,
+		},
+		{
+			name:  "remove html tags",
+			expr:  `s/<[^>]+>//g`,
+			input: "<p>Hello <b>world</b></p>",
+			want:  "Hello world",
+			wantN: 4,
+		},
+		{
+			name:  "camelCase to snake_case",
+			expr:  `s/([a-z])([A-Z])/\1_\2/g`,
+			input: "getUserName",
+			want:  "get_User_Name",
+			wantN: 2,
+		},
+		{
+			name:  "trim whitespace",
+			expr:  `s/^\s+|\s+$//g`,
+			input: "  hello world  ",
+			want:  "hello world",
+			wantN: 2,
+		},
+		{
+			name:  "collapse whitespace",
+			expr:  `s/\s+/ /g`,
+			input: "hello    world\t\tfoo",
+			want:  "hello world foo",
+			wantN: 2,
+		},
+		{
+			name:  "quote words",
+			expr:  `s/\b(\w+)\b/"\1"/g`,
+			input: "hello world",
+			want:  `"hello" "world"`,
+			wantN: 2,
+		},
+		{
+			name:  "version bump",
+			expr:  `s/v(\d+)\.(\d+)\.(\d+)/v\1.\2.999/`,
+			input: "Current: v1.2.3",
+			want:  "Current: v1.2.999",
+			wantN: 1,
+		},
+		{
+			name:  "no match",
+			expr:  `s/xyz/abc/g`,
+			input: "hello world",
+			want:  "hello world",
+			wantN: 0,
+		},
+		{
+			name:  "overlapping matches",
+			expr:  `s/aa/a/g`,
+			input: "aaaa",
+			want:  "aa",
+			wantN: 2,
+		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pattern, replacement, global, err := parseSedExpr(tt.expr)
+			expr, err := docssed.ParseSubstitution(tt.expr)
 			if err != nil {
-				t.Fatalf("parseSedExpr: %v", err)
+				t.Fatal(err)
 			}
-
-			re, err := compilePattern(pattern)
+			segment := docssed.DocumentSegment{TextRuns: []docssed.DocumentTextRun{{Text: tt.input}}}
+			matches, err := docssed.PlanMatches(segment, expr)
 			if err != nil {
-				t.Fatalf("compile: %v", err)
+				t.Fatal(err)
 			}
-
-			var result string
-			var count int
-			if global {
-				result = re.ReplaceAllString(tt.input, replacement)
-				count = len(re.FindAllString(tt.input, -1))
-			} else {
-				loc := re.FindStringIndex(tt.input)
-				if loc != nil {
-					result = tt.input[:loc[0]] + re.ReplaceAllString(tt.input[loc[0]:loc[1]], replacement) + tt.input[loc[1]:]
-					count = 1
-				} else {
-					result = tt.input
-					count = 0
-				}
+			if len(matches) != tt.wantN {
+				t.Fatalf("got %d matches, want %d", len(matches), tt.wantN)
 			}
-
-			if result != tt.want {
-				t.Errorf("result = %q, want %q", result, tt.want)
+			// Docs offsets are in UTF-16 units. Apply from right to left so earlier offsets stay valid.
+			result := utf16.Encode([]rune(tt.input))
+			for _, match := range slices.Backward(matches) {
+				replacement := utf16.Encode([]rune(match.Replacement.ExpandedText))
+				result = slices.Replace(result, int(match.StartIndex), int(match.EndIndex), replacement...)
 			}
-			if count != tt.wantN {
-				t.Errorf("match count = %d, want %d", count, tt.wantN)
+			if got := string(utf16.Decode(result)); got != tt.want {
+				t.Errorf("result = %q, want %q", got, tt.want)
 			}
 		})
 	}
@@ -129,44 +195,22 @@ func TestParseFullExpr_BackrefsSkipBraceFormatting(t *testing.T) {
 	}
 }
 
-func compilePattern(pattern string) (*regexp.Regexp, error) {
-	return regexp.Compile(pattern)
-}
-
-func TestDocsEditCmd_EmptyDocId(t *testing.T) {
-	u, _ := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	ctx := ui.WithUI(context.Background(), u)
-
-	cmd := &DocsEditCmd{
-		DocID:      "   ",
-		Find:       "foo",
-		ReplaceStr: "bar",
-	}
-
-	flags := &RootFlags{Account: "test@example.com"}
-	err := cmd.Run(ctx, flags)
-	if err == nil {
-		t.Error("expected error for empty docId")
-	}
-	if !strings.Contains(err.Error(), "empty") {
-		t.Errorf("error = %v, want error containing 'empty'", err)
-	}
-}
-
-func TestDocsEditCmd_EmptyFind(t *testing.T) {
-	u, _ := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	ctx := ui.WithUI(context.Background(), u)
-
-	cmd := &DocsEditCmd{
-		DocID:      "doc123",
-		Find:       "",
-		ReplaceStr: "bar",
-	}
-
-	flags := &RootFlags{Account: "test@example.com"}
-	err := cmd.Run(ctx, flags)
-	if err == nil {
-		t.Error("expected error for empty find")
+func TestDocsEditValidation(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		run  func(context.Context, *RootFlags) error
+	}{
+		{"empty edit document", (&DocsEditCmd{DocID: "   ", Find: "foo", ReplaceStr: "bar"}).Run},
+		{"empty find", (&DocsEditCmd{DocID: "doc123", ReplaceStr: "bar"}).Run},
+		{"empty sed document", (&DocsSedCmd{DocID: "   ", Expression: "s/foo/bar/"}).Run},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx := newCmdRuntimeOutputContext(t, io.Discard, io.Discard)
+			err := tc.run(ctx, &RootFlags{Account: "test@example.com"})
+			if ExitCode(err) != 2 || !strings.Contains(err.Error(), "empty") {
+				t.Fatalf("expected empty field usage error, got %v", err)
+			}
+		})
 	}
 }
 
@@ -183,7 +227,7 @@ func TestDocsSedCmd_InvalidExpression(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, _, _, err := parseSedExpr(tt.expr)
+			_, err := docssed.ParseSubstitution(tt.expr)
 			if err == nil {
 				t.Errorf("expected error for expr %q", tt.expr)
 			}
@@ -219,43 +263,8 @@ func TestDocsSedCmd_ParseErrorsAreUsage(t *testing.T) {
 }
 
 func TestDocsSedCmd_InvalidRegex(t *testing.T) {
-	pattern, _, _, err := parseSedExpr("s/[unclosed/replacement/")
-	if err != nil {
-		return
-	}
-
-	_, err = regexp.Compile(pattern)
-	if err == nil {
+	expr := mustParseSedCommand(t, "s/[unclosed/replacement/")
+	if _, err := expr.compilePattern(); err == nil {
 		t.Error("expected regex compile error for unclosed bracket")
-	}
-}
-
-func TestDocsEditCmd_OutputFormat_JSON(t *testing.T) {
-	expectedFields := []string{"status", "docId", "replaced"}
-	output := map[string]any{
-		"status":   "ok",
-		"docId":    "test-doc",
-		"replaced": 5,
-	}
-
-	for _, field := range expectedFields {
-		if _, ok := output[field]; !ok {
-			t.Errorf("missing field %q in JSON output", field)
-		}
-	}
-}
-
-func TestDocsEditCmd_OutputFormat_Text(t *testing.T) {
-	lines := []string{
-		"status\tok",
-		"docId\ttest-doc",
-		"replaced\t5",
-	}
-
-	for _, line := range lines {
-		parts := strings.Split(line, "\t")
-		if len(parts) != 2 {
-			t.Errorf("line %q should have 2 tab-separated parts", line)
-		}
 	}
 }
