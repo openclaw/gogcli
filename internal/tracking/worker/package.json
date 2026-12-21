@@ -13,14 +13,12 @@
     "test": "vitest run"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^5.20261209.1",
-    "@typescript/native": "npm:typescript@^7.0.2",
-    "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0",
-    "oxlint-tsgolint": "^7.0.2009",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "@cloudflare/workers-types": "^5.20261217.1",
+    "oxfmt": "^0.83.0",
+    "oxlint": "^1.98.0",
+    "typescript": "^7.1.2",
     "vitest": "^5.1.2",
-    "wrangler": "^4.173.1"
+    "wrangler": "^4.176.0"
   },
-  "packageManager": "pnpm@11.28.12"
+  "packageManager": "pnpm@12.30.1"
 }
