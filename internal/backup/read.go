@@ -9,20 +9,28 @@ import (
 	"strings"
 )
 
-func Cat(ctx context.Context, opts Options, shardPath string) (PlainShard, error) {
+func openSnapshot(ctx context.Context, opts Options) (Config, Manifest, error) {
 	cfg, err := ResolveOptions(opts)
 	if err != nil {
-		return PlainShard{}, err
+		return Config{}, Manifest{}, err
 	}
 	if repoErr := prepareReadRepo(ctx, cfg, opts.SkipPull); repoErr != nil {
-		return PlainShard{}, repoErr
+		return Config{}, Manifest{}, repoErr
 	}
 	manifest, err := readManifest(cfg.Repo)
 	if err != nil {
-		return PlainShard{}, err
+		return Config{}, Manifest{}, err
 	}
 	if manifest.Format != formatVersion {
-		return PlainShard{}, fmt.Errorf("unsupported backup format %d", manifest.Format)
+		return Config{}, Manifest{}, fmt.Errorf("unsupported backup format %d", manifest.Format)
+	}
+	return cfg, manifest, nil
+}
+
+func Cat(ctx context.Context, opts Options, shardPath string) (PlainShard, error) {
+	cfg, manifest, err := openSnapshot(ctx, opts)
+	if err != nil {
+		return PlainShard{}, err
 	}
 	shard, err := findManifestShard(manifest, cfg.Repo, shardPath)
 	if err != nil {
@@ -31,29 +39,10 @@ func Cat(ctx context.Context, opts Options, shardPath string) (PlainShard, error
 	return decryptManifestShard(cfg, shard)
 }
 
-func DecryptSnapshot(ctx context.Context, opts Options) (Manifest, string, []PlainShard, error) {
-	shards := []PlainShard{}
-	manifest, repo, err := WalkSnapshot(ctx, opts, func(_ Manifest, _ string, shard PlainShard) error {
-		shards = append(shards, shard)
-		return nil
-	})
-	return manifest, repo, shards, err
-}
-
 func WalkSnapshot(ctx context.Context, opts Options, visit func(Manifest, string, PlainShard) error) (Manifest, string, error) {
-	cfg, err := ResolveOptions(opts)
+	cfg, manifest, err := openSnapshot(ctx, opts)
 	if err != nil {
 		return Manifest{}, "", err
-	}
-	if repoErr := prepareReadRepo(ctx, cfg, opts.SkipPull); repoErr != nil {
-		return Manifest{}, "", repoErr
-	}
-	manifest, err := readManifest(cfg.Repo)
-	if err != nil {
-		return Manifest{}, "", err
-	}
-	if manifest.Format != formatVersion {
-		return Manifest{}, "", fmt.Errorf("unsupported backup format %d", manifest.Format)
 	}
 	for _, shard := range manifest.Shards {
 		select {

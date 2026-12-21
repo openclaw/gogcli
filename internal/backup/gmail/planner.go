@@ -104,7 +104,7 @@ func BuildMessageShards(ctx context.Context, cache MessageCache, ids []string, o
 		})
 		done := i + 1
 		if done == len(ids) || done%5000 == 0 {
-			emitShardEvent(opts.Progress, ShardEvent{Phase: "index", Done: done, Total: len(ids)})
+			emitEvent(opts.Progress, ShardEvent{Phase: "index", Done: done, Total: len(ids)})
 		}
 	}
 
@@ -133,7 +133,7 @@ func BuildMessageShards(ctx context.Context, cache MessageCache, ids []string, o
 			rows += shard.Rows
 			start = end
 			if len(shards)%25 == 0 || start == len(refs) {
-				emitShardEvent(opts.Progress, ShardEvent{
+				emitEvent(opts.Progress, ShardEvent{
 					Phase:  "build",
 					Done:   rows,
 					Total:  len(ids),
@@ -183,7 +183,7 @@ func BuildMessageShardsFromMessages(ctx context.Context, messages []Message, opt
 			shards = append(shards, shard)
 			rows += shard.Rows
 			start = end
-			emitShardEvent(opts.Progress, ShardEvent{
+			emitEvent(opts.Progress, ShardEvent{
 				Phase:  "build",
 				Done:   rows,
 				Total:  len(messages),
@@ -434,10 +434,4 @@ func cleanupShardDir(path string, cause error) error {
 		return errors.Join(cause, fmt.Errorf("cleanup gmail backup temp shard dir: %w", err))
 	}
 	return cause
-}
-
-func emitShardEvent(progress func(ShardEvent), event ShardEvent) {
-	if progress != nil {
-		progress(event)
-	}
 }

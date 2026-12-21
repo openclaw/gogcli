@@ -53,29 +53,6 @@ func RecipientFromIdentity(path string) (string, error) {
 	return identity.Recipient().String(), nil
 }
 
-func encryptShard(plaintext []byte, recipientStrings []string) ([]byte, string, error) {
-	recipients, err := parseRecipients(recipientStrings)
-	if err != nil {
-		return nil, "", err
-	}
-	var compressed bytes.Buffer
-	gz := gzip.NewWriter(&compressed)
-	gz.ModTime = time.Unix(0, 0).UTC()
-	_, _ = gz.Write(plaintext)
-	_ = gz.Close()
-
-	var encrypted bytes.Buffer
-	w, err := age.Encrypt(&encrypted, recipients...)
-	if err != nil {
-		return nil, "", err
-	}
-	_, _ = w.Write(compressed.Bytes())
-	if err := w.Close(); err != nil {
-		return nil, "", err
-	}
-	return encrypted.Bytes(), sha256Hex(plaintext), nil
-}
-
 func encryptShardToFile(openPlaintext func() (io.ReadCloser, error), dst string, recipientStrings []string) (int64, error) {
 	recipients, err := parseRecipients(recipientStrings)
 	if err != nil {

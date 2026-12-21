@@ -81,7 +81,7 @@ func NewCheckpointer(opts CheckpointOptions, total int) *Checkpointer {
 		last:    opts.Now(),
 	}
 	if enabled {
-		emitCheckpointEvent(opts.Progress, CheckpointEvent{
+		emitEvent(opts.Progress, CheckpointEvent{
 			Phase: CheckpointPhaseConfigured,
 			RunID: opts.RunID,
 			Rows:  opts.Rows,
@@ -150,7 +150,7 @@ func (c *Checkpointer) flush(ctx context.Context, event Event) error {
 		return fmt.Errorf("push Gmail backup checkpoint: %w", err)
 	}
 	c.last = c.opts.Now()
-	emitCheckpointEvent(c.opts.Progress, CheckpointEvent{
+	emitEvent(c.opts.Progress, CheckpointEvent{
 		Phase:   CheckpointPhaseFlushed,
 		RunID:   c.opts.RunID,
 		Done:    event.Done,
@@ -195,7 +195,7 @@ func ResolveCheckpointRunID(ctx context.Context, ids []string, opts CheckpointOp
 		if err != nil || !checkpointManifestMatches(manifest, candidate, ids) {
 			continue
 		}
-		emitCheckpointEvent(opts.Progress, CheckpointEvent{
+		emitEvent(opts.Progress, CheckpointEvent{
 			Phase: CheckpointPhaseReused,
 			RunID: runID,
 			Done:  manifest.Done,
@@ -232,7 +232,7 @@ func PromoteCheckpoint(ctx context.Context, ids []string, opts CheckpointOptions
 		return nil, false, nil
 	}
 	if !sameRecipients(manifest.Recipients, cfg.Recipients) {
-		emitCheckpointEvent(opts.Progress, CheckpointEvent{
+		emitEvent(opts.Progress, CheckpointEvent{
 			Phase:  CheckpointPhasePromotionSkipped,
 			Reason: "recipients-changed",
 			RunID:  opts.RunID,
@@ -258,7 +258,7 @@ func PromoteCheckpoint(ctx context.Context, ids []string, opts CheckpointOptions
 	if rows != len(ids) {
 		return nil, false, fmt.Errorf("%w: run %s has %d, want %d", errCheckpointRowCountMismatch, opts.RunID, rows, len(ids))
 	}
-	emitCheckpointEvent(opts.Progress, CheckpointEvent{
+	emitEvent(opts.Progress, CheckpointEvent{
 		Phase:  CheckpointPhasePromoted,
 		RunID:  opts.RunID,
 		Shards: len(shards),
@@ -350,10 +350,4 @@ func normalizedStrings(values []string) []string {
 	}
 	sort.Strings(out)
 	return out
-}
-
-func emitCheckpointEvent(progress func(CheckpointEvent), event CheckpointEvent) {
-	if progress != nil {
-		progress(event)
-	}
 }
