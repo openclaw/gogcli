@@ -211,7 +211,7 @@ func TestDocsFormatCmdLinkResolvesHeadingSlug(t *testing.T) {
 	t.Parallel()
 
 	var batchRequests [][]*docs.Request
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, ":batchUpdate"):
 			var req docs.BatchUpdateDocumentRequest
@@ -227,8 +227,7 @@ func TestDocsFormatCmdLinkResolvesHeadingSlug(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	ctx := withDocsTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), docSvc)
 	flags := &RootFlags{Account: "a@b.com"}
@@ -255,7 +254,7 @@ func TestDocsWriteFormatsInsertedRangeOnly(t *testing.T) {
 	t.Parallel()
 
 	var batchRequests [][]*docs.Request
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, ":batchUpdate"):
 			var req docs.BatchUpdateDocumentRequest
@@ -276,8 +275,7 @@ func TestDocsWriteFormatsInsertedRangeOnly(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	ctx := withDocsTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), docSvc)
 	flags := &RootFlags{Account: "a@b.com"}

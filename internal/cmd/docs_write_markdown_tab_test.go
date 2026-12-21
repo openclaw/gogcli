@@ -95,7 +95,7 @@ func TestDocsWrite_MarkdownReplaceWithTab(t *testing.T) {
 func TestDocsWrite_MarkdownReplaceTableBreaksUsesLocalRenderer(t *testing.T) {
 	getCalls := 0
 	var batches []docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			getCalls++
@@ -124,8 +124,7 @@ func TestDocsWrite_MarkdownReplaceTableBreaksUsesLocalRenderer(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	markdown := "| Value | Literal |\n| --- | --- |\n| Alice<br>Bob | `<br>` |"
 	if err := runKong(t, &DocsWriteCmd{}, []string{
@@ -167,7 +166,7 @@ func TestDocsWrite_MarkdownReplaceWithTabRewritesExplicitHeadingAnchorLinks(t *t
 	var includeTabsCalls int
 	var getCalls int
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/documents/"):
@@ -228,8 +227,7 @@ func TestDocsWrite_MarkdownReplaceWithTabRewritesExplicitHeadingAnchorLinks(t *t
 			http.NotFound(w, r)
 			return
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(
@@ -316,7 +314,7 @@ func TestDocsWrite_MarkdownReplaceWithTab_NestedLists(t *testing.T) {
 func TestDocsWrite_MarkdownReplaceWithTab_EmptyTab(t *testing.T) {
 	var batchRequests [][]*docs.Request
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/documents/"):
@@ -344,8 +342,7 @@ func TestDocsWrite_MarkdownReplaceWithTab_EmptyTab(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(
@@ -376,14 +373,13 @@ func TestDocsWrite_MarkdownReplaceWithTab_EmptyTab(t *testing.T) {
 func TestDocsWrite_MarkdownReplaceWithTab_TabNotFound(t *testing.T) {
 	var batchUpdates int
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodPost && strings.Contains(r.URL.Path, ":batchUpdate") {
 			batchUpdates++
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(tabsDocWithEndIndex())
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(
@@ -412,7 +408,7 @@ func TestInsertImagesIntoDocs_TabReadback(t *testing.T) {
 
 	var sawIncludeTabs bool
 	var batchRequests []*docs.Request
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			sawIncludeTabs = strings.Contains(r.URL.RawQuery, "includeTabsContent=true")
@@ -457,8 +453,7 @@ func TestInsertImagesIntoDocs_TabReadback(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	if err := insertImagesIntoDocs(context.Background(), docSvc, "doc1", images, "t.second"); err != nil {
 		t.Fatalf("insertImagesIntoDocs: %v", err)

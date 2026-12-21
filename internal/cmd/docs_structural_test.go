@@ -65,7 +65,7 @@ func TestDocsStructuralCommandsBuildExpectedRequests(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 			var captured []*docs.Request
-			svc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, ":batchUpdate"):
@@ -78,8 +78,8 @@ func TestDocsStructuralCommandsBuildExpectedRequests(t *testing.T) {
 				default:
 					http.NotFound(w, r)
 				}
-			}))
-			defer cleanup()
+			})
+
 			ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 			if err := runKong(t, tt.cmd, tt.args, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
 				t.Fatalf("run: %v", err)
@@ -91,10 +91,9 @@ func TestDocsStructuralCommandsBuildExpectedRequests(t *testing.T) {
 
 func TestDocsInsertFootnoteCreatesThenPopulatesSegment(t *testing.T) {
 	t.Parallel()
-	svc, calls, cleanup := newDocsCreateAndPopulateService(t, map[string]any{
+	svc, calls := newDocsCreateAndPopulateService(t, map[string]any{
 		"createFootnote": map[string]any{"footnoteId": "fn-1"},
 	})
-	defer cleanup()
 
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 	err := runKong(t, &DocsFootnoteCmd{}, []string{"doc1", "--index", "5", "--text", "Footnote body"}, ctx, &RootFlags{Account: "a@b.com"})

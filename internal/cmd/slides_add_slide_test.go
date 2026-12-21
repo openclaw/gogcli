@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 	"google.golang.org/api/slides/v1"
 )
 
@@ -100,14 +99,7 @@ func TestSlidesAddSlide_NoNotes(t *testing.T) {
 	var deleteCalled bool
 	driveSvc := newSlidesImageDriveTestService(t, "img_123", &deleteCalled)
 
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(slidesSrv.Client()),
-		option.WithEndpoint(slidesSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 
 	imgPath := newTestImage(t, "test.png")
 	flags := &RootFlags{Account: "a@b.com"}
@@ -171,42 +163,8 @@ func TestSlidesAddSlide_WithNotes(t *testing.T) {
 	}))
 	defer slidesSrv.Close()
 
-	driveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-
-		switch {
-		case strings.Contains(r.URL.Path, "/upload/") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":             "img_456",
-				"webContentLink": "https://drive.google.com/uc?id=img_456",
-			})
-		case strings.Contains(r.URL.Path, "/files/img_456/permissions") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "perm1"})
-		case strings.Contains(r.URL.Path, "/files/img_456") && r.Method == http.MethodDelete:
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer driveSrv.Close()
-
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(slidesSrv.Client()),
-		option.WithEndpoint(slidesSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
-
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(driveSrv.Client()),
-		option.WithEndpoint(driveSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("drive.NewService: %v", err)
-	}
+	driveSvc := newSlidesImageDriveTestService(t, "img_456", nil)
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 
 	imgPath := newTestImage(t, "slide.jpg")
 	flags := &RootFlags{Account: "a@b.com"}
@@ -293,23 +251,9 @@ func TestSlidesAddSlide_RetriesImageFetchAndUsesDownloadURL(t *testing.T) {
 	}))
 	defer driveSrv.Close()
 
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(slidesSrv.Client()),
-		option.WithEndpoint(slidesSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(driveSrv.Client()),
-		option.WithEndpoint(driveSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("drive.NewService: %v", err)
-	}
+	driveSvc := driveServiceFromServer(t, driveSrv)
 	ctx := withSlidesAndDriveTestServices(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), slidesSvc, driveSvc)
 
 	cmd := &SlidesAddSlideCmd{
@@ -362,42 +306,8 @@ func TestSlidesAddSlide_NotesFile(t *testing.T) {
 	}))
 	defer slidesSrv.Close()
 
-	driveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-
-		switch {
-		case strings.Contains(r.URL.Path, "/upload/") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":             "img_789",
-				"webContentLink": "https://drive.google.com/uc?id=img_789",
-			})
-		case strings.Contains(r.URL.Path, "/files/img_789/permissions") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "perm1"})
-		case strings.Contains(r.URL.Path, "/files/img_789") && r.Method == http.MethodDelete:
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer driveSrv.Close()
-
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(slidesSrv.Client()),
-		option.WithEndpoint(slidesSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
-
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(driveSrv.Client()),
-		option.WithEndpoint(driveSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("drive.NewService: %v", err)
-	}
+	driveSvc := newSlidesImageDriveTestService(t, "img_789", nil)
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 
 	imgPath := newTestImage(t, "slide.png")
 
@@ -444,42 +354,8 @@ func TestSlidesAddSlide_JSON(t *testing.T) {
 	}))
 	defer slidesSrv.Close()
 
-	driveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-
-		switch {
-		case strings.Contains(r.URL.Path, "/upload/") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":             "img_json",
-				"webContentLink": "https://drive.google.com/uc?id=img_json",
-			})
-		case strings.Contains(r.URL.Path, "/files/img_json/permissions") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "perm1"})
-		case strings.Contains(r.URL.Path, "/files/img_json") && r.Method == http.MethodDelete:
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer driveSrv.Close()
-
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(slidesSrv.Client()),
-		option.WithEndpoint(slidesSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
-
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(driveSrv.Client()),
-		option.WithEndpoint(driveSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("drive.NewService: %v", err)
-	}
+	driveSvc := newSlidesImageDriveTestService(t, "img_json", nil)
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 
 	imgPath := newTestImage(t, "test.gif")
 	flags := &RootFlags{Account: "a@b.com"}
@@ -551,42 +427,8 @@ func TestSlidesAddSlide_Before(t *testing.T) {
 	}))
 	defer slidesSrv.Close()
 
-	driveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-
-		switch {
-		case strings.Contains(r.URL.Path, "/upload/") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":             "img_before",
-				"webContentLink": "https://drive.google.com/uc?id=img_before",
-			})
-		case strings.Contains(r.URL.Path, "/files/img_before/permissions") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "perm1"})
-		case strings.Contains(r.URL.Path, "/files/img_before") && r.Method == http.MethodDelete:
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer driveSrv.Close()
-
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(slidesSrv.Client()),
-		option.WithEndpoint(slidesSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
-
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(driveSrv.Client()),
-		option.WithEndpoint(driveSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("drive.NewService: %v", err)
-	}
+	driveSvc := newSlidesImageDriveTestService(t, "img_before", nil)
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 
 	imgPath := newTestImage(t, "test.png")
 	flags := &RootFlags{Account: "a@b.com"}
@@ -627,42 +469,8 @@ func TestSlidesAddSlide_BeforeNotFound(t *testing.T) {
 	}))
 	defer slidesSrv.Close()
 
-	driveSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-
-		switch {
-		case strings.Contains(r.URL.Path, "/upload/") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":             "img_nf",
-				"webContentLink": "https://drive.google.com/uc?id=img_nf",
-			})
-		case strings.Contains(r.URL.Path, "/files/img_nf/permissions") && r.Method == http.MethodPost:
-			_ = json.NewEncoder(w).Encode(map[string]any{"id": "perm1"})
-		case strings.Contains(r.URL.Path, "/files/img_nf") && r.Method == http.MethodDelete:
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer driveSrv.Close()
-
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(slidesSrv.Client()),
-		option.WithEndpoint(slidesSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
-
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(driveSrv.Client()),
-		option.WithEndpoint(driveSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("drive.NewService: %v", err)
-	}
+	driveSvc := newSlidesImageDriveTestService(t, "img_nf", nil)
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 
 	imgPath := newTestImage(t, "test.png")
 	flags := &RootFlags{Account: "a@b.com"}
@@ -674,7 +482,7 @@ func TestSlidesAddSlide_BeforeNotFound(t *testing.T) {
 		Image:          imgPath,
 		Before:         "nonexistent_slide",
 	}
-	err = cmd.Run(ctx, flags)
+	err := cmd.Run(ctx, flags)
 	if err == nil || !strings.Contains(err.Error(), `slide "nonexistent_slide" not found`) {
 		t.Fatalf("expected slide-not-found error, got: %v", err)
 	}

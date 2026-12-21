@@ -450,7 +450,7 @@ func TestBatchLocalMutatorsHonorDryRun(t *testing.T) {
 
 func TestDocsInsertPageBreakBatchQueuesWithoutSubmitting(t *testing.T) {
 	postCalls := 0
-	docService, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docService := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method {
 		case http.MethodGet:
 			_, _ = fmt.Fprint(w, `{"documentId":"doc1","revisionId":"rev1"}`)
@@ -458,8 +458,7 @@ func TestDocsInsertPageBreakBatchQueuesWithoutSubmitting(t *testing.T) {
 			postCalls++
 			http.Error(w, "unexpected submit", http.StatusInternalServerError)
 		}
-	}))
-	defer cleanup()
+	})
 
 	command := &DocsInsertPageBreakCmd{}
 	ctx := withDocsTestService(batchTestContext(t), docService)

@@ -25,14 +25,13 @@ func TestDocsNotFound_ExitCode(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
 
-			docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, _ *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusNotFound)
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"error": map[string]any{"code": http.StatusNotFound, "message": "Requested entity was not found.", "status": "NOT_FOUND"},
 				})
-			}))
-			defer cleanup()
+			})
 
 			ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
 			err := runKong(t, tt.cmd, tt.args, ctx, &RootFlags{Account: "a@b.com"})

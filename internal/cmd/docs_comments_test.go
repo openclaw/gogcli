@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/ui"
 )
@@ -189,20 +188,6 @@ func newCommentsTestServer(t *testing.T) *httptest.Server {
 			return
 		}
 	}))
-}
-
-func driveServiceFromServer(t *testing.T, srv *httptest.Server) *drive.Service {
-	t.Helper()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-	return svc
 }
 
 func TestDocsCommentsList_FiltersResolved(t *testing.T) {

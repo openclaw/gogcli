@@ -98,7 +98,7 @@ func docsCommentsListTabsDoc() *docs.Document {
 
 func newCountingDocsDocumentTestService(t *testing.T, document any, fetches *int, includeTabs *string) *docs.Service {
 	t.Helper()
-	svc, _ := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/v1/documents/") {
 			http.NotFound(w, r)
 			return
