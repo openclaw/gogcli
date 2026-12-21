@@ -308,7 +308,7 @@ type ChatMessagesSendCmd struct {
 	Space  string   `arg:"" name:"space" help:"Space name (spaces/...)"`
 	Text   string   `name:"text" help:"Message text (required unless --attach is provided)"`
 	Thread string   `name:"thread" help:"Reply to thread (spaces/.../threads/...)"`
-	Attach []string `name:"attach" help:"Attachment file path, e.g. an image (repeatable)"`
+	Attach []string `name:"attach" sep:"none" help:"Attachment file path, e.g. an image (repeatable)"`
 }
 
 func (c *ChatMessagesSendCmd) Run(ctx context.Context, flags *RootFlags) error {
@@ -317,7 +317,7 @@ func (c *ChatMessagesSendCmd) Run(ctx context.Context, flags *RootFlags) error {
 		Space:       c.Space,
 		Text:        c.Text,
 		Thread:      c.Thread,
-		Attachments: c.Attach,
+		Attachments: nonEmptyAttachmentPaths(c.Attach),
 	})
 	if err != nil {
 		return err

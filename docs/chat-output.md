@@ -29,3 +29,10 @@ size and omit `--page`. Equal timestamps keep their API order. Spaces with
 missing or invalid timestamps come last. The sorted table adds a
 `LAST_ACTIVE_TIME` column. Without `--sort recent`, the original three
 columns and API order stay unchanged.
+
+## Markdown attachments
+
+`gog chat messages send` uploads files ending in `.md` as `text/markdown`
+so Chat can render Markdown. Other files keep automatic content detection.
+Use [one attachment flag per file](gmail-workflows.md), including for names
+that contain commas.

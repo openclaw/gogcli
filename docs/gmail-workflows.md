@@ -222,6 +222,13 @@ or an empty body file. Omitting body input still fails validation.
 gog gmail send --to printer@example.com --subject "Print" --body '' --attach document.pdf
 ```
 
+For Gmail sends, draft creation and updates, and Chat messages, repeat
+`--attach` once per file. For example, `--attach 'Report, final.pdf' --attach notes.txt`
+selects two files. Commas are literal. Replace older comma-separated lists
+with repeated flags and remove any backslashes previously used to escape commas.
+Empty `--attach=` arguments are ignored. To remove attachments from a draft,
+use `--clear-attachments`.
+
 `gmail drafts update` preserves existing To, Cc, and Bcc recipients when their
 flags are omitted. Use `--cc ''` or `--bcc ''` to clear that header, or supply
 replacement addresses. With `--reply-all`, omitted recipient flags are instead

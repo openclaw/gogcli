@@ -88,6 +88,18 @@ func TestFormatGridRange(t *testing.T) {
 			want:       "Sheet1!1:10",
 		},
 		{
+			name:       "whole sheet that could also name a range",
+			sheetTitle: "Data",
+			gridRange:  &sheets.GridRange{SheetId: 7},
+			want:       "'Data'",
+		},
+		{
+			name:       "whole sheet containing an apostrophe",
+			sheetTitle: "O'Brien",
+			gridRange:  &sheets.GridRange{SheetId: 7},
+			want:       "'O''Brien'",
+		},
+		{
 			name:      "sheet ID fallback",
 			gridRange: &sheets.GridRange{SheetId: 7},
 			want:      "sheetId:7",

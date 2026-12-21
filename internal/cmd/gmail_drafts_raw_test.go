@@ -145,7 +145,7 @@ func TestGmailDraftsRawDryRunIsOfflineAndContentSafe(t *testing.T) {
 	path := writeRawDraftFixture(t, testRawDraftEML)
 	for _, operation := range []string{"create", "update"} {
 		t.Run(operation, func(t *testing.T) {
-			args := append(rawDraftArgs(operation, path), "--dry-run", "--json", "--readonly", "--gmail-no-send", "--thread-id", "thread-1")
+			args := append(rawDraftArgs(operation, path), "--dry-run", "--json", "--readonly", "--gmail-no-send", "--thread-id", "thread-1", "--attach=")
 			result := executeWithTestRuntime(t, args, &app.Runtime{Services: app.Services{
 				Gmail: func(context.Context, string) (*gmail.Service, error) {
 					t.Fatal("dry-run must not authenticate")
