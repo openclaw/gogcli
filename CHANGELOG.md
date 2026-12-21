@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.50.1 - Unreleased
 
 - Development: use the small AWS Crabbox class and automatic root disk sizing for routine checks.
 
