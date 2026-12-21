@@ -224,12 +224,7 @@ func (c *GmailMessagesModifyCmd) Run(ctx context.Context, flags *RootFlags) erro
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := gmailService(ctx, account)
+	_, svc, err := requireGmailService(ctx, flags)
 	if err != nil {
 		return err
 	}

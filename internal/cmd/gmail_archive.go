@@ -52,11 +52,7 @@ func gmailArchiveThreads(ctx context.Context, flags *RootFlags, rawIDs []string,
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := gmailService(ctx, account)
+	_, svc, err := requireGmailService(ctx, flags)
 	if err != nil {
 		return err
 	}
@@ -175,12 +171,7 @@ func gmailBulkLabelOp(ctx context.Context, flags *RootFlags, messageIDs []string
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := gmailService(ctx, account)
+	_, svc, err := requireGmailService(ctx, flags)
 	if err != nil {
 		return err
 	}

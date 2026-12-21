@@ -20,12 +20,7 @@ type GmailVacationGetCmd struct{}
 
 func (c *GmailVacationGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 	u := ui.FromContext(ctx)
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := gmailService(ctx, account)
+	_, svc, err := requireGmailService(ctx, flags)
 	if err != nil {
 		return err
 	}
@@ -115,12 +110,7 @@ func (c *GmailVacationUpdateCmd) Run(ctx context.Context, kctx *kong.Context, fl
 		return dryRunErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := gmailService(ctx, account)
+	_, svc, err := requireGmailService(ctx, flags)
 	if err != nil {
 		return err
 	}

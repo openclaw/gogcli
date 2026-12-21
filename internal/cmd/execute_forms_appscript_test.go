@@ -3,13 +3,13 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
 
 	formsapi "google.golang.org/api/forms/v1"
-	"google.golang.org/api/option"
 )
 
 func TestExecute_FormsGet_Text(t *testing.T) {
@@ -30,14 +30,7 @@ func TestExecute_FormsGet_Text(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	svc, err := formsapi.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := newFormsTestService(t, t.Context(), srv)
 	result := executeWithFormsTestService(t, []string{"--account", "a@b.com", "forms", "get", "form123"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -68,14 +61,7 @@ func TestExecute_FormsResponsesList_JSON(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	svc, err := formsapi.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := newFormsTestService(t, t.Context(), srv)
 	result := executeWithFormsTestService(t, []string{"--json", "--account", "a@b.com", "forms", "responses", "list", "form123", "--max", "1"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -108,14 +94,7 @@ func TestExecute_FormsResponsesList_JSONEmptyArray(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	svc, err := formsapi.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := newFormsTestService(t, t.Context(), srv)
 	result := executeWithFormsTestService(t, []string{"--json", "--account", "a@b.com", "forms", "responses", "list", "form123", "--max", "1"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -147,6 +126,24 @@ func TestExecute_FormsResponsesList_RejectsNonPositiveMax(t *testing.T) {
 	)
 	if result.err == nil || !strings.Contains(result.err.Error(), "--max must be > 0") {
 		t.Fatalf("unexpected err: %v", result.err)
+	}
+}
+
+func TestFormsCreateServiceErrors(t *testing.T) {
+	want := errors.New("forms factory unavailable")
+	var accounts []string
+	ctx := withFormsTestServiceFactory(t.Context(), func(_ context.Context, account string) (*formsapi.Service, error) {
+		accounts = append(accounts, account)
+		return nil, want
+	})
+	cmd := &FormsCreateCmd{Title: "Survey"}
+	flags := &RootFlags{Account: "user@example.com", Client: "bad/client"}
+	if err := cmd.Run(ctx, flags); err == nil || !strings.Contains(err.Error(), "invalid client name") || len(accounts) != 0 {
+		t.Fatalf("expected account error before service lookup, got %v, calls %q", err, accounts)
+	}
+	flags.Client = ""
+	if err := cmd.Run(ctx, flags); !errors.Is(err, want) || len(accounts) != 1 || accounts[0] != flags.Account {
+		t.Fatalf("expected factory error for %s, got %v, calls %q", flags.Account, err, accounts)
 	}
 }
 
@@ -231,14 +228,7 @@ func TestExecute_FormsCreate_DescriptionBatchUpdate(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	svc, err := formsapi.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := newFormsTestService(t, t.Context(), srv)
 	result := executeWithFormsTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",

@@ -29,12 +29,6 @@ func newFormsTestService(t *testing.T, ctx context.Context, srv *httptest.Server
 	return svc
 }
 
-func fixedFormsTestService(svc *formsapi.Service) app.FormsServiceFactory {
-	return func(context.Context, string) (*formsapi.Service, error) {
-		return svc, nil
-	}
-}
-
 func unexpectedFormsTestService(t *testing.T, message string) app.FormsServiceFactory {
 	t.Helper()
 	return func(context.Context, string) (*formsapi.Service, error) {
@@ -44,7 +38,7 @@ func unexpectedFormsTestService(t *testing.T, message string) app.FormsServiceFa
 }
 
 func withFormsTestService(ctx context.Context, svc *formsapi.Service) context.Context {
-	return withFormsTestServiceFactory(ctx, fixedFormsTestService(svc))
+	return withFormsTestServiceFactory(ctx, fixedGoogleTestService(svc))
 }
 
 func withFormsTestServiceFactory(ctx context.Context, factory app.FormsServiceFactory) context.Context {
@@ -55,7 +49,7 @@ func withFormsTestServiceFactory(ctx context.Context, factory app.FormsServiceFa
 
 func executeWithFormsTestService(t *testing.T, args []string, svc *formsapi.Service) executeTestResult {
 	t.Helper()
-	return executeWithFormsTestServiceFactory(t, args, fixedFormsTestService(svc))
+	return executeWithFormsTestServiceFactory(t, args, fixedGoogleTestService(svc))
 }
 
 func executeWithFormsTestServiceFactory(t *testing.T, args []string, factory app.FormsServiceFactory) executeTestResult {

@@ -172,11 +172,7 @@ func (c *CalendarUpdateCalendarCmd) Run(ctx context.Context, flags *RootFlags) e
 		return confirmErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := calendarService(ctx, account)
+	_, svc, err := requireCalendarService(ctx, flags)
 	if err != nil {
 		return err
 	}

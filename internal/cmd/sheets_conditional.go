@@ -204,11 +204,7 @@ func (c *SheetsConditionalClearCmd) Run(ctx context.Context, flags *RootFlags) e
 		}, "remove conditional format rules from "+sheetName)
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := sheetsService(ctx, account)
+	_, svc, err := requireSheetsService(ctx, flags)
 	if err != nil {
 		return err
 	}

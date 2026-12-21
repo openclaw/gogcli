@@ -46,12 +46,7 @@ func (c *FormsWatchCreateCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return dryRunErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := formsService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, formsService)
 	if err != nil {
 		return err
 	}
@@ -174,12 +169,7 @@ func (c *FormsWatchDeleteCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return dryRunErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := formsService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, formsService)
 	if err != nil {
 		return err
 	}
@@ -226,12 +216,7 @@ func (c *FormsWatchRenewCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return dryRunErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := formsService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, formsService)
 	if err != nil {
 		return err
 	}

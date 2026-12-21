@@ -57,12 +57,7 @@ func setFormPublishState(ctx context.Context, flags *RootFlags, publishReq formP
 		return dryRunErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := formsService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, formsService)
 	if err != nil {
 		return err
 	}

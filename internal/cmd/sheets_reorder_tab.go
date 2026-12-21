@@ -47,12 +47,7 @@ func (c *SheetsReorderTabCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := sheetsService(ctx, account)
+	_, svc, err := requireSheetsService(ctx, flags)
 	if err != nil {
 		return err
 	}
