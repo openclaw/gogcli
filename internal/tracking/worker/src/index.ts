@@ -1,4 +1,4 @@
-import type { Env, PixelPayload } from "./types";
+import type { Env, OpenEvent, OpenRecord, PixelPayload } from "./types";
 import { decryptWithKeys, type TrackingKeys } from "./crypto";
 import { detectBot } from "./bot";
 import { pixelResponse } from "./pixel";
@@ -16,22 +16,18 @@ export default {
     const path = url.pathname;
 
     try {
-      // Pixel endpoint: GET /p/:blob.gif
       if (path.startsWith("/p/") && path.endsWith(".gif")) {
         return await handlePixel(request, env, path);
       }
 
-      // Query endpoint: GET /q/:blob
       if (path.startsWith("/q/")) {
-        return await handleQuery(request, env, path);
+        return await handleQuery(env, path);
       }
 
-      // Admin opens endpoint: GET /opens
       if (path === "/opens") {
         return await handleAdminOpens(request, env, url);
       }
 
-      // Health check
       if (path === "/health") {
         return new Response("ok", { status: 200 });
       }
@@ -49,30 +45,23 @@ export default {
 };
 
 async function handlePixel(request: Request, env: Env, path: string): Promise<Response> {
-  // Extract blob from /p/:blob.gif
-  const blob = path.slice(3, -4); // Remove '/p/' and '.gif'
+  const blob = path.slice(3, -4);
 
   let payload: PixelPayload;
 
   try {
     payload = await decryptWithKeys(blob, trackingKeysFromEnv(env));
   } catch {
-    // Still return pixel even if decryption fails (don't break email display)
+    // Invalid tracking IDs must still render as images in mail clients.
     return pixelResponse();
   }
 
-  // Get request metadata
   const ip = request.headers.get("CF-Connecting-IP") || "unknown";
   const userAgent = request.headers.get("User-Agent") || "unknown";
-  const cf = (request as any).cf || {};
+  const cf = request.cf;
 
-  // Calculate time since delivery
-  const now = Date.now();
-  const sentAt = payload.t * 1000; // Convert to ms
-  const timeSinceDelivery = now - sentAt;
-
-  // Detect bots
-  const { isBot, botType } = detectBot(userAgent, ip, timeSinceDelivery);
+  const sentAt = payload.t * 1000;
+  const { isBot, botType } = detectBot(userAgent, ip, Date.now() - sentAt);
 
   if (await shouldSkipOpen(env, blob, ip, userAgent)) {
     return pixelResponse();
@@ -80,7 +69,6 @@ async function handlePixel(request: Request, env: Env, path: string): Promise<Re
 
   const openedAt = new Date().toISOString();
 
-  // Log to D1
   try {
     await env.DB.prepare(`
       INSERT INTO opens (
@@ -97,10 +85,10 @@ async function handlePixel(request: Request, env: Env, path: string): Promise<Re
         openedAt,
         ip,
         userAgent,
-        cf.country || null,
-        cf.region || null,
-        cf.city || null,
-        cf.timezone || null,
+        cf?.country || null,
+        cf?.region || null,
+        cf?.city || null,
+        cf?.timezone || null,
         isBot ? 1 : 0,
         botType,
       )
@@ -159,8 +147,8 @@ async function purgeExpiredOpens(env: Env): Promise<void> {
     .run();
 }
 
-async function handleQuery(request: Request, env: Env, path: string): Promise<Response> {
-  const blob = path.slice(3); // Remove '/q/'
+async function handleQuery(env: Env, path: string): Promise<Response> {
+  const blob = path.slice(3);
 
   let payload: PixelPayload;
 
@@ -178,9 +166,9 @@ async function handleQuery(request: Request, env: Env, path: string): Promise<Re
     ORDER BY opened_at ASC
   `)
     .bind(blob)
-    .all();
+    .all<OpenEvent>();
 
-  const opens = result.results.map((row: any) => ({
+  const opens = result.results.map((row) => ({
     at: row.opened_at,
     is_bot: row.is_bot === 1,
     bot_type: row.bot_type,
@@ -194,7 +182,7 @@ async function handleQuery(request: Request, env: Env, path: string): Promise<Re
       : null,
   }));
 
-  const humanOpens = opens.filter((o: any) => !o.is_bot);
+  const humanOpens = opens.filter((open) => !open.is_bot);
 
   return Response.json({
     tracking_id: blob,
@@ -208,7 +196,6 @@ async function handleQuery(request: Request, env: Env, path: string): Promise<Re
 }
 
 async function handleAdminOpens(request: Request, env: Env, url: URL): Promise<Response> {
-  // Verify admin key
   const authHeader = request.headers.get("Authorization");
   if (!authHeader || authHeader !== `Bearer ${env.ADMIN_KEY}`) {
     return new Response("Unauthorized", { status: 401 });
@@ -219,7 +206,7 @@ async function handleAdminOpens(request: Request, env: Env, url: URL): Promise<R
   const limit = parseAdminLimit(url.searchParams.get("limit"));
 
   let query = "SELECT * FROM opens WHERE 1=1";
-  const params: any[] = [];
+  const params: (string | number)[] = [];
 
   if (recipient) {
     query += " AND recipient = ?";
@@ -236,10 +223,10 @@ async function handleAdminOpens(request: Request, env: Env, url: URL): Promise<R
 
   const result = await env.DB.prepare(query)
     .bind(...params)
-    .all();
+    .all<OpenRecord>();
 
   return Response.json({
-    opens: result.results.map((row: any) => ({
+    opens: result.results.map((row) => ({
       tracking_id: row.tracking_id,
       recipient: row.recipient,
       subject_hash: row.subject_hash,
