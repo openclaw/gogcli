@@ -1,10 +1,8 @@
 package cmd
 
 import (
-	"bytes"
-	"context"
 	"net/http"
-	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -17,29 +15,20 @@ func notesHandler() http.Handler {
 	})
 }
 
-func newSheetsNotesTestContext(t *testing.T, handler http.Handler, jsonOutput bool) (context.Context, *bytes.Buffer, *bytes.Buffer) {
-	t.Helper()
-
-	srv := httptest.NewServer(handler)
-	t.Cleanup(srv.Close)
-	svc := newSheetsServiceFromServer(t, srv)
-	stdout := &bytes.Buffer{}
-	stderr := &bytes.Buffer{}
-	var ctx context.Context
-	if jsonOutput {
-		ctx = newCmdRuntimeJSONOutputContext(t, stdout, stderr)
-	} else {
-		ctx = newCmdRuntimeOutputContext(t, stdout, stderr)
-	}
-	return withSheetsTestService(ctx, svc), stdout, stderr
-}
-
 func TestSheetsNotesCmd_JSON(t *testing.T) {
-	assertSheetsAnnotationsJSON(t, &SheetsNotesCmd{}, notesHandler(), newSheetsNotesTestContext, "notes", "note", "Header note", "Name")
+	got := readSheetAnnotations(t, &SheetsNotesCmd{}, notesHandler(), "notes", "Sheet1!A1:B3")
+	want := []sheetAnnotation{
+		{Sheet: "Sheet1", A1: "Sheet1!A1", Row: 1, Col: 1, Value: "Name", Note: "Header note"},
+		{Sheet: "Sheet1", A1: "Sheet1!A2", Row: 2, Col: 1, Value: "Alice", Note: "First entry"},
+		{Sheet: "Sheet1", A1: "Sheet1!B3", Row: 3, Col: 2, Value: "25", Note: "Estimated"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("notes: got %#v, want %#v", got, want)
+	}
 }
 
 func TestSheetsNotesCmd_Text(t *testing.T) {
-	ctx, output, _ := newSheetsNotesTestContext(t, notesHandler(), false)
+	ctx, output, _ := newSheetsAnnotationsContext(t, notesHandler(), false)
 	flags := &RootFlags{Account: "a@b.com"}
 	if err := runKong(t, &SheetsNotesCmd{}, []string{"s1", "Sheet1!A1:B3"}, ctx, flags); err != nil {
 		t.Fatalf("notes: %v", err)
@@ -58,9 +47,9 @@ func TestSheetsNotesCmd_Text(t *testing.T) {
 }
 
 func TestSheetsNotesCmd_OffsetRange_JSON(t *testing.T) {
-	assertSheetsOffsetAnnotations(t, &SheetsNotesCmd{}, notesHandler(), newSheetsNotesTestContext, "notes")
+	assertSheetsOffsetAnnotations(t, &SheetsNotesCmd{}, notesHandler(), "notes")
 }
 
 func TestSheetsNotesCmd_NoNotes(t *testing.T) {
-	assertSheetsNoAnnotations(t, &SheetsNotesCmd{}, []string{"s1", "Sheet1!A1"}, newSheetsNotesTestContext, "No notes found")
+	assertSheetsNoAnnotations(t, &SheetsNotesCmd{}, []string{"s1", "Sheet1!A1"}, "No notes found")
 }

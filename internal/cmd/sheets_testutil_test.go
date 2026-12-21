@@ -112,7 +112,7 @@ func sheetsAnnotationsHandler(rows [][]map[string]any) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"sheets": []map[string]any{{
-				"properties": map[string]any{"title": "Sheet1"},
+				"properties": map[string]any{"title": " Sheet1 "},
 				"data": []map[string]any{{
 					"startRow": startRow, "startColumn": startCol, "rowData": rowData,
 				}},
@@ -121,15 +121,31 @@ func sheetsAnnotationsHandler(rows [][]map[string]any) http.Handler {
 	})
 }
 
+func newSheetsAnnotationsContext(t *testing.T, handler http.Handler, jsonOutput bool) (context.Context, *bytes.Buffer, *bytes.Buffer) {
+	t.Helper()
+
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	svc := newSheetsServiceFromServer(t, srv)
+	stdout := &bytes.Buffer{}
+	stderr := &bytes.Buffer{}
+	var ctx context.Context
+	if jsonOutput {
+		ctx = newCmdRuntimeJSONOutputContext(t, stdout, stderr)
+	} else {
+		ctx = newCmdRuntimeOutputContext(t, stdout, stderr)
+	}
+	return withSheetsTestService(ctx, svc), stdout, stderr
+}
+
 func assertSheetsNoAnnotations(
 	t *testing.T,
 	cmd any,
 	args []string,
-	newContext func(*testing.T, http.Handler, bool) (context.Context, *bytes.Buffer, *bytes.Buffer),
 	want string,
 ) {
 	t.Helper()
-	ctx, _, stderr := newContext(t, sheetsEmptyAnnotationsHandler(), false)
+	ctx, _, stderr := newSheetsAnnotationsContext(t, sheetsEmptyAnnotationsHandler(), false)
 	if err := runKong(t, cmd, args, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
 		t.Fatalf("read annotations: %v", err)
 	}
@@ -138,54 +154,33 @@ func assertSheetsNoAnnotations(
 	}
 }
 
-func assertSheetsOffsetAnnotations(
-	t *testing.T,
-	cmd any,
-	handler http.Handler,
-	newContext func(*testing.T, http.Handler, bool) (context.Context, *bytes.Buffer, *bytes.Buffer),
-	resultKey string,
-) {
-	t.Helper()
-	ctx, output, _ := newContext(t, handler, true)
-	if err := runKong(t, cmd, []string{"s1", "Sheet1!B2:C3"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("read annotations: %v", err)
-	}
-	var result map[string]any
-	if err := json.Unmarshal(output.Bytes(), &result); err != nil {
-		t.Fatalf("unmarshal: %v (output: %q)", err, output.String())
-	}
-	first := result[resultKey].([]any)[0].(map[string]any)
-	if first["a1"] != "Sheet1!B2" || first["row"] != float64(2) || first["col"] != float64(2) {
-		t.Errorf("unexpected offset annotation: %#v", first)
-	}
+type sheetAnnotation struct {
+	Sheet, A1, Value, Link, Note string
+	Row, Col                     int
 }
 
-func assertSheetsAnnotationsJSON(
-	t *testing.T,
-	cmd any,
-	handler http.Handler,
-	newContext func(*testing.T, http.Handler, bool) (context.Context, *bytes.Buffer, *bytes.Buffer),
-	resultKey, field, wantField, wantValue string,
-) {
+func readSheetAnnotations(t *testing.T, cmd any, handler http.Handler, key, target string) []sheetAnnotation {
 	t.Helper()
-	ctx, output, _ := newContext(t, handler, true)
-	if err := runKong(t, cmd, []string{"s1", "Sheet1!A1:B3"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
+	ctx, output, _ := newSheetsAnnotationsContext(t, handler, true)
+	if err := runKong(t, cmd, []string{"s1", target}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
 		t.Fatalf("read annotations: %v", err)
 	}
-	var result map[string]any
+	var result map[string]json.RawMessage
 	if err := json.Unmarshal(output.Bytes(), &result); err != nil {
 		t.Fatalf("unmarshal: %v (output: %q)", err, output.String())
 	}
-	items, ok := result[resultKey].([]any)
-	if !ok || len(items) != 3 {
-		t.Fatalf("expected 3 %s, got %#v", resultKey, result[resultKey])
+	var items []sheetAnnotation
+	if err := json.Unmarshal(result[key], &items); err != nil {
+		t.Fatalf("decode %s: %v (output: %q)", key, err, output.String())
 	}
-	first := items[0].(map[string]any)
-	if first["sheet"] != "Sheet1" || first["a1"] != "Sheet1!A1" || first["row"] != float64(1) || first["col"] != float64(1) {
-		t.Errorf("unexpected annotation position: %#v", first)
-	}
-	if first[field] != wantField || first["value"] != wantValue {
-		t.Errorf("unexpected annotation content: %#v", first)
+	return items
+}
+
+func assertSheetsOffsetAnnotations(t *testing.T, cmd any, handler http.Handler, key string) {
+	t.Helper()
+	items := readSheetAnnotations(t, cmd, handler, key, "Sheet1!B2:C3")
+	if len(items) == 0 || items[0].A1 != "Sheet1!B2" || items[0].Row != 2 || items[0].Col != 2 {
+		t.Errorf("unexpected offset %s: %#v", key, items)
 	}
 }
 
@@ -195,9 +190,7 @@ func newSheetsServiceFromServer(t *testing.T, srv *httptest.Server) *sheets.Serv
 }
 
 func withSheetsTestService(ctx context.Context, svc *sheets.Service) context.Context {
-	return withSheetsTestServiceFactory(ctx, func(context.Context, string) (*sheets.Service, error) {
-		return svc, nil
-	})
+	return withSheetsTestServiceFactory(ctx, fixedGoogleTestService(svc))
 }
 
 func withSheetsTestServiceFactory(ctx context.Context, factory app.SheetsServiceFactory) context.Context {

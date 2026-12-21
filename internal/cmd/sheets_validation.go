@@ -36,13 +36,9 @@ type sheetsCellValidation struct {
 
 func (c *SheetsValidationGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 	u := ui.FromContext(ctx)
-	spreadsheetID := normalizeGoogleID(strings.TrimSpace(c.SpreadsheetID))
-	rangeSpec := cleanRange(c.Range)
-	if spreadsheetID == "" {
-		return usage("empty spreadsheetId")
-	}
-	if strings.TrimSpace(rangeSpec) == "" {
-		return usage("empty range")
+	spreadsheetID, rangeSpec, err := validateSheetsRangeTarget(c.SpreadsheetID, c.Range)
+	if err != nil {
+		return err
 	}
 
 	_, svc, err := requireSheetsService(ctx, flags)
@@ -148,7 +144,7 @@ type SheetsValidationSetCmd struct {
 }
 
 func (c *SheetsValidationSetCmd) Run(ctx context.Context, flags *RootFlags) error {
-	spreadsheetID, rangeSpec, err := validateSheetsValidationTarget(c.SpreadsheetID, c.Range)
+	spreadsheetID, rangeSpec, err := validateSheetsRangeTarget(c.SpreadsheetID, c.Range)
 	if err != nil {
 		return err
 	}
@@ -229,7 +225,7 @@ type SheetsValidationClearCmd struct {
 }
 
 func (c *SheetsValidationClearCmd) Run(ctx context.Context, flags *RootFlags) error {
-	spreadsheetID, rangeSpec, err := validateSheetsValidationTarget(c.SpreadsheetID, c.Range)
+	spreadsheetID, rangeSpec, err := validateSheetsRangeTarget(c.SpreadsheetID, c.Range)
 	if err != nil {
 		return err
 	}
@@ -287,38 +283,17 @@ func collectCellValidations(resp *sheets.Spreadsheet) []sheetsCellValidation {
 	if resp == nil {
 		return items
 	}
-	for _, sheet := range resp.Sheets {
-		if sheet == nil {
+	for pos, cell := range sheetCells(resp.Sheets) {
+		if cell.DataValidation == nil {
 			continue
 		}
-		title := ""
-		if sheet.Properties != nil {
-			title = sheet.Properties.Title
-		}
-		for _, data := range sheet.Data {
-			if data == nil {
-				continue
-			}
-			for rowOffset, row := range data.RowData {
-				if row == nil {
-					continue
-				}
-				for colOffset, cell := range row.Values {
-					if cell == nil || cell.DataValidation == nil {
-						continue
-					}
-					rowNumber := int(data.StartRow) + rowOffset + 1
-					colNumber := int(data.StartColumn) + colOffset + 1
-					items = append(items, sheetsCellValidation{
-						Sheet: title,
-						A1:    sheetsa1.FormatCell(title, rowNumber, colNumber),
-						Row:   rowNumber,
-						Col:   colNumber,
-						Rule:  cell.DataValidation,
-					})
-				}
-			}
-		}
+		items = append(items, sheetsCellValidation{
+			Sheet: pos.title,
+			A1:    sheetsa1.FormatCell(pos.title, pos.row, pos.col),
+			Row:   pos.row,
+			Col:   pos.col,
+			Rule:  cell.DataValidation,
+		})
 	}
 	return items
 }
@@ -328,18 +303,6 @@ func validationInputMessage(rule *sheets.DataValidationRule) string {
 		return ""
 	}
 	return rule.InputMessage
-}
-
-func validateSheetsValidationTarget(rawSpreadsheetID, rawRange string) (string, string, error) {
-	spreadsheetID := normalizeGoogleID(strings.TrimSpace(rawSpreadsheetID))
-	rangeSpec := cleanRange(rawRange)
-	if spreadsheetID == "" {
-		return "", "", usage("empty spreadsheetId")
-	}
-	if strings.TrimSpace(rangeSpec) == "" {
-		return "", "", usage("empty range")
-	}
-	return spreadsheetID, rangeSpec, nil
 }
 
 func resolveValidationGridRange(ctx context.Context, svc *sheets.Service, spreadsheetID, rangeSpec string) (*sheets.GridRange, error) {

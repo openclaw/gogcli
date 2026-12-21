@@ -27,13 +27,9 @@ type SheetsLinksGetCmd struct {
 func (c *SheetsLinksGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 	u := ui.FromContext(ctx)
 
-	spreadsheetID := normalizeGoogleID(strings.TrimSpace(c.SpreadsheetID))
-	rangeSpec := cleanRange(c.Range)
-	if spreadsheetID == "" {
-		return usage("empty spreadsheetId")
-	}
-	if strings.TrimSpace(rangeSpec) == "" {
-		return usage("empty range")
+	spreadsheetID, rangeSpec, err := validateSheetsRangeTarget(c.SpreadsheetID, c.Range)
+	if err != nil {
+		return err
 	}
 
 	_, svc, err := requireSheetsService(ctx, flags)
@@ -52,46 +48,17 @@ func (c *SheetsLinksGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 
 	links := []sheetsCellLink{}
 
-	for _, sheet := range resp.Sheets {
-		if sheet == nil {
-			continue
-		}
-		sheetTitle := ""
-		if sheet.Properties != nil {
-			sheetTitle = strings.TrimSpace(sheet.Properties.Title)
-		}
-		for _, data := range sheet.Data {
-			if data == nil {
-				continue
-			}
-			startRow := int(data.StartRow)
-			startCol := int(data.StartColumn)
-			for ri, row := range data.RowData {
-				if row == nil {
-					continue
-				}
-				for ci, cell := range row.Values {
-					if cell == nil {
-						continue
-					}
-					cellLinks := extractCellLinks(cell)
-					if len(cellLinks) == 0 {
-						continue
-					}
-					absRow := startRow + ri + 1
-					absCol := startCol + ci + 1
-					for _, link := range cellLinks {
-						links = append(links, sheetsCellLink{
-							Sheet: sheetTitle,
-							A1:    sheetsa1.FormatCell(sheetTitle, absRow, absCol),
-							Row:   absRow,
-							Col:   absCol,
-							Value: cell.FormattedValue,
-							Link:  link,
-						})
-					}
-				}
-			}
+	for pos, cell := range sheetCells(resp.Sheets) {
+		for _, link := range extractCellLinks(cell) {
+			title := strings.TrimSpace(pos.title)
+			links = append(links, sheetsCellLink{
+				Sheet: title,
+				A1:    sheetsa1.FormatCell(title, pos.row, pos.col),
+				Row:   pos.row,
+				Col:   pos.col,
+				Value: cell.FormattedValue,
+				Link:  link,
+			})
 		}
 	}
 
