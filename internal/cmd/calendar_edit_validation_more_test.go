@@ -5,12 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/ui"
 )
@@ -50,7 +46,7 @@ func TestCalendarCreateCmd_ValidationErrors(t *testing.T) {
 }
 
 func TestCalendarCreateCmd_WithExtras(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPost && strings.HasSuffix(path, "/events") {
 			w.Header().Set("Content-Type", "application/json")
@@ -62,16 +58,7 @@ func TestCalendarCreateCmd_WithExtras(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 
 	ctx, output := newCalendarTestJSONContext(t, svc)
 	flags := &RootFlags{Account: "a@b.com"}

@@ -6,30 +6,14 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
-func newCalendarServiceFromServer(t *testing.T, srv *httptest.Server) *calendar.Service {
-	t.Helper()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-	return svc
-}
-
 func TestCalendarCreateCmd_RunJSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPost && path == "/calendars/cal@example.com/events" {
 			w.Header().Set("Content-Type", "application/json")
@@ -41,16 +25,7 @@ func TestCalendarCreateCmd_RunJSON(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	ctx, output := newCalendarTestJSONContext(t, svc)
 
 	cmd := &CalendarCreateCmd{}
@@ -69,7 +44,7 @@ func TestCalendarCreateCmd_RunJSON(t *testing.T) {
 
 func TestCalendarCreateCmd_WithMeetAndAttachments(t *testing.T) {
 	var sawConference, sawAttachments bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPost && path == "/calendars/cal@example.com/events" {
 			var body calendar.Event
@@ -84,16 +59,7 @@ func TestCalendarCreateCmd_WithMeetAndAttachments(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarCreateCmd{}
@@ -114,7 +80,7 @@ func TestCalendarCreateCmd_WithMeetAndAttachments(t *testing.T) {
 
 func TestCalendarCreateCmd_UnifiedTimezoneSetsBoth(t *testing.T) {
 	var gotEvent calendar.Event
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPost && path == "/calendars/cal@example.com/events" {
 			_ = json.NewDecoder(r.Body).Decode(&gotEvent)
@@ -124,9 +90,7 @@ func TestCalendarCreateCmd_UnifiedTimezoneSetsBoth(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarCreateCmd{}
@@ -148,12 +112,10 @@ func TestCalendarCreateCmd_UnifiedTimezoneSetsBoth(t *testing.T) {
 }
 
 func TestCalendarCreateCmd_UnifiedTimezoneConflict(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarCreateCmd{}
@@ -202,12 +164,10 @@ func TestCalendarCreateCmd_UnifiedTimezoneInvalidZoneAttributesFlag(t *testing.T
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				http.NotFound(w, r)
 			}))
-			defer srv.Close()
-
-			svc := newCalendarServiceFromServer(t, srv)
+			defer closeCalendar()
 			ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 			cmd := &CalendarCreateCmd{}
@@ -229,7 +189,7 @@ func TestCalendarCreateCmd_UnifiedTimezoneInvalidZoneAttributesFlag(t *testing.T
 
 func TestCalendarCreateCmd_RecurringOffsetTimezoneFallback(t *testing.T) {
 	var gotEvent calendar.Event
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, "/calendars/") && strings.HasSuffix(r.URL.Path, "/events"):
 			_ = json.NewDecoder(r.Body).Decode(&gotEvent)
@@ -248,16 +208,7 @@ func TestCalendarCreateCmd_RecurringOffsetTimezoneFallback(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarCreateCmd{}
@@ -310,7 +261,7 @@ func TestCalendarUpdateCmd_RecurrenceFillsMissingTimezone(t *testing.T) {
 		gotPatch      calendar.Event
 		currentLoaded bool
 	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/calendars/cal@example.com/events/ev":
@@ -355,9 +306,7 @@ func TestCalendarUpdateCmd_RecurrenceFillsMissingTimezone(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -384,7 +333,7 @@ func TestCalendarUpdateCmd_RecurrenceFillsMissingTimezone(t *testing.T) {
 }
 
 func TestCalendarUpdateCmd_RunJSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPatch && path == "/calendars/cal@example.com/events/ev" {
 			w.Header().Set("Content-Type", "application/json")
@@ -396,16 +345,7 @@ func TestCalendarUpdateCmd_RunJSON(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	ctx, output := newCalendarTestJSONContext(t, svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -424,7 +364,7 @@ func TestCalendarUpdateCmd_RunJSON(t *testing.T) {
 
 func TestCalendarUpdateCmd_AttachmentsReplaceAndClear(t *testing.T) {
 	var patchCalls int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method != http.MethodPatch || path != "/calendars/cal@example.com/events/ev" {
 			http.NotFound(w, r)
@@ -463,9 +403,7 @@ func TestCalendarUpdateCmd_AttachmentsReplaceAndClear(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": "ev"})
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	if err := runKong(t, &CalendarUpdateCmd{}, []string{
@@ -525,7 +463,7 @@ func TestCalendarUpdateCmd_WithMeet(t *testing.T) {
 		sawConferenceData bool
 		sawVersion        bool
 	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/calendars/cal@example.com/events/ev":
@@ -551,9 +489,7 @@ func TestCalendarUpdateCmd_WithMeet(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -574,7 +510,7 @@ func TestCalendarUpdateCmd_WithMeet(t *testing.T) {
 
 func TestCalendarUpdateCmd_WithMeetExistingConferenceIsIdempotent(t *testing.T) {
 	var sawPatch bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/calendars/cal@example.com/events/ev":
@@ -597,9 +533,7 @@ func TestCalendarUpdateCmd_WithMeetExistingConferenceIsIdempotent(t *testing.T) 
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -617,7 +551,7 @@ func TestCalendarUpdateCmd_WithMeetExistingConferenceIsIdempotent(t *testing.T) 
 
 func TestCalendarUpdateCmd_RegenerateMeetReplacesConference(t *testing.T) {
 	var sawPatch bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPatch && path == "/calendars/cal@example.com/events/ev" {
 			sawPatch = true
@@ -638,9 +572,7 @@ func TestCalendarUpdateCmd_RegenerateMeetReplacesConference(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -658,7 +590,7 @@ func TestCalendarUpdateCmd_RegenerateMeetReplacesConference(t *testing.T) {
 
 func TestCalendarUpdateCmd_WithMeetScopeFutureExistingConferenceIsIdempotent(t *testing.T) {
 	var patchCalled bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/calendars/cal@example.com/events/ev_instance":
@@ -698,9 +630,7 @@ func TestCalendarUpdateCmd_WithMeetScopeFutureExistingConferenceIsIdempotent(t *
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -720,7 +650,7 @@ func TestCalendarUpdateCmd_WithMeetScopeFutureExistingConferenceIsIdempotent(t *
 
 func TestCalendarUpdateCmd_AddAttendee(t *testing.T) {
 	var patchedAttendees []*calendar.EventAttendee
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/calendars/cal@example.com/events/ev":
@@ -746,16 +676,7 @@ func TestCalendarUpdateCmd_AddAttendee(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -781,7 +702,7 @@ func TestCalendarUpdateCmd_AddAttendee(t *testing.T) {
 
 func TestCalendarCreateCmd_EventTypeFocusTimeDefaults(t *testing.T) {
 	var gotEvent calendar.Event
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPost && path == "/calendars/cal@example.com/events" {
 			_ = json.NewDecoder(r.Body).Decode(&gotEvent)
@@ -793,16 +714,7 @@ func TestCalendarCreateCmd_EventTypeFocusTimeDefaults(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarCreateCmd{}
@@ -837,7 +749,7 @@ func TestCalendarCreateCmd_EventTypeFocusTimeDefaults(t *testing.T) {
 
 func TestCalendarCreateCmd_EventTypeWorkingLocation(t *testing.T) {
 	var gotEvent calendar.Event
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPost && path == "/calendars/cal@example.com/events" {
 			_ = json.NewDecoder(r.Body).Decode(&gotEvent)
@@ -849,16 +761,7 @@ func TestCalendarCreateCmd_EventTypeWorkingLocation(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarCreateCmd{}
@@ -898,7 +801,7 @@ func TestCalendarCreateCmd_EventTypeWorkingLocation(t *testing.T) {
 
 func TestCalendarUpdateCmd_EventTypeOOO(t *testing.T) {
 	var gotEvent calendar.Event
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPatch && path == "/calendars/cal@example.com/events/ev" {
 			_ = json.NewDecoder(r.Body).Decode(&gotEvent)
@@ -910,16 +813,7 @@ func TestCalendarUpdateCmd_EventTypeOOO(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -950,7 +844,7 @@ func TestCalendarUpdateCmd_EventTypeOOO(t *testing.T) {
 
 func TestCalendarUpdateCmd_EventTypeWorkingLocationDefaults(t *testing.T) {
 	var gotEvent calendar.Event
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodPatch && path == "/calendars/cal@example.com/events/ev" {
 			_ = json.NewDecoder(r.Body).Decode(&gotEvent)
@@ -962,16 +856,7 @@ func TestCalendarUpdateCmd_EventTypeWorkingLocationDefaults(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -998,7 +883,7 @@ func TestCalendarUpdateCmd_EventTypeWorkingLocationDefaults(t *testing.T) {
 
 func TestCalendarUpdateCmd_SendUpdates(t *testing.T) {
 	var gotSendUpdates string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/users/me/calendarList":
@@ -1033,9 +918,7 @@ func TestCalendarUpdateCmd_SendUpdates(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}
@@ -1054,7 +937,7 @@ func TestCalendarUpdateCmd_SendUpdates(t *testing.T) {
 
 func TestCalendarCreateCmd_ReminderPopupZeroForceSendsMinutes(t *testing.T) {
 	var gotEvent map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/users/me/calendarList":
@@ -1082,9 +965,7 @@ func TestCalendarCreateCmd_ReminderPopupZeroForceSendsMinutes(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 	cmd := &CalendarCreateCmd{}
 	if err := runKong(t, cmd, []string{
@@ -1120,7 +1001,7 @@ func TestCalendarCreateCmd_ReminderPopupZeroForceSendsMinutes(t *testing.T) {
 
 func TestCalendarUpdateCmd_AddAttendeeNoOp(t *testing.T) {
 	var patchCalled bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/users/me/calendarList":
@@ -1151,9 +1032,7 @@ func TestCalendarUpdateCmd_AddAttendeeNoOp(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 	cmd := &CalendarUpdateCmd{}
 	err := runKong(t, cmd, []string{
@@ -1178,7 +1057,7 @@ func TestCalendarUpdateCmd_ScopeFuture(t *testing.T) {
 		instancePatchUpdatesVal string
 		parentPatchUpdatesVal   string
 	)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/calendars/cal@example.com/events/ev":
@@ -1217,9 +1096,7 @@ func TestCalendarUpdateCmd_ScopeFuture(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc := newCalendarServiceFromServer(t, srv)
+	defer closeCalendar()
 	ctx := withCalendarTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), svc)
 
 	cmd := &CalendarUpdateCmd{}

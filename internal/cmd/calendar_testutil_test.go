@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"google.golang.org/api/calendar/v3"
@@ -18,15 +19,13 @@ func newCalendarServiceForTest(t *testing.T, h http.Handler) (*calendar.Service,
 	return newGoogleTestService(t, h, calendar.NewService)
 }
 
-func newTestCalendarService(t *testing.T, h http.Handler) (*calendar.Service, func()) {
+func newCalendarServiceFromServer(t *testing.T, srv *httptest.Server) *calendar.Service {
 	t.Helper()
-	return newCalendarServiceForTest(t, h)
+	return newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/", calendar.NewService)
 }
 
 func withCalendarTestService(ctx context.Context, svc *calendar.Service) context.Context {
-	return withCalendarTestServiceFactory(ctx, func(context.Context, string) (*calendar.Service, error) {
-		return svc, nil
-	})
+	return withCalendarTestServiceFactory(ctx, fixedGoogleTestService(svc))
 }
 
 func withCalendarTestServiceFactory(ctx context.Context, factory app.CalendarServiceFactory) context.Context {
@@ -37,9 +36,7 @@ func withCalendarTestServiceFactory(ctx context.Context, factory app.CalendarSer
 
 func executeWithCalendarTestService(t *testing.T, args []string, svc *calendar.Service) executeTestResult {
 	t.Helper()
-	return executeWithCalendarTestServiceFactory(t, args, func(context.Context, string) (*calendar.Service, error) {
-		return svc, nil
-	})
+	return executeWithCalendarTestServiceFactory(t, args, fixedGoogleTestService(svc))
 }
 
 func executeWithCalendarTestServiceFactory(t *testing.T, args []string, factory app.CalendarServiceFactory) executeTestResult {

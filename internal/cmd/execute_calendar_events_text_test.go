@@ -1,19 +1,14 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func TestExecute_CalendarEvents_Text_WithPaging(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/calendars/c1@example.com/events"):
 			w.Header().Set("Content-Type", "application/json")
@@ -29,16 +24,7 @@ func TestExecute_CalendarEvents_Text_WithPaging(t *testing.T) {
 			return
 		}
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{"--account", "a@b.com", "calendar", "events", "c1@example.com", "--from", "2025-12-17T00:00:00Z", "--to", "2025-12-18T00:00:00Z"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -53,7 +39,7 @@ func TestExecute_CalendarEvents_Text_WithPaging(t *testing.T) {
 }
 
 func TestExecute_CalendarEvents_Text_All(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/users/me/calendarList"):
 			w.Header().Set("Content-Type", "application/json")
@@ -81,16 +67,7 @@ func TestExecute_CalendarEvents_Text_All(t *testing.T) {
 			return
 		}
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{"--account", "a@b.com", "calendar", "events", "--all", "--from", "2025-12-17T00:00:00Z", "--to", "2025-12-18T00:00:00Z"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -102,7 +79,7 @@ func TestExecute_CalendarEvents_Text_All(t *testing.T) {
 }
 
 func TestExecute_CalendarEvents_Text_AllWithPagingHint(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/users/me/calendarList"):
 			w.Header().Set("Content-Type", "application/json")
@@ -135,16 +112,7 @@ func TestExecute_CalendarEvents_Text_AllWithPagingHint(t *testing.T) {
 			return
 		}
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{"--account", "a@b.com", "calendar", "events", "--all", "--from", "2025-12-17T00:00:00Z", "--to", "2025-12-18T00:00:00Z"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -174,7 +142,7 @@ func TestExecute_CalendarEvents_ValidatesPageScopeWithMultipleCalendars(t *testi
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			eventRequests := 0
-			srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				switch {
 				case strings.Contains(r.URL.Path, "/users/me/calendarList"):
 					w.Header().Set("Content-Type", "application/json")
@@ -191,16 +159,7 @@ func TestExecute_CalendarEvents_ValidatesPageScopeWithMultipleCalendars(t *testi
 					http.NotFound(w, r)
 				}
 			})))
-			defer srv.Close()
-
-			svc, err := calendar.NewService(context.Background(),
-				option.WithoutAuthentication(),
-				option.WithHTTPClient(srv.Client()),
-				option.WithEndpoint(srv.URL+"/"),
-			)
-			if err != nil {
-				t.Fatalf("NewService: %v", err)
-			}
+			defer closeCalendar()
 
 			args := []string{"--account", "a@b.com", "calendar", "events"}
 			args = append(args, test.selector...)

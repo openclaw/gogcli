@@ -11,10 +11,6 @@ import (
 	"github.com/openclaw/gogcli/internal/config"
 )
 
-func isAllDayEvent(e *calendar.Event) bool {
-	return e != nil && e.Start != nil && e.Start.Date != ""
-}
-
 // prepareCalendarID resolves aliases before any API-backed calendar lookup.
 // When defaultPrimary is true, empty input becomes the primary calendar.
 func prepareCalendarID(store *config.ConfigStore, calendarID string, defaultPrimary bool) (string, error) {

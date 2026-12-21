@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func newCalendarExecuteTestService(t *testing.T, handler http.Handler) *calendar.Service {
@@ -18,14 +17,7 @@ func newCalendarExecuteTestService(t *testing.T, handler http.Handler) *calendar
 	srv := httptest.NewServer(handler)
 	t.Cleanup(srv.Close)
 
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := newCalendarServiceFromServer(t, srv)
 	return svc
 }
 

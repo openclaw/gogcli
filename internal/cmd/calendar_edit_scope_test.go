@@ -4,19 +4,17 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func TestApplyUpdateScopeFuture_UsesParentRecurrence(t *testing.T) {
 	originalStart := "2025-01-02T10:00:00Z"
 	var patchedRecurrence []string
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/calendars/cal/events/ev":
@@ -51,16 +49,7 @@ func TestApplyUpdateScopeFuture_UsesParentRecurrence(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 
 	patch := &calendar.Event{Summary: "updated"}
 	scoped, err := applyUpdateScope(context.Background(), svc, "cal", "ev", scopeFuture, originalStart, patch)
@@ -87,7 +76,7 @@ func TestApplyUpdateScopeFuture_UsesParentRecurrence(t *testing.T) {
 }
 
 func TestApplyUpdateScopeFuture_NonRecurring(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if r.Method == http.MethodGet && path == "/calendars/cal/events/ev" {
 			w.Header().Set("Content-Type", "application/json")
@@ -98,16 +87,7 @@ func TestApplyUpdateScopeFuture_NonRecurring(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 
 	patch := &calendar.Event{Summary: "updated"}
 	if _, err := applyUpdateScope(context.Background(), svc, "cal", "ev", scopeFuture, "2025-01-02T10:00:00Z", patch); err == nil {
@@ -118,7 +98,7 @@ func TestApplyUpdateScopeFuture_NonRecurring(t *testing.T) {
 func TestApplyUpdateScopeFuture_RecurringInstanceID(t *testing.T) {
 	originalStart := "2025-01-02T10:00:00Z"
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/calendars/cal/events/ev_instance":
@@ -149,16 +129,7 @@ func TestApplyUpdateScopeFuture_RecurringInstanceID(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 
 	patch := &calendar.Event{Summary: "updated"}
 	scoped, err := applyUpdateScope(context.Background(), svc, "cal", "ev_instance", scopeFuture, originalStart, patch)

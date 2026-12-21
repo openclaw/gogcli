@@ -1,30 +1,14 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
-
-	"github.com/openclaw/gogcli/internal/app"
 )
 
-func executeCalendarColorsTest(t *testing.T, svc *calendar.Service, args ...string) executeTestResult {
-	t.Helper()
-	return executeWithTestRuntime(t, args, &app.Runtime{Services: app.Services{
-		Calendar: func(context.Context, string) (*calendar.Service, error) {
-			return svc, nil
-		},
-	}})
-}
-
 func TestCalendarColorsCmd_JSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/colors") && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -53,18 +37,9 @@ func TestCalendarColorsCmd_JSON(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
+	defer closeCalendar()
 
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-
-	result := executeCalendarColorsTest(t, svc, "--json", "--account", "a@b.com", "calendar", "colors")
+	result := executeWithCalendarTestService(t, []string{"--json", "--account", "a@b.com", "calendar", "colors"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
 	}
@@ -107,7 +82,7 @@ func TestCalendarColorsCmd_JSON(t *testing.T) {
 }
 
 func TestCalendarColorsCmd_TableOutput(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/colors") && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -132,18 +107,9 @@ func TestCalendarColorsCmd_TableOutput(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
+	defer closeCalendar()
 
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-
-	result := executeCalendarColorsTest(t, svc, "--account", "a@b.com", "calendar", "colors")
+	result := executeWithCalendarTestService(t, []string{"--account", "a@b.com", "calendar", "colors"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
 	}
@@ -179,7 +145,7 @@ func TestCalendarColorsCmd_TableOutput(t *testing.T) {
 }
 
 func TestCalendarColorsCmd_EmptyColors(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/colors") && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -190,19 +156,10 @@ func TestCalendarColorsCmd_EmptyColors(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 
 	// Test JSON output with empty colors
-	jsonResult := executeCalendarColorsTest(t, svc, "--json", "--account", "a@b.com", "calendar", "colors")
+	jsonResult := executeWithCalendarTestService(t, []string{"--json", "--account", "a@b.com", "calendar", "colors"}, svc)
 	if jsonResult.err != nil {
 		t.Fatalf("Execute JSON: %v", jsonResult.err)
 	}
@@ -222,7 +179,7 @@ func TestCalendarColorsCmd_EmptyColors(t *testing.T) {
 	}
 
 	// Test table output with empty colors
-	textResult := executeCalendarColorsTest(t, svc, "--account", "a@b.com", "calendar", "colors")
+	textResult := executeWithCalendarTestService(t, []string{"--account", "a@b.com", "calendar", "colors"}, svc)
 	if textResult.err != nil {
 		t.Fatalf("Execute text: %v", textResult.err)
 	}

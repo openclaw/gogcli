@@ -4,14 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func newCalendarSearchTestService(
@@ -91,7 +89,7 @@ func TestCalendarSearchCmd_UsesResolvedAliasID(t *testing.T) {
 		t.Fatalf("SetCalendarAlias: %v", err)
 	}
 
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/events") && r.Method == http.MethodGet {
 			escapedPath := r.URL.EscapedPath()
 			if !strings.Contains(escapedPath, "/family-cal%40group.calendar.google.com/events") {
@@ -104,16 +102,7 @@ func TestCalendarSearchCmd_UsesResolvedAliasID(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",
@@ -126,7 +115,7 @@ func TestCalendarSearchCmd_UsesResolvedAliasID(t *testing.T) {
 }
 
 func TestCalendarSearchCmd_NoResults(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/events") && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -136,16 +125,7 @@ func TestCalendarSearchCmd_NoResults(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{"--json", "--account", "a@b.com", "calendar", "search", "nonexistent"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -169,7 +149,7 @@ func TestCalendarSearchCmd_NoResults(t *testing.T) {
 }
 
 func TestCalendarSearchCmd_WithTimeRange(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/events") && r.Method == http.MethodGet {
 			// Verify time range parameters
 			timeMin := r.URL.Query().Get("timeMin")
@@ -196,16 +176,7 @@ func TestCalendarSearchCmd_WithTimeRange(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{
 		"--json",
 		"--account", "a@b.com",
@@ -252,7 +223,7 @@ func TestCalendarSearchCmd_FromOnly_DefaultsTo90Days(t *testing.T) {
 }
 
 func TestCalendarSearchCmd_TableOutput(t *testing.T) {
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/events") && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -269,16 +240,7 @@ func TestCalendarSearchCmd_TableOutput(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{"--account", "a@b.com", "calendar", "search", "team"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
