@@ -97,24 +97,21 @@ func TestPrimaryBirthday_EdgeCases(t *testing.T) {
 }
 
 func TestParseCustomUserDefined_InvalidInput(t *testing.T) {
-	if _, _, err := parseCustomUserDefined([]string{"bad"}, true); err == nil {
+	if _, err := parseCustomUserDefined([]string{"bad"}, true); err == nil {
 		t.Fatalf("expected error for missing '='")
 	}
-	if _, _, err := parseCustomUserDefined([]string{"=value"}, true); err == nil {
+	if _, err := parseCustomUserDefined([]string{"=value"}, true); err == nil {
 		t.Fatalf("expected error for empty key")
 	}
-	if _, _, err := parseCustomUserDefined([]string{""}, false); err == nil {
+	if _, err := parseCustomUserDefined([]string{""}, false); err == nil {
 		t.Fatalf("expected error for empty custom value")
 	}
 }
 
 func TestParseCustomUserDefined_ValidInput(t *testing.T) {
-	fields, clearAll, err := parseCustomUserDefined([]string{"team=devops", " repo = gog"}, false)
+	fields, err := parseCustomUserDefined([]string{"team=devops", " repo = gog"}, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	if clearAll {
-		t.Fatalf("did not expect clear")
 	}
 	if len(fields) != 2 || fields[0].Key != "team" || fields[0].Value != "devops" || fields[1].Key != "repo" || fields[1].Value != "gog" {
 		t.Fatalf("unexpected fields: %#v", fields)
@@ -122,12 +119,9 @@ func TestParseCustomUserDefined_ValidInput(t *testing.T) {
 }
 
 func TestParseCustomUserDefined_ClearAll(t *testing.T) {
-	fields, clearAll, err := parseCustomUserDefined([]string{""}, true)
+	fields, err := parseCustomUserDefined([]string{""}, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	if !clearAll {
-		t.Fatalf("expected clear")
 	}
 	if len(fields) != 0 {
 		t.Fatalf("expected empty fields, got %v", len(fields))
@@ -135,24 +129,21 @@ func TestParseCustomUserDefined_ClearAll(t *testing.T) {
 }
 
 func TestParseRelations_InvalidInput(t *testing.T) {
-	if _, _, err := parseRelations([]string{"bad"}, true); err == nil {
+	if _, err := parseRelations([]string{"bad"}, true); err == nil {
 		t.Fatalf("expected error for missing '='")
 	}
-	if _, _, err := parseRelations([]string{"=Jane"}, true); err == nil {
+	if _, err := parseRelations([]string{"=Jane"}, true); err == nil {
 		t.Fatalf("expected error for empty type")
 	}
-	if _, _, err := parseRelations([]string{""}, false); err == nil {
+	if _, err := parseRelations([]string{""}, false); err == nil {
 		t.Fatalf("expected error for empty relation value")
 	}
 }
 
 func TestParseRelations_ValidInput(t *testing.T) {
-	rels, clearAll, err := parseRelations([]string{"spouse=Jane", " friend = Bob "}, false)
+	rels, err := parseRelations([]string{"spouse=Jane", " friend = Bob "}, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	if clearAll {
-		t.Fatalf("did not expect clear")
 	}
 	if len(rels) != 2 || rels[0].Type != "spouse" || rels[0].Person != "Jane" || rels[1].Type != "friend" || rels[1].Person != "Bob" {
 		t.Fatalf("unexpected relations: %#v", rels)
@@ -160,12 +151,9 @@ func TestParseRelations_ValidInput(t *testing.T) {
 }
 
 func TestParseRelations_ClearAll(t *testing.T) {
-	rels, clearAll, err := parseRelations([]string{""}, true)
+	rels, err := parseRelations([]string{""}, true)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	if !clearAll {
-		t.Fatalf("expected clear")
 	}
 	if len(rels) != 0 {
 		t.Fatalf("expected empty relations, got %v", len(rels))
@@ -173,12 +161,9 @@ func TestParseRelations_ClearAll(t *testing.T) {
 }
 
 func TestParseRelations_EmptySlice(t *testing.T) {
-	rels, clearAll, err := parseRelations(nil, false)
+	rels, err := parseRelations(nil, false)
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
-	}
-	if clearAll {
-		t.Fatalf("did not expect clear")
 	}
 	if len(rels) != 0 {
 		t.Fatalf("expected empty, got %v", rels)
