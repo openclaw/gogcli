@@ -97,16 +97,7 @@ func (c *ChatThreadsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 				"createTime": item.message.CreateTime,
 			})
 		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"threads":       items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "threads", items, nextPageToken, c.FailEmpty)
 	}
 
 	if len(threads) == 0 {

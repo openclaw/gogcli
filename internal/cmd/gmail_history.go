@@ -58,17 +58,11 @@ func (c *GmailHistoryCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return writeJSONListResult(ctx, map[string]any{
 			"historyId":     historyID,
 			"messages":      ids,
 			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(ids) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		}, len(ids), c.FailEmpty)
 	}
 	if len(ids) == 0 {
 		u.Err().Println("No history")

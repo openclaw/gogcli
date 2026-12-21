@@ -81,16 +81,10 @@ func listCalendarEvents(ctx context.Context, svc *calendar.Service, calendarID, 
 		for _, e := range events {
 			jsonItems = append(jsonItems, wrapEventWithDaysWithTimezoneOverride(e.Event, calendarTimezone, loc, forceDisplayTimezone))
 		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return writeJSONListResult(ctx, map[string]any{
 			"events":        jsonItems,
 			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(events) == 0 {
-			return failEmptyExit(failEmpty)
-		}
-		return nil
+		}, len(events), failEmpty)
 	}
 	return renderCalendarEventsTable(ctx, events, nextPageToken, false, showWeekday, showLocation, failEmpty, true)
 }
@@ -226,16 +220,10 @@ func listCalendarIDsEvents(ctx context.Context, svc *calendar.Service, calendarI
 	sortEventsBy(all, sortKey, sortOrder)
 
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return writeJSONListResult(ctx, map[string]any{
 			"events":         all,
 			"nextPageTokens": nextPages,
-		}); err != nil {
-			return err
-		}
-		if len(all) == 0 {
-			return failEmptyExit(failEmpty)
-		}
-		return nil
+		}, len(all), failEmpty)
 	}
 	if err := renderCalendarEventsTable(ctx, all, "", true, showWeekday, showLocation, failEmpty, false); err != nil {
 		return err

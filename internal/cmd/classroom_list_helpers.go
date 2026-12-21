@@ -223,16 +223,7 @@ func writeClassroomPagedList[T any](
 ) error {
 	items = nonNilSlice(items)
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			jsonKey:         items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(failEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, jsonKey, items, nextPageToken, failEmpty)
 	}
 
 	u := ui.FromContext(ctx)

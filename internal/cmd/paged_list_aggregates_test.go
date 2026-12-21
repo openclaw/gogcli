@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"testing"
 
+	"github.com/stretchr/testify/require"
 	"google.golang.org/api/drive/v3"
 
 	"github.com/openclaw/gogcli/internal/app"
@@ -78,4 +79,40 @@ func TestPagedAggregatesPreserveExplicitMetadata(t *testing.T) {
 	if payload["count"] != 123 || payload["has_more"] != true {
 		t.Fatalf("metadata overwritten: %#v", payload)
 	}
+}
+
+func TestListPagePreservesEnvelopeBeforeEmptyExit(t *testing.T) {
+	for _, tc := range []struct {
+		items []string
+		wire  string
+		code  int
+	}{
+		{nil, "null", 3},
+		{[]string{}, "[]", 3},
+		{[]string{"one"}, `["one"]`, 0},
+	} {
+		var out, stderr bytes.Buffer
+		ctx := newCmdRuntimeJSONOutputContext(t, &out, &stderr)
+		err := writeListPageJSON(ctx, "items", tc.items, "next", true)
+		if ExitCode(err) != tc.code {
+			t.Fatalf("%s: error = %v, want exit %d", tc.wire, err, tc.code)
+		}
+		require.JSONEq(t, `{"items":`+tc.wire+`,"nextPageToken":"next"}`, out.String())
+		require.Empty(t, stderr.String())
+	}
+}
+
+func TestListPageTableHintsOnlyAfterRows(t *testing.T) {
+	var out, stderr bytes.Buffer
+	ctx := newCmdRuntimeOutputContext(t, &out, &stderr)
+	columns := []outfmt.Column[*string]{{Header: "NAME", Value: func(s *string) string { return *s }}}
+	err := writeListPageTable(ctx, nil, columns, "next", "No entries", true)
+	require.Equal(t, 3, ExitCode(err))
+	require.Empty(t, out.String())
+	require.Equal(t, "No entries\n", stderr.String())
+	stderr.Reset()
+	item := "one"
+	require.NoError(t, writeListPageTable(ctx, []*string{nil, &item}, columns, "next", "No entries", true))
+	require.Contains(t, out.String(), "one")
+	require.Equal(t, "# More results: use --all/--all-pages to fetch every page, or --page next for the next page\n", stderr.String())
 }
