@@ -9,9 +9,6 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/gmail/v1"
-	"google.golang.org/api/option"
 )
 
 func TestGmailWatchServer_ServeHTTP_ExcludeLabels_SkipsHook(t *testing.T) {
@@ -66,14 +63,7 @@ func TestGmailWatchServer_ServeHTTP_ExcludeLabels_SkipsHook(t *testing.T) {
 	}))
 	defer gmailSrv.Close()
 
-	gsvc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(gmailSrv.Client()),
-		option.WithEndpoint(gmailSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	gsvc := newGmailServiceFromServer(t, gmailSrv)
 
 	s := &gmailWatchServer{
 		cfg: gmailWatchServeConfig{
@@ -85,7 +75,7 @@ func TestGmailWatchServer_ServeHTTP_ExcludeLabels_SkipsHook(t *testing.T) {
 			ResyncMax:   10,
 		},
 		store:           store,
-		newService:      func(context.Context, string) (*gmail.Service, error) { return gsvc, nil },
+		newService:      fixedGoogleTestService(gsvc),
 		hookClient:      hookSrv.Client(),
 		excludeLabelIDs: map[string]struct{}{"SPAM": {}},
 		logf:            func(string, ...any) {},

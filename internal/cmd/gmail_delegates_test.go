@@ -6,16 +6,6 @@ import (
 	"testing"
 )
 
-func TestDelegatesCommandsExist(t *testing.T) {
-	// Unit tests for the actual API calls live in integration; here we just ensure
-	// the commands exist and are properly structured. (Compile-time coverage.)
-	_ = GmailDelegatesCmd{}
-	_ = GmailDelegatesListCmd{}
-	_ = GmailDelegatesGetCmd{}
-	_ = GmailDelegatesAddCmd{}
-	_ = GmailDelegatesRemoveCmd{}
-}
-
 func TestGmailDelegatesAdd_NoInputRequiresForce(t *testing.T) {
 	flags := &RootFlags{Account: "a@b.com", NoInput: true}
 	cmd := &GmailDelegatesAddCmd{}

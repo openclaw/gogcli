@@ -24,7 +24,6 @@ func buildReplyAllRecipients(info *replyInfo, selfEmails ...string) (to, cc []st
 	return formatMailboxes(recipients.To), formatMailboxes(recipients.Cc)
 }
 
-// replyInfo contains all information extracted from the original message for replying.
 type replyInfo struct {
 	InReplyTo           string
 	References          string
@@ -49,14 +48,6 @@ func (info *replyInfo) hasQuotableText() bool {
 	return info != nil && (info.Body != "" || info.BodyHTML != "")
 }
 
-func replyHeaders(ctx context.Context, svc *gmail.Service, replyToMessageID string) (inReplyTo string, references string, threadID string, err error) {
-	info, err := fetchReplyInfo(ctx, svc, replyToMessageID, "", false, "")
-	if err != nil {
-		return "", "", "", err
-	}
-	return info.InReplyTo, info.References, info.ThreadID, nil
-}
-
 func fetchReplyInfo(ctx context.Context, svc *gmail.Service, replyToMessageID string, threadID string, includeQuoteBodies bool, missingInlineImages string) (*replyInfo, error) {
 	replyToMessageID = strings.TrimSpace(replyToMessageID)
 	threadID = strings.TrimSpace(threadID)
@@ -72,18 +63,13 @@ func fetchReplyInfo(ctx context.Context, svc *gmail.Service, replyToMessageID st
 		if msg == nil {
 			return nil, fmt.Errorf("fetch message %s: empty response", replyToMessageID)
 		}
-		// A draft has never been delivered, so nothing can thread against its
-		// Message-Id. Refuse rather than emit a reference to a message that
-		// does not exist for any recipient.
+		// An unsent draft has no delivered Message-ID for recipients to thread against.
 		if hasLabel(msg.LabelIds, "DRAFT") {
 			return nil, fmt.Errorf("reply target message %s is a draft; cannot reply to an unsent message", replyToMessageID)
 		}
-		info := replyInfoFromMessage(msg, includeQuoteBodies)
-		if includeQuoteBodies {
-			err = prepareReplyInlineResources(ctx, svc, msg, info, missingInlineImages)
-			if err != nil {
-				return nil, fmt.Errorf("preserve quoted inline images: %w", err)
-			}
+		info, err := prepareReplyInfo(ctx, svc, msg, includeQuoteBodies, missingInlineImages)
+		if err != nil {
+			return nil, err
 		}
 		if info.InReplyTo == "" {
 			return nil, fmt.Errorf("reply target message %s has no Message-ID header; cannot set In-Reply-To/References", replyToMessageID)
@@ -101,7 +87,7 @@ func fetchReplyInfo(ctx context.Context, svc *gmail.Service, replyToMessageID st
 
 	// Only sent or received messages are valid reply parents; a draft in the
 	// thread (including this draft's own previous revision) is not.
-	msg := selectLatestThreadMessage(nonDraftMessages(thread.Messages))
+	msg := selectLatestThreadMessage(thread.Messages)
 	if msg == nil {
 		return nil, fmt.Errorf("thread %s has no sent or received message to reply to (drafts cannot be reply targets)", threadID)
 	}
@@ -118,15 +104,22 @@ func fetchReplyInfo(ctx context.Context, svc *gmail.Service, replyToMessageID st
 		msg = fullMsg
 	}
 
-	info := replyInfoFromMessage(msg, includeQuoteBodies)
-	if includeQuoteBodies {
-		err = prepareReplyInlineResources(ctx, svc, msg, info, missingInlineImages)
-		if err != nil {
-			return nil, fmt.Errorf("preserve quoted inline images: %w", err)
-		}
+	info, err := prepareReplyInfo(ctx, svc, msg, includeQuoteBodies, missingInlineImages)
+	if err != nil {
+		return nil, err
 	}
 	if info.ThreadID == "" {
 		info.ThreadID = thread.Id
+	}
+	return info, nil
+}
+
+func prepareReplyInfo(ctx context.Context, svc *gmail.Service, msg *gmail.Message, includeQuoteBodies bool, missingInlineImages string) (*replyInfo, error) {
+	info := replyInfoFromMessage(msg, includeQuoteBodies)
+	if includeQuoteBodies {
+		if err := prepareReplyInlineResources(ctx, svc, msg, info, missingInlineImages); err != nil {
+			return nil, fmt.Errorf("preserve quoted inline images: %w", err)
+		}
 	}
 	return info, nil
 }
@@ -175,9 +168,6 @@ func replyInfoFromMessage(msg *gmail.Message, includeQuoteBodies bool) *replyInf
 	}
 
 	messageID := headerValue(msg.Payload, "Message-ID")
-	if messageID == "" {
-		messageID = headerValue(msg.Payload, "Message-Id")
-	}
 	info.InReplyTo = messageID
 	info.References = strings.TrimSpace(headerValue(msg.Payload, "References"))
 	if info.References == "" {
@@ -188,37 +178,16 @@ func replyInfoFromMessage(msg *gmail.Message, includeQuoteBodies bool) *replyInf
 	return info
 }
 
-// nonDraftMessages drops draft messages from a thread. Reply headers may only
-// ever point at a message that was actually sent or received.
-func nonDraftMessages(messages []*gmail.Message) []*gmail.Message {
-	out := make([]*gmail.Message, 0, len(messages))
+// Prefer the newest dated non-draft. Keep the first eligible message on
+// ties or when the thread has no positive timestamps.
+func selectLatestThreadMessage(messages []*gmail.Message) *gmail.Message {
+	var selected *gmail.Message
 	for _, msg := range messages {
 		if msg == nil || hasLabel(msg.LabelIds, "DRAFT") {
 			continue
 		}
-		out = append(out, msg)
-	}
-	return out
-}
-
-func selectLatestThreadMessage(messages []*gmail.Message) *gmail.Message {
-	var selected *gmail.Message
-	var selectedDate int64
-	hasDate := false
-	for _, msg := range messages {
-		if msg == nil {
-			continue
-		}
-		if msg.InternalDate <= 0 {
-			if selected == nil && !hasDate {
-				selected = msg
-			}
-			continue
-		}
-		if !hasDate || msg.InternalDate > selectedDate {
-			selectedDate = msg.InternalDate
+		if selected == nil || (msg.InternalDate > 0 && msg.InternalDate > selected.InternalDate) {
 			selected = msg
-			hasDate = true
 		}
 	}
 	return selected
@@ -261,17 +230,6 @@ func parseEmailAddressesFallback(header string) []string {
 		}
 		if strings.Contains(p, "@") {
 			result = append(result, strings.ToLower(p))
-		}
-	}
-	return result
-}
-
-func filterOutSelf(addresses []string, selfEmail string) []string {
-	selfLower := strings.ToLower(selfEmail)
-	result := make([]string, 0, len(addresses))
-	for _, addr := range addresses {
-		if strings.ToLower(addr) != selfLower {
-			result = append(result, addr)
 		}
 	}
 	return result

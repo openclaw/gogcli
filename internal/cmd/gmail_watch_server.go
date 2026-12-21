@@ -76,15 +76,6 @@ func (s *gmailWatchServer) authorize(r *http.Request) bool {
 	return authorizer.Authorize(r)
 }
 
-func (s *gmailWatchServer) sendHook(ctx context.Context, payload *gmailHookPayload) error {
-	delivery := s.deliverHook(ctx, payload)
-	if delivery.Record {
-		_ = s.store.RecordDelivery(delivery.Status, delivery.Note, s.currentTime())
-	}
-
-	return delivery.Err
-}
-
 func (s *gmailWatchServer) deliverHook(ctx context.Context, payload *gmailHookPayload) gmailwatch.DeliveryResult {
 	sender := gmailwatch.HookSender{
 		URL:    s.cfg.HookURL,

@@ -46,28 +46,17 @@ func TestReplyHeaders(t *testing.T) {
 
 	svc := newGmailMessagesTestService(t, messages)
 
-	ctx := context.Background()
-
-	inReplyTo, refs, threadID, err := replyHeaders(ctx, svc, "m1")
-	if err != nil {
-		t.Fatalf("replyHeaders: %v", err)
-	}
-	if inReplyTo != "<id1@example.com>" || refs != "<id1@example.com>" || threadID != "t1" {
-		t.Fatalf("unexpected: inReplyTo=%q refs=%q thread=%q", inReplyTo, refs, threadID)
-	}
-
-	inReplyTo, refs, threadID, err = replyHeaders(ctx, svc, "m2")
-	if err != nil {
-		t.Fatalf("replyHeaders: %v", err)
-	}
-	if inReplyTo != "<id2@example.com>" {
-		t.Fatalf("unexpected inReplyTo: %q", inReplyTo)
-	}
-	if !strings.Contains(refs, "<ref@example.com>") || !strings.Contains(refs, "<id2@example.com>") {
-		t.Fatalf("unexpected refs: %q", refs)
-	}
-	if threadID != "t2" {
-		t.Fatalf("unexpected thread: %q", threadID)
+	for _, tc := range []struct{ message, replyTo, references, thread string }{
+		{"m1", "<id1@example.com>", "<id1@example.com>", "t1"},
+		{"m2", "<id2@example.com>", "<ref@example.com> <id2@example.com>", "t2"},
+	} {
+		info, err := fetchReplyInfo(t.Context(), svc, tc.message, "", false, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if info.InReplyTo != tc.replyTo || info.References != tc.references || info.ThreadID != tc.thread {
+			t.Errorf("%s: unexpected In-Reply-To %q, References %q, thread %q", tc.message, info.InReplyTo, info.References, info.ThreadID)
+		}
 	}
 }
 
@@ -304,6 +293,18 @@ func TestSelectLatestThreadMessage(t *testing.T) {
 
 	if got := selectLatestThreadMessage([]*gmail.Message{nil, m1}); got == nil || got.Id != "m1" {
 		t.Fatalf("expected m1 fallback, got %#v", got)
+	}
+	draft := &gmail.Message{InternalDate: 99, LabelIds: []string{"DRAFT"}}
+	undated := &gmail.Message{InternalDate: -1}
+	if got := selectLatestThreadMessage([]*gmail.Message{draft, nil, undated, {}}); got != undated {
+		t.Fatalf("undated fallback = %p, want first non-draft %p", got, undated)
+	}
+	first := &gmail.Message{InternalDate: 5}
+	if got := selectLatestThreadMessage([]*gmail.Message{undated, first, draft, {InternalDate: 5}}); got != first {
+		t.Fatalf("timestamp tie = %p, want first non-draft %p", got, first)
+	}
+	if got := selectLatestThreadMessage([]*gmail.Message{nil, draft}); got != nil {
+		t.Fatalf("draft-only thread selected %p", got)
 	}
 }
 
@@ -910,55 +911,6 @@ func TestParseEmailAddresses(t *testing.T) {
 	}
 }
 
-func TestFilterOutSelf(t *testing.T) {
-	tests := []struct {
-		name      string
-		addresses []string
-		selfEmail string
-		expect    []string
-	}{
-		{
-			name:      "empty list",
-			addresses: nil,
-			selfEmail: "me@example.com",
-			expect:    []string{},
-		},
-		{
-			name:      "no self present",
-			addresses: []string{"alice@example.com", "bob@example.com"},
-			selfEmail: "me@example.com",
-			expect:    []string{"alice@example.com", "bob@example.com"},
-		},
-		{
-			name:      "self present exact case",
-			addresses: []string{"alice@example.com", "me@example.com", "bob@example.com"},
-			selfEmail: "me@example.com",
-			expect:    []string{"alice@example.com", "bob@example.com"},
-		},
-		{
-			name:      "self present different case",
-			addresses: []string{"alice@example.com", "ME@EXAMPLE.COM"},
-			selfEmail: "me@example.com",
-			expect:    []string{"alice@example.com"},
-		},
-		{
-			name:      "only self",
-			addresses: []string{"me@example.com"},
-			selfEmail: "me@example.com",
-			expect:    []string{},
-		},
-	}
-
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			got := filterOutSelf(tc.addresses, tc.selfEmail)
-			if !reflect.DeepEqual(got, tc.expect) {
-				t.Errorf("filterOutSelf(%v, %q) = %v, want %v", tc.addresses, tc.selfEmail, got, tc.expect)
-			}
-		})
-	}
-}
-
 func TestDeduplicateAddresses(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -1014,7 +966,7 @@ func TestBuildReplyAllRecipients(t *testing.T) {
 			name: "simple reply-all",
 			info: &replyInfo{
 				FromAddr: "sender@example.com",
-				ToAddrs:  []string{"me@example.com", "alice@example.com"},
+				ToAddrs:  []string{"ME@EXAMPLE.COM", "alice@example.com"},
 				CcAddrs:  []string{"bob@example.com"},
 			},
 			selfEmail: "me@example.com",

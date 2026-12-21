@@ -42,6 +42,19 @@ func newGmailWatchTestStore(t *testing.T, account string) *gmailWatchStore {
 	return store
 }
 
+func newWatchStoreWithHistory(t *testing.T) *gmailWatchStore {
+	t.Helper()
+	store := newGmailWatchTestStore(t, "a@b.com")
+	if err := store.Update(func(s *gmailWatchState) error {
+		s.Account = "a@b.com"
+		s.HistoryID = "100"
+		return nil
+	}); err != nil {
+		t.Fatalf("store update: %v", err)
+	}
+	return store
+}
+
 func newMemoryGmailWatchTestStore(state gmailWatchState) *gmailWatchStore {
 	return gmailwatch.NewMemory(state, gmailwatch.Options{})
 }
