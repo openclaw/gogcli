@@ -56,6 +56,19 @@ func saveTrackingConfigForTest(t *testing.T, cfg *tracking.Config) {
 	}
 }
 
+func TestLoadTrackingConfigForAccount(t *testing.T) {
+	setupTrackingEnv(t)
+	flags := &RootFlags{Account: "a@b.com"}
+	ctx := withAuthStore(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), newMemSecretsStore())
+	account, cfg, _, _, err := loadTrackingConfigForAccount(ctx, flags)
+	if err != nil {
+		t.Fatalf("loadTrackingConfigForAccount: %v", err)
+	}
+	if account != "a@b.com" || cfg == nil {
+		t.Fatalf("unexpected result: %q %#v", account, cfg)
+	}
+}
+
 func TestTrackingConfigStoreUsesRuntimeLayout(t *testing.T) {
 	root := t.TempDir()
 	runtimeConfigDir := filepath.Join(root, "runtime-config")

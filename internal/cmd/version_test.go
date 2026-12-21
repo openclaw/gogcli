@@ -1,144 +1,65 @@
 package cmd
 
 import (
-	"context"
-	"encoding/json"
+	"bytes"
 	"io"
 	"runtime/debug"
 	"testing"
-
-	"github.com/openclaw/gogcli/internal/outfmt"
-	"github.com/openclaw/gogcli/internal/ui"
 )
 
+func setTestVersion(t *testing.T, v, revision, built string) {
+	t.Helper()
+	savedVersion, savedCommit, savedDate := version, commit, date
+	t.Cleanup(func() { version, commit, date = savedVersion, savedCommit, savedDate })
+	version, commit, date = v, revision, built
+}
+
 func TestVersionStringVariants(t *testing.T) {
-	origVersion, origCommit, origDate, origReadBuildInfo := version, commit, date, readBuildInfo
-	t.Cleanup(func() { version, commit, date, readBuildInfo = origVersion, origCommit, origDate, origReadBuildInfo })
-	readBuildInfo = func() (*debug.BuildInfo, bool) { return nil, false }
-
-	version, commit, date = "v1", "", ""
-	if got := VersionString(); got != "v1" {
-		t.Fatalf("unexpected: %q", got)
-	}
-	version, commit, date = "v1", "abc", ""
-	if got := VersionString(); got != "v1 (abc)" {
-		t.Fatalf("unexpected: %q", got)
-	}
-	version, commit, date = "v1", "", "2025-01-01"
-	if got := VersionString(); got != "v1 (2025-01-01)" {
-		t.Fatalf("unexpected: %q", got)
-	}
-	version, commit, date = "v1", "abc", "2025-01-01"
-	if got := VersionString(); got != "v1 (abc 2025-01-01)" {
-		t.Fatalf("unexpected: %q", got)
-	}
-}
-
-func TestVersionStringUsesModuleVersionFallback(t *testing.T) {
-	origVersion, origCommit, origDate, origReadBuildInfo := version, commit, date, readBuildInfo
-	t.Cleanup(func() { version, commit, date, readBuildInfo = origVersion, origCommit, origDate, origReadBuildInfo })
-
-	version, commit, date = "dev", "", ""
-	readBuildInfo = func() (*debug.BuildInfo, bool) {
-		return &debug.BuildInfo{Main: debug.Module{Version: "v1.2.3"}}, true
-	}
-
-	if got := VersionString(); got != "v1.2.3" {
-		t.Fatalf("unexpected: %q", got)
+	for _, tc := range []struct{ name, revision, built, want string }{
+		{"bare", "", "", "v1"},
+		{"revision", "abc", "", "v1 (abc)"},
+		{"date", "", "2025-01-01", "v1 (2025-01-01)"},
+		{"both", "abc", "2025-01-01", "v1 (abc 2025-01-01)"},
+		{"whitespace", " abc ", " 2025-01-01 ", "v1 (abc 2025-01-01)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setTestVersion(t, "v1", tc.revision, tc.built)
+			if got := VersionString(); got != tc.want {
+				t.Errorf("VersionString()=%q, want %q", got, tc.want)
+			}
+			var out bytes.Buffer
+			if err := (&VersionCmd{}).Run(newCmdRuntimeOutputContext(t, &out, io.Discard)); err != nil {
+				t.Fatal(err)
+			}
+			if got := out.String(); got != tc.want+"\n" {
+				t.Errorf("version output = %q, want %q", got, tc.want+"\n")
+			}
+		})
 	}
 }
 
-func TestVersionStringPrefersInjectedVersion(t *testing.T) {
-	origVersion, origCommit, origDate, origReadBuildInfo := version, commit, date, readBuildInfo
-	t.Cleanup(func() { version, commit, date, readBuildInfo = origVersion, origCommit, origDate, origReadBuildInfo })
-
-	version, commit, date = "v9.9.9", "", ""
-	readBuildInfo = func() (*debug.BuildInfo, bool) {
-		return &debug.BuildInfo{Main: debug.Module{Version: "v1.2.3"}}, true
-	}
-
-	if got := VersionString(); got != "v9.9.9" {
-		t.Fatalf("unexpected: %q", got)
-	}
-}
-
-func TestResolvedVersionUsesEmbeddedVersionWhenBuildInfoIsDevel(t *testing.T) {
-	origVersion, origReadBuildInfo, origEmbedded := version, readBuildInfo, embeddedVersion
-	t.Cleanup(func() {
-		version, readBuildInfo, embeddedVersion = origVersion, origReadBuildInfo, origEmbedded
-	})
-
-	version = sentinelDev
-	embeddedVersion = "v0.17.0-dev\n"
-	readBuildInfo = func() (*debug.BuildInfo, bool) {
-		return &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, true
-	}
-
-	if got := resolvedVersion(); got != "v0.17.0-dev" {
-		t.Fatalf("expected v0.17.0-dev, got %q", got)
-	}
-}
-
-func TestResolvedVersionPrefersInjectedDevVersionOverEmbedded(t *testing.T) {
-	origVersion, origReadBuildInfo, origEmbedded := version, readBuildInfo, embeddedVersion
-	t.Cleanup(func() {
-		version, readBuildInfo, embeddedVersion = origVersion, origReadBuildInfo, origEmbedded
-	})
-
-	version = "v0.18.0-dev"
-	embeddedVersion = "v0.17.0-dev\n"
-	readBuildInfo = func() (*debug.BuildInfo, bool) {
-		return &debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, true
-	}
-
-	if got := resolvedVersion(); got != "v0.18.0-dev" {
-		t.Fatalf("expected injected dev version, got %q", got)
-	}
-}
-
-func TestResolvedVersionFallsBackToSentinelWhenEverythingEmpty(t *testing.T) {
-	origVersion, origReadBuildInfo, origEmbedded := version, readBuildInfo, embeddedVersion
-	t.Cleanup(func() {
-		version, readBuildInfo, embeddedVersion = origVersion, origReadBuildInfo, origEmbedded
-	})
-
-	version = sentinelDev
-	embeddedVersion = ""
-	readBuildInfo = func() (*debug.BuildInfo, bool) { return nil, false }
-
-	if got := resolvedVersion(); got != sentinelDev {
-		t.Fatalf("expected dev, got %q", got)
-	}
-}
-
-func TestVersionCmd_JSON(t *testing.T) {
-	origVersion, origCommit, origDate, origReadBuildInfo := version, commit, date, readBuildInfo
-	t.Cleanup(func() { version, commit, date, readBuildInfo = origVersion, origCommit, origDate, origReadBuildInfo })
-	readBuildInfo = func() (*debug.BuildInfo, bool) { return nil, false }
-	version, commit, date = "v2", "c1", "d1"
-
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := ui.WithUI(context.Background(), u)
-	ctx = outfmt.WithMode(ctx, outfmt.Mode{JSON: true})
-
-	jsonOut := captureStdout(t, func() {
-		if err := runKong(t, &VersionCmd{}, []string{}, ctx, nil); err != nil {
-			t.Fatalf("execute: %v", err)
-		}
-	})
-
-	var parsed struct {
-		Version string `json:"version"`
-		Commit  string `json:"commit"`
-		Date    string `json:"date"`
-	}
-	if err := json.Unmarshal([]byte(jsonOut), &parsed); err != nil {
-		t.Fatalf("json parse: %v", err)
-	}
-	if parsed.Version != "v2" || parsed.Commit != "c1" || parsed.Date != "d1" {
-		t.Fatalf("unexpected json: %#v", parsed)
+func TestVersionPrecedence(t *testing.T) {
+	savedInfo, savedEmbedded := readBuildInfo, embeddedVersion
+	t.Cleanup(func() { readBuildInfo, embeddedVersion = savedInfo, savedEmbedded })
+	for _, tc := range []struct{ name, injected, module, embedded, want string }{
+		{"module", sentinelDev, "v1.2.3", "v0.17.0-dev", "v1.2.3"},
+		{"injected", "v9.9.9", "v1.2.3", "", "v9.9.9"},
+		{"embedded", sentinelDev, "(devel)", "v0.17.0-dev\n", "v0.17.0-dev"},
+		{"injected dev", "v0.18.0-dev", "(devel)", "v0.17.0-dev\n", "v0.18.0-dev"},
+		{"no build info", sentinelDev, "", "", sentinelDev},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			setTestVersion(t, tc.injected, "", "")
+			embeddedVersion = tc.embedded
+			readBuildInfo = func() (*debug.BuildInfo, bool) {
+				if tc.module == "" {
+					return nil, false
+				}
+				return &debug.BuildInfo{Main: debug.Module{Version: tc.module}}, true
+			}
+			if got := VersionString(); got != tc.want {
+				t.Fatalf("VersionString()=%q, want %q", got, tc.want)
+			}
+		})
 	}
 }

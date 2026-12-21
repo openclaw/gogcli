@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func captureHelpOutput(t *testing.T, args ...string) string {
+func captureCLIStdout(t *testing.T, args ...string) string {
 	t.Helper()
 	return captureStdout(t, func() {
 		_ = captureStderr(t, func() {
@@ -26,7 +26,7 @@ func requireHelpContains(t *testing.T, out string, parts ...string) {
 }
 
 func TestHelpSnapshot_Auth(t *testing.T) {
-	out := captureHelpOutput(t, "auth", "--help")
+	out := captureCLIStdout(t, "auth", "--help")
 	requireHelpContains(t, out,
 		"\n  add",
 		"\n  credentials",
@@ -36,7 +36,7 @@ func TestHelpSnapshot_Auth(t *testing.T) {
 }
 
 func TestHelpSnapshot_AuthImport(t *testing.T) {
-	out := captureHelpOutput(t, "auth", "import", "--help")
+	out := captureCLIStdout(t, "auth", "import", "--help")
 	requireHelpContains(t, out,
 		"required refresh token",
 		"requires a refresh-token source",
@@ -45,7 +45,7 @@ func TestHelpSnapshot_AuthImport(t *testing.T) {
 }
 
 func TestHelpSnapshot_DocsUpdate(t *testing.T) {
-	out := captureHelpOutput(t, "docs", "update", "--help")
+	out := captureCLIStdout(t, "docs", "update", "--help")
 	requireHelpContains(t, out,
 		"--tab",
 		"--text",
@@ -55,7 +55,7 @@ func TestHelpSnapshot_DocsUpdate(t *testing.T) {
 }
 
 func TestHelpSnapshot_Sheets(t *testing.T) {
-	out := captureHelpOutput(t, "sheets", "--help")
+	out := captureCLIStdout(t, "sheets", "--help")
 	requireHelpContains(t, out,
 		"\n  add-tab",
 		"\n  rename-tab",
@@ -66,7 +66,7 @@ func TestHelpSnapshot_Sheets(t *testing.T) {
 }
 
 func TestHelpSnapshot_Forms(t *testing.T) {
-	out := captureHelpOutput(t, "forms", "--help")
+	out := captureCLIStdout(t, "forms", "--help")
 	requireHelpContains(t, out,
 		"\n  create",
 		"\n  update",
@@ -76,7 +76,7 @@ func TestHelpSnapshot_Forms(t *testing.T) {
 }
 
 func TestHelpSnapshot_Meet(t *testing.T) {
-	out := captureHelpOutput(t, "meet", "--help")
+	out := captureCLIStdout(t, "meet", "--help")
 	requireHelpContains(t, out,
 		"\n  create",
 		"\n  get",
@@ -88,7 +88,7 @@ func TestHelpSnapshot_Meet(t *testing.T) {
 }
 
 func TestHelpSnapshot_Admin(t *testing.T) {
-	out := captureHelpOutput(t, "admin", "--help")
+	out := captureCLIStdout(t, "admin", "--help")
 	requireHelpContains(t, out,
 		"\n  users",
 		"\n  groups",
@@ -96,7 +96,7 @@ func TestHelpSnapshot_Admin(t *testing.T) {
 }
 
 func TestHelpSnapshot_RootAutomationContract(t *testing.T) {
-	out := captureHelpOutput(t, "--help")
+	out := captureCLIStdout(t, "--help")
 	requireHelpContains(t, out,
 		"\nAutomation:\n",
 		"Use --json or --plain for stable output",
@@ -111,7 +111,7 @@ func TestHelpSnapshot_RootAutomationContract(t *testing.T) {
 
 func TestHelpSnapshot_RootAgentMode(t *testing.T) {
 	t.Setenv("GOG_HELP", "agent")
-	out := captureHelpOutput(t, "--help")
+	out := captureCLIStdout(t, "--help")
 	requireHelpContains(t, out,
 		"Usage: gog <command>",
 		"\nAutomation:\n",

@@ -2,30 +2,50 @@ package cmd
 
 import (
 	"errors"
+	"fmt"
 	"testing"
 )
 
-func TestExitError(t *testing.T) {
-	err := &ExitError{Code: 2, Err: errors.New("boom")}
-	if err.Error() != "boom" {
-		t.Fatalf("unexpected error: %q", err.Error())
+func TestExitErrorErrorAndUnwrap(t *testing.T) {
+	var nilErr *ExitError
+	if got := nilErr.Error(); got != "" {
+		t.Fatalf("expected empty error for nil receiver, got %q", got)
 	}
-	if !errors.Is(err, err.Err) {
-		t.Fatalf("expected unwrap")
+
+	if got := nilErr.Unwrap(); got != nil {
+		t.Fatalf("expected nil unwrap for nil receiver, got %v", got)
+	}
+
+	err := &ExitError{}
+	if got := err.Error(); got != "" {
+		t.Fatalf("expected empty error for nil Err, got %q", got)
+	}
+
+	baseErr := errors.New("boom")
+	err.Err = baseErr
+	if got := err.Error(); got != "boom" {
+		t.Fatalf("expected boom, got %q", got)
+	}
+
+	if !errors.Is(err, baseErr) {
+		t.Fatalf("expected base err, got %v", err.Unwrap())
 	}
 }
 
 func TestExitCode(t *testing.T) {
-	if ExitCode(nil) != 0 {
-		t.Fatalf("expected 0")
-	}
-	if ExitCode(errors.New("x")) != 1 {
-		t.Fatalf("expected 1")
-	}
-	if ExitCode(&ExitError{Code: -1, Err: errors.New("x")}) != 1 {
-		t.Fatalf("expected 1 for negative code")
-	}
-	if ExitCode(&ExitError{Code: 5, Err: errors.New("x")}) != 5 {
-		t.Fatalf("expected 5")
+	for _, tc := range []struct {
+		err  error
+		want int
+	}{
+		{nil, 0},
+		{errors.New("boom"), 1},
+		{&ExitError{Code: -1}, 1},
+		{&ExitError{Code: 0}, 0},
+		{&ExitError{Code: 3}, 3},
+		{fmt.Errorf("wrapped: %w", &ExitError{Code: 5}), 5},
+	} {
+		if got := ExitCode(tc.err); got != tc.want {
+			t.Errorf("ExitCode(%#v)=%d, want %d", tc.err, got, tc.want)
+		}
 	}
 }
