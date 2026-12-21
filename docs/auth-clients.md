@@ -2,25 +2,31 @@
 
 Use multiple OAuth client credentials (for different Google Cloud projects or brands) without mixing refresh tokens.
 
-## How it works
+## Where credentials are stored
 
-- Default client name: `default`
-- Default credentials file: `$(os.UserConfigDir())/gogcli/credentials.json`
-- Named credentials files: `$(os.UserConfigDir())/gogcli/credentials-<client>.json`
-- Tokens are stored per client (`token:<client>:<email>`). Default client also writes legacy keys for backwards compatibility.
-- Default account is stored per client, with a legacy global fallback for the default client.
+`gog auth credentials set` writes the client ID to `credentials.json` for the
+`default` client or `credentials-<client>.json` for a named client. These
+files live in the [data directory](paths.md#what-goes-where). For example,
+with `GOG_HOME=/persist/gogcli` and no overrides, the work client uses
+`/persist/gogcli/data/credentials-work.json`. Existing credentials in the old
+configuration directory remain readable if the data file is missing.
+
+The client secret goes in the keyring by default. The `--insecure` flag puts
+it in the JSON file instead. Each client has its own tokens and default
+account. The default client also maintains legacy token keys and reads the
+old global account setting as a fallback.
 
 ## Selecting a client
 
-Use `--client` (or `GOG_CLIENT`) to pick which credentials + token bucket to use:
+Choose a client with `--client` or `GOG_CLIENT`.
 
 ```
-gog --client work auth credentials ~/Downloads/work-client.json
+gog --client work auth credentials set ~/Downloads/work-client.json
 gog --client work auth add you@company.com
 gog --client work gmail search "is:unread"
 ```
 
-When `--client` is not set, `gog` resolves the client in this order:
+`gog` uses the first match in this order.
 
 1) `--client` / `GOG_CLIENT` override
 2) `account_clients` map in config
@@ -30,10 +36,10 @@ When `--client` is not set, `gog` resolves the client in this order:
 
 ## Domain auto-map
 
-To auto-select a client for a domain:
+Map a domain when storing the client credentials.
 
 ```
-gog --client work auth credentials ~/Downloads/work.json --domain example.com
+gog --client work auth credentials set ~/Downloads/work.json --domain example.com
 ```
 
 This writes `client_domains` into `config.json` so any `@example.com` account selects the `work` client.

@@ -5,36 +5,24 @@ read_when:
   - Touching pagination output
 ---
 
-# Output helpers (tables + paging)
-
-Goal: kill copy/paste; keep output consistent.
+# Command output
 
 ## Tables
 
-Use `internal/cmd/output_helpers.go:tableWriter(ctx)`:
+Use `outfmt.WriteTable(ctx, stdoutWriter(ctx), rows, columns)` for typed
+columns. For custom formatting, call `w, flush := tableWriter(ctx)` and
+`defer flush()`. Plain output goes directly to the invocation's stdout.
+The default writer aligns columns with `tabwriter`.
 
-- `--plain`: the invocation stdout writer (no alignment, TSV-friendly)
-- default: `tabwriter.Writer` (aligned columns)
+## Pagination
 
-Call pattern:
+Keep each command's JSON fields, empty array handling and exit status.
+`printNextPageHint(u, token)` sends `# Next page: --page <token>` to stderr.
+Commands with an all-pages flag use `printNextPageHintWithAll` and pass
+the exact supported flag text. Both helpers skip empty tokens.
 
-- `w, flush := tableWriter(cmd.Context())`
-- `defer flush()`
+## Key-value results
 
-## Pagination hint
-
-Use `internal/cmd/output_helpers.go:printNextPageHint(u, token)`:
-
-- prints to stderr
-- exact format (tests depend on it): `# Next page: --page <token>`
-- for commands that support full-page fetch, use `printNextPageHintWithAll(u, token, flags)` with the exact supported flag text, e.g. `# More results: use --all/--all-pages to fetch every page, or --page <token> for the next page`
-
-## Result (Key-Value) Output
-
-Use `internal/cmd/output_helpers.go:writeResult(ctx, u, ...)` for simple command results (especially destructive operations).
-
-Rules:
-
-- Same keys in `--plain` and `--json` (no snake_case vs camelCase split).
-- Prefer explicit booleans for flags (e.g. `deleted`, `removed`, `trashed`).
-- Include primary identifiers (`id`, `fileId`, etc) as separate keys.
+Use `writeResult(ctx, u, ...)` from `internal/cmd/output_helpers.go` for
+simple results. Keep keys consistent between plain and JSON output. Include
+the primary identifier and explicit booleans for actions such as removal.
