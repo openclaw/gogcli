@@ -1,8 +1,10 @@
 package googleauth
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/url"
 	"slices"
 	"strings"
@@ -33,7 +35,7 @@ func TestReauthSuccess(t *testing.T) {
 		AuthorizeFunc: func(ctx context.Context, authOpts AuthorizeOptions) (string, error) {
 			authorizeCalled = true
 
-			if authOpts.ForceConsent != true {
+			if !authOpts.ForceConsent {
 				t.Fatalf("expected ForceConsent=true")
 			}
 
@@ -56,7 +58,7 @@ func TestReauthSuccess(t *testing.T) {
 
 			return Identity{Subject: "sub123", Email: "user@example.com"}, nil
 		},
-		Stderr: &bytesBuffer{},
+		Stderr: io.Discard,
 	}
 
 	tok, err := Reauth(context.Background(), opts)
@@ -100,7 +102,7 @@ func TestReauthAuthorizeFailure(t *testing.T) {
 			t.Fatal("FetchIdentityFunc should not be called on authorize failure")
 			return Identity{}, nil
 		},
-		Stderr: &bytesBuffer{},
+		Stderr: io.Discard,
 	}
 
 	_, err := Reauth(context.Background(), opts)
@@ -196,10 +198,9 @@ func TestReauthEmailMismatch(t *testing.T) {
 			return "new-refresh-token", nil
 		},
 		FetchIdentityFunc: func(context.Context, string, string, []string, time.Duration) (Identity, error) {
-			// Return a *different* email than requested
 			return Identity{Subject: "sub456", Email: "other@example.com"}, nil
 		},
-		Stderr: &bytesBuffer{},
+		Stderr: io.Discard,
 	}
 
 	_, err := Reauth(context.Background(), opts)
@@ -225,7 +226,7 @@ func TestReauthRejectsIdentityWithoutEmail(t *testing.T) {
 		FetchIdentityFunc: func(context.Context, string, string, []string, time.Duration) (Identity, error) {
 			return Identity{Subject: "sub123"}, nil
 		},
-		Stderr: &bytesBuffer{},
+		Stderr: io.Discard,
 	}
 
 	if _, err := Reauth(context.Background(), opts); err == nil || !strings.Contains(err.Error(), "did not include an email") {
@@ -267,7 +268,7 @@ func TestReauthPreservesStoredScopes(t *testing.T) {
 		FetchIdentityFunc: func(context.Context, string, string, []string, time.Duration) (Identity, error) {
 			return Identity{Subject: "sub123", Email: "user@example.com"}, nil
 		},
-		Stderr: &bytesBuffer{},
+		Stderr: io.Discard,
 	}
 
 	tok, err := Reauth(context.Background(), opts)
@@ -275,12 +276,10 @@ func TestReauthPreservesStoredScopes(t *testing.T) {
 		t.Fatalf("Reauth: %v", err)
 	}
 
-	// Should request the stored token's full scopes, not the narrowed set
 	if len(requestedScopes) != 3 {
 		t.Fatalf("expected 3 scopes (preserved from stored token), got %d: %v", len(requestedScopes), requestedScopes)
 	}
 
-	// Should request the stored token's full services
 	if len(requestedServices) != 3 {
 		t.Fatalf("expected 3 services (preserved from stored token), got %d: %v", len(requestedServices), requestedServices)
 	}
@@ -331,7 +330,7 @@ func TestReauthReplaysStoredAdsScopeOnlyForAdsRequests(t *testing.T) {
 			var requestedScopes, requestedServices []string
 			var narrowed bool
 
-			stderr := &bytesBuffer{}
+			var stderr bytes.Buffer
 			opts := ReauthOptions{
 				Email:    "user@example.com",
 				Client:   "default",
@@ -356,7 +355,7 @@ func TestReauthReplaysStoredAdsScopeOnlyForAdsRequests(t *testing.T) {
 				FetchIdentityFunc: func(context.Context, string, string, []string, time.Duration) (Identity, error) {
 					return Identity{Subject: "sub123", Email: "user@example.com"}, nil
 				},
-				Stderr: stderr,
+				Stderr: &stderr,
 			}
 
 			tok, err := Reauth(context.Background(), opts)
@@ -364,15 +363,15 @@ func TestReauthReplaysStoredAdsScopeOnlyForAdsRequests(t *testing.T) {
 				t.Fatalf("Reauth: %v", err)
 			}
 
-			if strings.Join(requestedScopes, " ") != strings.Join(tc.wantScopes, " ") {
+			if !slices.Equal(requestedScopes, tc.wantScopes) {
 				t.Fatalf("requested scopes = %v, want %v", requestedScopes, tc.wantScopes)
 			}
 
-			if strings.Join(requestedServices, " ") != strings.Join(tc.wantServices, " ") {
+			if !slices.Equal(requestedServices, tc.wantServices) {
 				t.Fatalf("requested services = %v, want %v", requestedServices, tc.wantServices)
 			}
 
-			if strings.Join(tok.Scopes, " ") != strings.Join(tc.wantScopes, " ") {
+			if !slices.Equal(tok.Scopes, tc.wantScopes) {
 				t.Fatalf("stored scopes = %v, want %v", tok.Scopes, tc.wantScopes)
 			}
 
@@ -380,10 +379,60 @@ func TestReauthReplaysStoredAdsScopeOnlyForAdsRequests(t *testing.T) {
 				t.Fatalf("DisableIncludeGrantedScopes = %v, want %v", narrowed, tc.wantNarrowed)
 			}
 
-			if gotNotice := strings.Contains(string(stderr.data), "--services user,ads"); gotNotice != tc.wantNotice {
-				t.Fatalf("ads notice shown = %v, want %v; stderr: %s", gotNotice, tc.wantNotice, stderr.data)
+			if gotNotice := strings.Contains(stderr.String(), "--services user,ads"); gotNotice != tc.wantNotice {
+				t.Fatalf("ads notice shown = %v, want %v; stderr: %s", gotNotice, tc.wantNotice, stderr.String())
 			}
 		})
+	}
+}
+
+func checkStoredGrant(t *testing.T, opts ReauthOptions, exact bool) {
+	t.Helper()
+
+	opts.Email = "user@example.com"
+	opts.Client = "default"
+	opts.Stderr = io.Discard
+	opts.Confirm = func(context.Context, string) (bool, error) { return true, nil }
+	opts.FetchIdentityFunc = func(context.Context, string, string, []string, time.Duration) (Identity, error) {
+		return Identity{Email: opts.Email}, nil
+	}
+
+	wantScopes := opts.StoredToken.Scopes
+	opts.AuthorizeFunc = func(_ context.Context, authOpts AuthorizeOptions) (string, error) {
+		if !slices.Equal(authOpts.Scopes, wantScopes) {
+			t.Fatalf("reauth scopes = %v, want %v", authOpts.Scopes, wantScopes)
+		}
+
+		if authOpts.DisableIncludeGrantedScopes != exact {
+			t.Fatalf("disable incremental grants = %t, want %t", authOpts.DisableIncludeGrantedScopes, exact)
+		}
+
+		cfg := oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: "https://example.invalid/auth"}, Scopes: authOpts.Scopes}
+
+		authURL, err := url.Parse(cfg.AuthCodeURL("state", authURLParams(authOpts.ForceConsent, !authOpts.DisableIncludeGrantedScopes)...))
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		query := authURL.Query()
+
+		if exact {
+			if query.Has("include_granted_scopes") {
+				t.Fatal("exact grants must omit include_granted_scopes")
+			}
+		} else if got := query["include_granted_scopes"]; !slices.Equal(got, []string{"true"}) {
+			t.Fatalf("include_granted_scopes = %q, want true", got)
+		}
+
+		if got := query.Get("scope"); got != strings.Join(wantScopes, " ") {
+			t.Fatalf("scopes = %q, want stored scopes %v", got, wantScopes)
+		}
+
+		return "synthetic-refresh-token", nil
+	}
+
+	if _, err := Reauth(context.Background(), opts); err != nil {
+		t.Fatalf("reauth: %v", err)
 	}
 }
 
@@ -405,32 +454,11 @@ func TestReauthPreservesLimitedGmailGrants(t *testing.T) {
 		{name: "non Gmail", scopes: []string{"https://www.googleapis.com/auth/calendar"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			opts := ReauthOptions{
-				Email:       "user@example.com",
-				Client:      "default",
+			checkStoredGrant(t, ReauthOptions{
 				Services:    []string{"gmail"},
 				Scopes:      []string{"https://www.googleapis.com/auth/gmail.send"},
 				StoredToken: &secrets.Token{Services: []string{"gmail"}, Scopes: tc.scopes},
-				Confirm:     func(context.Context, string) (bool, error) { return true, nil },
-				AuthorizeFunc: func(_ context.Context, authOpts AuthorizeOptions) (string, error) {
-					if !slices.Equal(authOpts.Scopes, tc.scopes) {
-						t.Fatalf("reauth scopes = %v, want %v", authOpts.Scopes, tc.scopes)
-					}
-
-					if authOpts.DisableIncludeGrantedScopes != tc.exact {
-						t.Fatalf("disable incremental grants = %t, want %t", authOpts.DisableIncludeGrantedScopes, tc.exact)
-					}
-
-					return "new-refresh-token", nil
-				},
-				FetchIdentityFunc: func(context.Context, string, string, []string, time.Duration) (Identity, error) {
-					return Identity{Email: "user@example.com"}, nil
-				},
-				Stderr: &bytesBuffer{},
-			}
-			if _, err := Reauth(context.Background(), opts); err != nil {
-				t.Fatalf("reauth: %v", err)
-			}
+			}, tc.exact)
 		})
 	}
 }
@@ -449,38 +477,10 @@ func TestReauthPreservesLimitedCalendarGrants(t *testing.T) {
 		{name: "full calendar with readonly", scopes: []string{calendar + ".readonly", calendar}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			opts := ReauthOptions{
-				Email:       "user@example.com",
-				Client:      "default",
+			checkStoredGrant(t, ReauthOptions{
 				Scopes:      []string{calendar},
 				StoredToken: &secrets.Token{Services: []string{"calendar"}, Scopes: tc.scopes},
-				Confirm:     func(context.Context, string) (bool, error) { return true, nil },
-				AuthorizeFunc: func(_ context.Context, authOpts AuthorizeOptions) (string, error) {
-					cfg := oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: "https://example.invalid/auth"}, Scopes: authOpts.Scopes}
-
-					authURL, err := url.Parse(cfg.AuthCodeURL("state", authURLParams(authOpts.ForceConsent, !authOpts.DisableIncludeGrantedScopes)...))
-					if err != nil {
-						t.Fatal(err)
-					}
-
-					if got := authURL.Query().Get("include_granted_scopes"); (got == "") != tc.exact {
-						t.Fatalf("include_granted_scopes = %q, want exact grant %t", got, tc.exact)
-					}
-
-					if got := authURL.Query().Get("scope"); got != strings.Join(tc.scopes, " ") {
-						t.Fatalf("scopes = %q, want stored scopes %v", got, tc.scopes)
-					}
-
-					return "synthetic-refresh-token", nil
-				},
-				FetchIdentityFunc: func(context.Context, string, string, []string, time.Duration) (Identity, error) {
-					return Identity{Email: "user@example.com"}, nil
-				},
-				Stderr: &bytesBuffer{},
-			}
-			if _, err := Reauth(context.Background(), opts); err != nil {
-				t.Fatalf("reauth: %v", err)
-			}
+			}, tc.exact)
 		})
 	}
 }
@@ -492,37 +492,20 @@ func TestReauthKeepsNarrowedPhotosGrantNarrow(t *testing.T) {
 	)
 
 	for _, tc := range []struct {
-		name    string
-		scopes  []string
-		disable bool
+		name   string
+		scopes []string
+		exact  bool
 	}{
-		{name: "photos read-only", scopes: []string{photosRead}, disable: true},
-		{name: "photos read-only with calendar", scopes: []string{photosRead, "https://www.googleapis.com/auth/calendar"}, disable: true},
+		{name: "photos read-only", scopes: []string{photosRead}, exact: true},
+		{name: "photos read-only with calendar", scopes: []string{photosRead, "https://www.googleapis.com/auth/calendar"}, exact: true},
 		{name: "photos append", scopes: []string{photosRead, photosAppend}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			opts := ReauthOptions{
-				Email:       "user@example.com",
-				Client:      "default",
+			checkStoredGrant(t, ReauthOptions{
 				Services:    []string{"photos"},
 				Scopes:      []string{photosRead},
 				StoredToken: &secrets.Token{Services: []string{"photos"}, Scopes: tc.scopes},
-				Confirm:     func(context.Context, string) (bool, error) { return true, nil },
-				AuthorizeFunc: func(_ context.Context, authOpts AuthorizeOptions) (string, error) {
-					if authOpts.DisableIncludeGrantedScopes != tc.disable {
-						t.Fatalf("disable incremental grants = %t, want %t", authOpts.DisableIncludeGrantedScopes, tc.disable)
-					}
-
-					return "new-refresh-token", nil
-				},
-				FetchIdentityFunc: func(context.Context, string, string, []string, time.Duration) (Identity, error) {
-					return Identity{Email: "user@example.com"}, nil
-				},
-				Stderr: &bytesBuffer{},
-			}
-			if _, err := Reauth(context.Background(), opts); err != nil {
-				t.Fatalf("reauth: %v", err)
-			}
+			}, tc.exact)
 		})
 	}
 }
@@ -545,7 +528,7 @@ func TestReauthPreservesIncrementalGrantsWhenStoredScopesAreMissing(t *testing.T
 		FetchIdentityFunc: func(context.Context, string, string, []string, time.Duration) (Identity, error) {
 			return Identity{Email: "user@example.com"}, nil
 		},
-		Stderr: &bytesBuffer{},
+		Stderr: io.Discard,
 	}
 	if _, err := Reauth(context.Background(), opts); err != nil {
 		t.Fatalf("reauth: %v", err)
@@ -553,13 +536,11 @@ func TestReauthPreservesIncrementalGrantsWhenStoredScopesAreMissing(t *testing.T
 }
 
 func TestServicesFromScopes(t *testing.T) {
-	// Calendar scope should match calendar service
 	services := servicesFromScopes([]string{"https://www.googleapis.com/auth/calendar"})
 	if len(services) != 1 || services[0] != ServiceCalendar {
 		t.Fatalf("expected [calendar], got %v", services)
 	}
 
-	// Gmail scopes should match gmail service
 	services = servicesFromScopes([]string{
 		"https://www.googleapis.com/auth/gmail.modify",
 		"https://www.googleapis.com/auth/gmail.settings.basic",
@@ -569,23 +550,8 @@ func TestServicesFromScopes(t *testing.T) {
 		t.Fatalf("expected [gmail], got %v", services)
 	}
 
-	// Unknown scopes should return empty
 	services = servicesFromScopes([]string{"https://unknown.example.com/scope"})
 	if len(services) != 0 {
 		t.Fatalf("expected empty, got %v", services)
 	}
-}
-
-// bytesBuffer is a minimal io.Writer for capturing stderr output in tests.
-type bytesBuffer struct {
-	data []byte
-}
-
-func (b *bytesBuffer) Write(p []byte) (int, error) {
-	b.data = append(b.data, p...)
-	return len(p), nil
-}
-
-func (b *bytesBuffer) String() string {
-	return string(b.data)
 }
