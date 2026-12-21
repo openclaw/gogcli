@@ -93,16 +93,7 @@ func runAdSenseList[T any](ctx context.Context, p adSenseListPage[T]) error {
 	}
 
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			p.jsonKey:       items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(p.failEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, p.jsonKey, items, nextPageToken, p.failEmpty)
 	}
 
 	if len(items) == 0 {
@@ -678,13 +669,7 @@ func (c *AdSenseAlertsListCmd) Run(ctx context.Context, flags *RootFlags) error 
 
 	rows := resp.Alerts
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{"alerts": rows}); err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeJSONListResult(ctx, map[string]any{"alerts": rows}, len(rows), c.FailEmpty)
 	}
 
 	if len(rows) == 0 {
@@ -742,13 +727,7 @@ func (c *AdSensePaymentsListCmd) Run(ctx context.Context, flags *RootFlags) erro
 
 	rows := resp.Payments
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{"payments": rows}); err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeJSONListResult(ctx, map[string]any{"payments": rows}, len(rows), c.FailEmpty)
 	}
 
 	if len(rows) == 0 {

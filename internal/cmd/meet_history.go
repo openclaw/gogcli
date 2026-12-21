@@ -84,19 +84,11 @@ func (c *MeetHistoryCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return writeJSONListResult(ctx, map[string]any{
 			"meeting_code":  c.MeetingCode,
 			"conferences":   records,
 			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-
-		if len(records) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-
-		return nil
+		}, len(records), c.FailEmpty)
 	}
 
 	if len(records) == 0 {

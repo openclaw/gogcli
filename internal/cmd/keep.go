@@ -66,16 +66,7 @@ func (c *KeepListCmd) Run(ctx context.Context, flags *RootFlags, keep *KeepCmd) 
 	}
 
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"notes":         notes,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(notes) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "notes", notes, nextPageToken, c.FailEmpty)
 	}
 
 	if len(notes) == 0 {

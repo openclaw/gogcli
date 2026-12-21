@@ -67,16 +67,7 @@ func (c *AnalyticsAccountsCmd) Run(ctx context.Context, flags *RootFlags) error 
 	}
 
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"account_summaries": items,
-			"nextPageToken":     nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "account_summaries", items, nextPageToken, c.FailEmpty)
 	}
 
 	if len(items) == 0 {
