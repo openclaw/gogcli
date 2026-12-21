@@ -53,25 +53,6 @@ func TestResolveAlign(t *testing.T) {
 	}
 }
 
-func TestResolveBreak(t *testing.T) {
-	tests := []struct {
-		input string
-		want  string
-	}{
-		{"", "horizontal_rule"},
-		{"p", "page_break"},
-		{"c", "column_break"},
-		{"s", "section_break"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			got := resolveBreak(tt.input)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
 func TestHasBraceFormatting(t *testing.T) {
 	tests := []struct {
 		input string
@@ -114,48 +95,6 @@ func TestBraceExprHasAnyFormat(t *testing.T) {
 			expr, err := parseBraceExpr(tt.input)
 			require.NoError(t, err)
 			got := braceExprHasAnyFormat(expr)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-func TestIsHexColor(t *testing.T) {
-	tests := []struct {
-		input string
-		want  bool
-	}{
-		{"#AABBCC", true},
-		{"#abc", true},
-		{"#ABC", true},
-		{"#123456", true},
-		{"123456", false},
-		{"#GGGGGG", false},
-		{"#12345", false},
-		{"red", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			got := isHexColor(tt.input)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-func TestNormalizeHexColor(t *testing.T) {
-	tests := []struct {
-		input string
-		want  string
-	}{
-		{"#abc", "#AABBCC"},
-		{"#ABC", "#AABBCC"},
-		{"#AABBCC", "#AABBCC"},
-		{"red", "red"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.input, func(t *testing.T) {
-			got := normalizeHexColor(tt.input)
 			assert.Equal(t, tt.want, got)
 		})
 	}
@@ -248,7 +187,6 @@ func TestParseBraceExpr_BookmarkLink(t *testing.T) {
 	assert.Equal(t, boolPtr(true), expr.Underline)
 }
 
-// boolPtr is a helper to create *bool for test cases.
 func boolPtr(b bool) *bool {
 	return &b
 }

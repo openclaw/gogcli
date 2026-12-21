@@ -19,8 +19,6 @@ func testUI() *ui.UI {
 	return u
 }
 
-// --- collectAllTables / collectAllTablesWithIndex / findTableCell / getCellText ---
-
 func makeDocWithTables(tables ...*docs.Table) *docs.Document {
 	content := make([]*docs.StructuralElement, 0, len(tables))
 	idx := int64(1)
@@ -154,8 +152,6 @@ func TestGetCellText(t *testing.T) {
 	assert.Equal(t, int64(0), end)
 }
 
-// --- buildSectionRangeForMatch ---
-
 func TestBuildSectionRangeForMatch(t *testing.T) {
 	doc := &docs.Document{Body: &docs.Body{Content: []*docs.StructuralElement{
 		{SectionBreak: &docs.SectionBreak{}, StartIndex: 0, EndIndex: 1},
@@ -179,8 +175,6 @@ func TestBuildSectionRangeForMatch(t *testing.T) {
 	assert.Equal(t, int64(1), s)
 	assert.Equal(t, int64(21), e)
 }
-
-// --- formatBraceFlags ---
 
 func TestFormatBraceFlags_Extended(t *testing.T) {
 	// nil
@@ -232,8 +226,6 @@ func TestFormatBraceFlags_Extended(t *testing.T) {
 	assert.Contains(t, formatBraceFlags(&braceExpr{SmallCaps: &bTrue, Indent: indentNotSet}), "w")
 	assert.Contains(t, formatBraceFlags(&braceExpr{Code: &bTrue, Indent: indentNotSet}), "#")
 }
-
-// --- mergeBraceSpans ---
 
 func TestMergeBraceSpans_Extended(t *testing.T) {
 	bTrue := true
@@ -294,8 +286,6 @@ func TestMergeBraceSpans_Extended(t *testing.T) {
 	})
 	assert.NotNil(t, merged)
 }
-
-// --- findDocImages ---
 
 func TestFindDocImages(t *testing.T) {
 	doc := &docs.Document{
@@ -421,8 +411,6 @@ func TestFindDocImages_DeterministicDocumentOrder(t *testing.T) {
 	assert.Equal(t, int64(1), images[0].Index)
 }
 
-// --- resolveAlign / resolveBreak edge cases ---
-
 func TestResolveAlign_CaseInsensitive(t *testing.T) {
 	assert.Equal(t, "START", resolveAlign("Left"))
 	assert.Equal(t, "CENTER", resolveAlign("CENTER"))
@@ -430,16 +418,6 @@ func TestResolveAlign_CaseInsensitive(t *testing.T) {
 	assert.Equal(t, "JUSTIFIED", resolveAlign("Justify"))
 	assert.Equal(t, "unknown", resolveAlign("unknown"))
 }
-
-func TestResolveBreak_AllValues(t *testing.T) {
-	assert.Equal(t, "horizontal_rule", resolveBreak(""))
-	assert.Equal(t, "page_break", resolveBreak("p"))
-	assert.Equal(t, "column_break", resolveBreak("c"))
-	assert.Equal(t, "section_break", resolveBreak("s"))
-	assert.Equal(t, "x", resolveBreak("x"))
-}
-
-// --- parseFullExpr edge cases to increase coverage ---
 
 func TestParseFullExpr_BraceAndTableRef(t *testing.T) {
 	// Table cell reference
@@ -455,8 +433,6 @@ func TestParseFullExpr_BraceAndTableRef(t *testing.T) {
 	assert.Contains(t, expr.pattern, "(?i)")
 	assert.Contains(t, expr.pattern, "(?m)")
 }
-
-// --- isMergeOp / canBatchCell extra coverage ---
 
 func TestIsMergeOp_Extended(t *testing.T) {
 	assert.True(t, isMergeOp("merge"))
@@ -500,8 +476,6 @@ func TestCanBatchCell_Extended(t *testing.T) {
 	assert.False(t, canBatchCell(indexedExpr{0, sedExpr{}}))
 }
 
-// --- sedOutputOK more coverage ---
-
 func TestSedOutputOK_NoExtra(t *testing.T) {
 	u := testUI()
 	ctx := context.Background()
@@ -518,8 +492,6 @@ func TestSedOutputOK_WithExtra(t *testing.T) {
 	)
 	assert.NoError(t, err)
 }
-
-// --- parseExpressionLines ---
 
 func TestParseExpressionLines(t *testing.T) {
 	exprs := parseExpressionLines([]byte("s/foo/bar/\ns/baz/qux/g"))
@@ -538,29 +510,14 @@ func TestParseExpressionLines_WithBlankAndComments(t *testing.T) {
 	assert.Equal(t, 2, len(exprs))
 }
 
-// --- literalReplacement ---
-
 func TestLiteralReplacement(t *testing.T) {
 	assert.Equal(t, "hello", literalReplacement("hello"))
-	assert.Equal(t, "hello world", literalReplacement("hello world"))
+	assert.Equal(t, "$", literalReplacement("$$"))
+	assert.Equal(t, "hello$world", literalReplacement("hello$$world"))
+	assert.Equal(t, "${0}", literalReplacement("${0}"))
+	assert.Equal(t, `hello\nworld`, literalReplacement(`hello\nworld`))
 	assert.Equal(t, "$1", literalReplacement("$1"))
 }
-
-// --- buildTOCRequest / buildCommentRequest ---
-
-func TestBuildTOCRequest(t *testing.T) {
-	assertNoStructuralRequests(t, nil)
-	assertNoStructuralRequests(t, &braceExpr{HasTOC: false, Indent: indentNotSet})
-	assertNoStructuralRequests(t, &braceExpr{HasTOC: true, Indent: indentNotSet}) // API limitation
-}
-
-func TestBuildCommentRequest(t *testing.T) {
-	assertNoStructuralRequests(t, nil)
-	assertNoStructuralRequests(t, &braceExpr{Comment: "", Indent: indentNotSet})
-	assertNoStructuralRequests(t, &braceExpr{Comment: "test", Indent: indentNotSet}) // API limitation
-}
-
-// --- parseFullExpr extended coverage for brace formatting paths ---
 
 func TestParseFullExpr_BraceFormatting(t *testing.T) {
 	// Replacement with brace formatting
@@ -633,8 +590,6 @@ func TestParseFullExpr_NthMatch(t *testing.T) {
 	assert.True(t, expr.global)
 }
 
-// --- classifyExpression / runDryRun extended coverage ---
-
 func TestClassifyExpression_MoreCases(t *testing.T) {
 	// native vs manual
 	assert.Equal(t, "native", classifyExpression(sedExpr{pattern: "foo", replacement: "bar", global: true}))
@@ -652,8 +607,6 @@ func TestClassifyExpression_MoreCases(t *testing.T) {
 	assert.Equal(t, "image", classifyExpression(sedExpr{pattern: "!(1)"}))
 }
 
-// --- canUseNativeReplace ---
-
 func TestCanUseNativeReplace_Extended(t *testing.T) {
 	assert.True(t, canUseNativeReplace("simple text"))
 	assert.True(t, canUseNativeReplace(""))
@@ -664,8 +617,6 @@ func TestCanUseNativeReplace_Extended(t *testing.T) {
 	assert.False(t, canUseNativeReplace("{b}text")) // brace formatting requires manual path
 	assert.False(t, canUseNativeReplace("![alt](url)"))
 }
-
-// --- findDocImages with positioned objects having description ---
 
 func TestFindDocImages_PositionedWithDesc(t *testing.T) {
 	doc := &docs.Document{
@@ -715,11 +666,4 @@ func TestClassifyExprForBatch(t *testing.T) {
 			assert.Equal(t, tt.want, classifyExprForBatch(tt.expr))
 		})
 	}
-}
-
-func TestLiteralReplacement_Extended(t *testing.T) {
-	assert.Equal(t, "$", literalReplacement("$$"))
-	assert.Equal(t, "hello$world", literalReplacement("hello$$world"))
-	assert.Equal(t, "no dollars", literalReplacement("no dollars"))
-	assert.Equal(t, "${0}", literalReplacement("${0}")) // backrefs preserved as-is
 }

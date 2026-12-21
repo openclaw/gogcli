@@ -436,12 +436,6 @@ func TestParseMarkdownNewFormats(t *testing.T) {
 	}
 }
 
-func TestContainsFormat(t *testing.T) {
-	assert.True(t, containsFormat([]string{"bold", "italic"}, "bold"))
-	assert.False(t, containsFormat([]string{"bold"}, "italic"))
-	assert.False(t, containsFormat(nil, "bold"))
-}
-
 func TestParseHexColor(t *testing.T) {
 	r, g, b, ok := parseHexColor("#FF0000")
 	assert.True(t, ok)

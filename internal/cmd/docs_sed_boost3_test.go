@@ -3,96 +3,14 @@ package cmd
 import (
 	"context"
 	"encoding/json"
-	"io"
+	"math"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/api/docs/v1"
-	"google.golang.org/api/option"
 )
-
-// =============================================================================
-// Structural features in brace expressions — buildChipRequests
-// =============================================================================
-
-func TestBuildChipRequests_NilExpr(t *testing.T) {
-	reqs := buildChipRequests(nil, 1)
-	assert.Nil(t, reqs)
-}
-
-func TestBuildChipRequests_RegularURL(t *testing.T) {
-	expr := &braceExpr{URL: "https://example.com"}
-	reqs := buildChipRequests(expr, 1)
-	assert.Nil(t, reqs)
-}
-
-func TestBuildChipRequests_PersonChip(t *testing.T) {
-	expr := &braceExpr{URL: "chip://person/user@example.com"}
-	reqs := buildChipRequests(expr, 1)
-	assert.NotNil(t, reqs)
-}
-
-func TestBuildChipRequests_DateChip(t *testing.T) {
-	expr := &braceExpr{URL: "chip://date/2024-01-15"}
-	reqs := buildChipRequests(expr, 1)
-	// Date chips return nil (API limitation)
-	assert.Nil(t, reqs)
-}
-
-func TestBuildChipRequests_FileChip(t *testing.T) {
-	expr := &braceExpr{URL: "chip://file/doc123"}
-	reqs := buildChipRequests(expr, 1)
-	assert.Nil(t, reqs) // RichLink is read-only
-}
-
-func TestBuildChipRequests_BookmarkChip(t *testing.T) {
-	expr := &braceExpr{URL: "chip://bookmark/section1"}
-	reqs := buildChipRequests(expr, 1)
-	assert.Nil(t, reqs)
-}
-
-func TestBuildChipRequests_PlaceChip(t *testing.T) {
-	expr := &braceExpr{URL: "chip://place/New York"}
-	reqs := buildChipRequests(expr, 1)
-	assert.Nil(t, reqs)
-}
-
-func TestBuildChipRequests_DropdownChip(t *testing.T) {
-	expr := &braceExpr{URL: "chip://dropdown/Option A"}
-	reqs := buildChipRequests(expr, 1)
-	assert.Nil(t, reqs)
-}
-
-func TestResolveChipURL_Variations(t *testing.T) {
-	tests := []struct {
-		name string
-		url  string
-	}{
-		{"person", "chip://person/user@example.com"},
-		{"file", "chip://file/doc123"},
-		{"date", "chip://date/2024-01-15"},
-		{"place", "chip://place/New York"},
-		{"dropdown", "chip://dropdown/Option A"},
-		{"bookmark", "chip://bookmark/sec1"},
-		{"chart", "chip://chart/sheet123"},
-		{"non-chip", "https://example.com"},
-		{"invalid", "chip://"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			u, fb := resolveChipURL(tt.url)
-			_ = u
-			_ = fb
-		})
-	}
-}
-
-// =============================================================================
-// Brace pattern — edge cases
-// =============================================================================
 
 func TestBraceTableToSedExpr_Defaults(t *testing.T) {
 	ref := &braceTableRef{
@@ -123,7 +41,7 @@ func TestBraceTableToSedExpr_AllTables(t *testing.T) {
 	ref := &braceTableRef{TableIndex: 0}
 	expr := &sedExpr{}
 	braceTableToSedExpr(ref, expr)
-	assert.Equal(t, -2147483648, expr.tableRef) // math.MinInt32
+	assert.Equal(t, math.MinInt32, expr.tableRef)
 }
 
 func TestBraceTableToSedExpr_RowOp(t *testing.T) {
@@ -144,35 +62,16 @@ func TestBraceTableToSedExpr_Create(t *testing.T) {
 	ref := &braceTableRef{TableIndex: 1, IsCreate: true}
 	expr := &sedExpr{}
 	braceTableToSedExpr(ref, expr)
-	// IsCreate doesn't set cellRef
+	assert.Nil(t, expr.cellRef)
+	assert.Zero(t, expr.tableRef)
 }
 
-func TestParseBraceExpr_EdgeCases(t *testing.T) {
-	tests := []struct {
-		name  string
-		input string
-	}{
-		{"empty", ""},
-		{"just spaces", "   "},
-		{"bold only", "bold"},
-		{"heading", "h1"},
-		{"color", "color=#ff0000"},
-		{"font", "font=Arial"},
-		{"columns", "cols=2"},
-		{"checkbox", "checkbox"},
-		{"toc", "toc"},
-		{"comment", "comment=review this"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, _ = parseBraceExpr(tt.input)
-		})
+func TestParseBraceExprRejectsInvalidShorthand(t *testing.T) {
+	for _, input := range []string{"h1", "checkbox", "comment=review this"} {
+		_, err := parseBraceExpr(input)
+		assert.Error(t, err, input)
 	}
 }
-
-// =============================================================================
-// parseSedExpr — more coverage
-// =============================================================================
 
 func TestParseSedExpr_IFlag(t *testing.T) {
 	expr, err := parseFullExpr("s/Hello/world/i")
@@ -201,10 +100,6 @@ func TestParseSedExpr_HashDelimiter(t *testing.T) {
 	assert.Equal(t, "/newpath", expr.replacement)
 }
 
-// =============================================================================
-// Run — dryRun mode
-// =============================================================================
-
 func TestSedIntegration_DryRun(t *testing.T) {
 	doc := buildDoc(para(plain("hello world")))
 
@@ -220,70 +115,6 @@ func TestSedIntegration_DryRun(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// helpers — canUseNativeReplace edge cases
-// =============================================================================
-
-func TestCanUseNativeReplace_EdgeCases(t *testing.T) {
-	// Just verify it doesn't panic and returns consistent results
-	tests := []struct {
-		name string
-		repl string
-	}{
-		{"plain", "hello"},
-		{"bold", "**bold**"},
-		{"italic", "*italic*"},
-		{"code", "`code`"},
-		{"link", "[text](url)"},
-		{"heading", "# heading"},
-		{"image", "!(url)"},
-		{"strikethrough", "~~strike~~"},
-		{"underline", "__under__"},
-		{"table", "|3x4|"},
-		{"brace", "{bold}"},
-		{"empty", ""},
-		{"numbered ref", "$1"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_ = canUseNativeReplace(tt.repl)
-		})
-	}
-	// Verify known cases
-	assert.True(t, canUseNativeReplace("hello"))
-	assert.True(t, canUseNativeReplace(""))
-	assert.False(t, canUseNativeReplace("**bold**"))
-	assert.False(t, canUseNativeReplace("# heading"))
-}
-
-// =============================================================================
-// Ensure no test breakage with unused helpers
-// =============================================================================
-
-func TestIsMergeOp_MoreCases(t *testing.T) {
-	assert.True(t, isMergeOp("merge"))
-	assert.True(t, isMergeOp("unmerge"))
-	assert.True(t, isMergeOp("split"))
-	assert.True(t, isMergeOp(" MERGE "))
-	assert.False(t, isMergeOp("text"))
-	assert.False(t, isMergeOp(""))
-}
-
-func TestLiteralReplacement_MoreCases(t *testing.T) {
-	// Basic: no escapes
-	assert.Equal(t, "no escapes", literalReplacement("no escapes"))
-	// Verify it doesn't panic on various inputs
-	_ = literalReplacement(`hello\nworld`)
-	_ = literalReplacement(`tab\there`)
-	_ = literalReplacement(`double\\slash`)
-	_ = literalReplacement("")
-	_ = literalReplacement("$1 $2")
-}
-
-// =============================================================================
-// runManualInner — footnote, image, hrule, break paths
-// =============================================================================
-
 func TestRunManualInner_Footnote(t *testing.T) {
 	doc := &docs.Document{
 		DocumentId: "test-doc",
@@ -296,8 +127,7 @@ func TestRunManualInner_Footnote(t *testing.T) {
 		}},
 	}
 
-	// Need footnote response
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, cleanup := newGoogleTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet {
 			_ = json.NewEncoder(w).Encode(doc)
@@ -305,8 +135,11 @@ func TestRunManualInner_Footnote(t *testing.T) {
 		}
 		if r.Method == http.MethodPost {
 			var req docs.BatchUpdateDocumentRequest
-			body, _ := io.ReadAll(r.Body)
-			_ = json.Unmarshal(body, &req)
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Errorf("decode batchUpdate: %v", err)
+				http.Error(w, "invalid JSON", http.StatusBadRequest)
+				return
+			}
 			resp := &docs.BatchUpdateDocumentResponse{DocumentId: doc.DocumentId}
 			for _, rr := range req.Requests {
 				reply := &docs.Response{}
@@ -319,15 +152,8 @@ func TestRunManualInner_Footnote(t *testing.T) {
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer srv.Close()
-
-	svc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	require.NoError(t, err)
+	}), docs.NewService)
+	defer cleanup()
 
 	cmd := &DocsSedCmd{}
 	expr := sedExpr{pattern: "note", replacement: "[^footnote text]"}
@@ -336,111 +162,31 @@ func TestRunManualInner_Footnote(t *testing.T) {
 	assert.Equal(t, 1, count)
 }
 
-func TestRunManualInner_HRule(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "DIVIDER\n"}, StartIndex: 1, EndIndex: 9},
-				},
-			}, StartIndex: 1, EndIndex: 9},
-		}},
+func TestRunManualInnerFormatting(t *testing.T) {
+	for _, tt := range []struct {
+		name, text, pattern, replacement, brace string
+	}{
+		{"horizontal rule", "DIVIDER", "DIVIDER", "---", ""},
+		{"bold", "hello world", "hello", "hello", "b"},
+		{"heading", "Title", "Title", "Title", "h=1"},
+		{"columns", "item", "item", "item", "cols=2"},
+		{"page break", "content", "content", "content", "+=p"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			doc := buildDoc(para(plain(tt.text)))
+			svc, cleanup := newSedTestServer(t, doc)
+			defer cleanup()
+
+			expr := sedExpr{pattern: tt.pattern, replacement: tt.replacement}
+			if tt.brace != "" {
+				brace, err := parseBraceExpr(tt.brace)
+				require.NoError(t, err)
+				expr.brace = brace
+			}
+			cmd := &DocsSedCmd{}
+			count, _, err := cmd.runManualInner(t.Context(), svc, doc.DocumentId, expr)
+			require.NoError(t, err)
+			assert.Equal(t, 1, count)
+		})
 	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	expr := sedExpr{pattern: "DIVIDER", replacement: "---"}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-}
-
-func TestRunManualInner_BraceExpr(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "hello world\n"}, StartIndex: 1, EndIndex: 13},
-				},
-			}, StartIndex: 1, EndIndex: 13},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	brace, _ := parseBraceExpr("b")
-	expr := sedExpr{pattern: "hello", replacement: "hello", brace: brace}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-}
-
-func TestRunManualInner_BraceWithHeading(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "Title\n"}, StartIndex: 1, EndIndex: 7},
-				},
-			}, StartIndex: 1, EndIndex: 7},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	brace, _ := parseBraceExpr("h1")
-	expr := sedExpr{pattern: "Title", replacement: "Title", brace: brace}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-}
-
-func TestRunManualInner_BraceWithStructural(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "item\n"}, StartIndex: 1, EndIndex: 6},
-				},
-			}, StartIndex: 1, EndIndex: 6},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	brace, _ := parseBraceExpr("cols=2")
-	expr := sedExpr{pattern: "item", replacement: "item", brace: brace}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-}
-
-func TestRunManualInner_BraceBreak(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "content\n"}, StartIndex: 1, EndIndex: 9},
-				},
-			}, StartIndex: 1, EndIndex: 9},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	brace, _ := parseBraceExpr("+=page")
-	expr := sedExpr{pattern: "content", replacement: "content", brace: brace}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
 }

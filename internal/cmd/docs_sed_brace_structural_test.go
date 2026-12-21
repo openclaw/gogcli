@@ -130,112 +130,24 @@ func TestBuildBookmarkRequest_NilExpr(t *testing.T) {
 	assert.Nil(t, reqs)
 }
 
-func TestParseChipURI(t *testing.T) {
-	tests := []struct {
-		name     string
-		uri      string
-		wantType ChipType
-		wantVal  string
-		wantOpts []string
-	}{
-		{"person chip", "chip://person/test@example.com", ChipTypePerson, "test@example.com", nil},
-		{"date chip", "chip://date/2026-03-15", ChipTypeDate, "2026-03-15", nil},
-		{"file chip", "chip://file/abc123", ChipTypeFile, "abc123", nil},
-		{"place chip", "chip://place/Orlando, FL", ChipTypePlace, "Orlando, FL", nil},
-		{"dropdown chip", "chip://dropdown/Draft|Review|Done", ChipTypeDropdown, "Draft|Review|Done", []string{"Draft", "Review", "Done"}},
-		{"chart chip", "chip://chart/sheet123/0", ChipTypeChart, "sheet123/0", nil},
-		{"bookmark chip", "chip://bookmark/section-1", ChipTypeBookmark, "section-1", nil},
+func TestBuildChipRequests(t *testing.T) {
+	for _, uri := range []string{"chip://person/test@example.com", "chip://PeRsOn/test@example.com"} {
+		reqs := buildChipRequests(&braceExpr{URL: uri}, 10)
+		require.Len(t, reqs, 1)
+		person := reqs[0].InsertPerson
+		require.NotNil(t, person)
+		assert.Equal(t, "test@example.com", person.PersonProperties.Email)
+		assert.Equal(t, int64(10), person.Location.Index)
 	}
 
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			spec := parseChipURI(tt.uri)
-			require.NotNil(t, spec)
-			assert.Equal(t, tt.wantType, spec.Type)
-			assert.Equal(t, tt.wantVal, spec.Value)
-			if tt.wantOpts != nil {
-				assert.Equal(t, tt.wantOpts, spec.Options)
-			}
-		})
+	for _, uri := range []string{
+		"", "https://example.com", "CHIP://person/test@example.com",
+		"chip://", "chip://person", "chip://person/", "chip://unknown/value",
+		"chip://date/2026-03-15", "chip://file/doc123", "chip://place/Orlando",
+		"chip://dropdown/A|B|C", "chip://chart/sheet/0", "chip://bookmark/section1",
+	} {
+		assert.Nil(t, buildChipRequests(&braceExpr{URL: uri}, 10), uri)
 	}
-}
-
-func TestParseChipURI_Invalid(t *testing.T) {
-	tests := []struct {
-		name string
-		uri  string
-	}{
-		{"not chip scheme", "https://example.com"},
-		{"no path", "chip://"},
-		{"only type", "chip://person"},
-		{"unknown type", "chip://unknown/value"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			spec := parseChipURI(tt.uri)
-			assert.Nil(t, spec)
-		})
-	}
-}
-
-func TestBuildPersonChipRequest(t *testing.T) {
-	tests := []struct {
-		name    string
-		email   string
-		index   int64
-		wantLen int
-	}{
-		{"empty email", "", 10, 0},
-		{"valid email", "test@example.com", 10, 1},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			reqs := buildPersonChipRequest(tt.email, tt.index)
-			assert.Len(t, reqs, tt.wantLen)
-
-			if tt.wantLen > 0 {
-				req := reqs[0]
-				require.NotNil(t, req.InsertPerson)
-				assert.Equal(t, tt.email, req.InsertPerson.PersonProperties.Email)
-				assert.Equal(t, tt.index, req.InsertPerson.Location.Index)
-			}
-		})
-	}
-}
-
-func TestBuildChipRequests_Person(t *testing.T) {
-	be := &braceExpr{URL: "chip://person/test@example.com", Indent: indentNotSet}
-	reqs := buildChipRequests(be, 10)
-	require.Len(t, reqs, 1)
-	assert.NotNil(t, reqs[0].InsertPerson)
-	assert.Equal(t, "test@example.com", reqs[0].InsertPerson.PersonProperties.Email)
-}
-
-func TestBuildChipRequests_UnsupportedTypes(t *testing.T) {
-	// These chip types are not supported via batchUpdate API
-	unsupported := []string{
-		"chip://date/2026-03-15",
-		"chip://file/doc123",
-		"chip://place/Orlando",
-		"chip://dropdown/A|B|C",
-		"chip://chart/sheet/0",
-	}
-
-	for _, uri := range unsupported {
-		t.Run(uri, func(t *testing.T) {
-			be := &braceExpr{URL: uri, Indent: indentNotSet}
-			reqs := buildChipRequests(be, 10)
-			assert.Nil(t, reqs, "unsupported chip type should return nil")
-		})
-	}
-}
-
-func TestBuildChipRequests_NonChipURL(t *testing.T) {
-	be := &braceExpr{URL: "https://example.com", Indent: indentNotSet}
-	reqs := buildChipRequests(be, 10)
-	assert.Nil(t, reqs, "non-chip URL should return nil")
 }
 
 func TestHasBraceStructuralFeatures(t *testing.T) {
@@ -262,189 +174,6 @@ func TestHasBraceStructuralFeatures(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			got := hasBraceStructuralFeatures(tt.be)
 			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-func TestParseDate(t *testing.T) {
-	tests := []struct {
-		name      string
-		dateStr   string
-		wantYear  int
-		wantMonth int
-		wantDay   int
-		wantOK    bool
-	}{
-		{"ISO date", "2026-03-15", 2026, 3, 15, true},
-		{"slash date", "2026/03/15", 2026, 3, 15, true},
-		{"US date dash", "03-15-2026", 2026, 3, 15, true},
-		{"US date slash", "03/15/2026", 2026, 3, 15, true},
-		{"long format", "March 15, 2026", 2026, 3, 15, true},
-		{"short format", "Mar 15, 2026", 2026, 3, 15, true},
-		{"invalid", "not-a-date", 0, 0, 0, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			year, month, day, ok := parseDate(tt.dateStr)
-			assert.Equal(t, tt.wantOK, ok)
-			if ok {
-				assert.Equal(t, tt.wantYear, year)
-				assert.Equal(t, tt.wantMonth, month)
-				assert.Equal(t, tt.wantDay, day)
-			}
-		})
-	}
-}
-
-func TestBuildDateFallbackText(t *testing.T) {
-	tests := []struct {
-		name    string
-		dateStr string
-		want    string
-	}{
-		{"ISO date", "2026-03-15", "2026-03-15"},
-		{"long format", "March 15, 2026", "2026-03-15"},
-		{"invalid", "not-a-date", "not-a-date"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := buildDateFallbackText(tt.dateStr)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-func TestResolveChipURL(t *testing.T) {
-	tests := []struct {
-		name         string
-		chipURL      string
-		wantURL      string
-		wantFallback string
-	}{
-		{"regular url", "https://example.com", "https://example.com", ""},
-		{"person chip", "chip://person/test@example.com", "", ""},
-		{"bookmark chip", "chip://bookmark/section-1", "#section-1", ""},
-		{"date chip", "chip://date/2026-03-15", "", "2026-03-15"},
-		{"file chip", "chip://file/doc123", "https://docs.google.com/document/d/doc123", ""},
-		{"place chip", "chip://place/Orlando, FL", "https://maps.google.com/?q=Orlando%2C+FL", "Orlando, FL"},
-		{"dropdown chip", "chip://dropdown/A|B|C", "", "A / B / C"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			url, fallback := resolveChipURL(tt.chipURL)
-			assert.Equal(t, tt.wantURL, url)
-			assert.Equal(t, tt.wantFallback, fallback)
-		})
-	}
-}
-
-func TestGetCheckboxState(t *testing.T) {
-	trueVal := true
-	falseVal := false
-
-	tests := []struct {
-		name string
-		be   *braceExpr
-		want string
-	}{
-		{"nil expr", nil, ""},
-		{"nil check", &braceExpr{Indent: indentNotSet}, ""},
-		{"checked", &braceExpr{Check: &trueVal, Indent: indentNotSet}, "checked"},
-		{"unchecked", &braceExpr{Check: &falseVal, Indent: indentNotSet}, "unchecked"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := getCheckboxState(tt.be)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-func TestStripChipPrefix(t *testing.T) {
-	tests := []struct {
-		name string
-		uri  string
-		want string
-	}{
-		{"person chip", "chip://person/test@example.com", "test@example.com"},
-		{"date chip", "chip://date/2026-03-15", "2026-03-15"},
-		{"regular url", "https://example.com", "https://example.com"},
-		{"no value", "chip://person", "person"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := stripChipPrefix(tt.uri)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-func TestIsPersonChip(t *testing.T) {
-	tests := []struct {
-		name string
-		uri  string
-		want bool
-	}{
-		{"person chip", "chip://person/test@example.com", true},
-		{"date chip", "chip://date/2026-03-15", false},
-		{"regular url", "https://example.com", false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := isPersonChip(tt.uri)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-func TestExtractPersonEmail(t *testing.T) {
-	tests := []struct {
-		name string
-		uri  string
-		want string
-	}{
-		{"valid person chip", "chip://person/test@example.com", "test@example.com"},
-		{"not person chip", "chip://date/2026-03-15", ""},
-		{"regular url", "https://example.com", ""},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			got := extractPersonEmail(tt.uri)
-			assert.Equal(t, tt.want, got)
-		})
-	}
-}
-
-func TestParseChartChip(t *testing.T) {
-	tests := []struct {
-		name      string
-		uri       string
-		wantSheet string
-		wantIndex int
-		wantOK    bool
-	}{
-		{"valid chart", "chip://chart/sheet123/0", "sheet123", 0, true},
-		{"chart index 2", "chip://chart/abc/2", "abc", 2, true},
-		{"not chart", "chip://person/a@b.com", "", 0, false},
-		{"missing index", "chip://chart/sheet", "", 0, false},
-		{"invalid index", "chip://chart/sheet/notanumber", "", 0, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			sheet, idx, ok := parseChartChip(tt.uri)
-			assert.Equal(t, tt.wantOK, ok)
-			if ok {
-				assert.Equal(t, tt.wantSheet, sheet)
-				assert.Equal(t, tt.wantIndex, idx)
-			}
 		})
 	}
 }
