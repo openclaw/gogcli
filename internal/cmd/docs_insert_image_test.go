@@ -89,7 +89,7 @@ func TestDocsInsertImageURLRunSkipsDrive(t *testing.T) {
 	t.Parallel()
 
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -102,8 +102,8 @@ func TestDocsInsertImageURLRunSkipsDrive(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
+
 	driveFactory := func(context.Context, string) (*drive.Service, error) {
 		t.Fatal("URL insertion must not create a Drive service")
 		return nil, errors.New("unexpected Drive service call")

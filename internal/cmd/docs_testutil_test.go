@@ -13,7 +13,6 @@ import (
 
 	"google.golang.org/api/docs/v1"
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/app"
 	"github.com/openclaw/gogcli/internal/ui"
@@ -41,7 +40,7 @@ func newDocsBatchUpdateRecordingTestService(
 	getCalls, includeTabsCalls *int,
 ) *docs.Service {
 	t.Helper()
-	svc, _ := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			if getCalls != nil {
@@ -67,7 +66,7 @@ func newDocsBatchUpdateRecordingTestService(
 		default:
 			http.NotFound(w, r)
 		}
-	}))
+	})
 	return svc
 }
 
@@ -115,7 +114,7 @@ func docsLinkTestParagraph(start int64, url, text string) *docs.StructuralElemen
 
 func newDocsDocumentTestService(t *testing.T, document any, includeTabs *string) *docs.Service {
 	t.Helper()
-	svc, _ := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || !strings.HasPrefix(r.URL.Path, "/v1/documents/") {
 			http.NotFound(w, r)
 			return
@@ -125,24 +124,15 @@ func newDocsDocumentTestService(t *testing.T, document any, includeTabs *string)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(document)
-	}))
+	})
 	return svc
 }
 
-func newDocsServiceForTest(t *testing.T, h http.HandlerFunc) (*docs.Service, func()) {
+func newDocsServiceForTest(t *testing.T, h http.HandlerFunc) *docs.Service {
 	t.Helper()
-
 	srv := httptest.NewServer(h)
 	t.Cleanup(srv.Close)
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
-	return docSvc, func() {} // retained for call-site compat; cleanup is via t.Cleanup
+	return newMockDocsService(t, srv)
 }
 
 func withDocsTestService(ctx context.Context, svc *docs.Service) context.Context {
@@ -236,4 +226,9 @@ func docBodyWithText(text string) map[string]any {
 			},
 		},
 	}
+}
+
+func newMockDocsService(t *testing.T, srv *httptest.Server) *docs.Service {
+	t.Helper()
+	return newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/", docs.NewService)
 }

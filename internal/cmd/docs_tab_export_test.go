@@ -180,7 +180,7 @@ func TestSanitizeFilenameComponent(t *testing.T) {
 }
 
 func TestResolveTabID(t *testing.T) {
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if got := r.URL.Query().Get("includeTabsContent"); got != "true" {
 			t.Fatalf("includeTabsContent = %q, want true", got)
 		}
@@ -189,8 +189,7 @@ func TestResolveTabID(t *testing.T) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(tabExportDocResponse())
-	}))
-	defer cleanup()
+	})
 
 	tests := []struct {
 		query   string

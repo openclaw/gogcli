@@ -20,7 +20,7 @@ type docsAtAnchorRecorder struct {
 func setupDocsAtAnchorTestService(t *testing.T, doc *docs.Document, rec *docsAtAnchorRecorder) *docs.Service {
 	t.Helper()
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			rec.getCalls++
@@ -38,8 +38,7 @@ func setupDocsAtAnchorTestService(t *testing.T, doc *docs.Document, rec *docsAtA
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	t.Cleanup(cleanup)
+	})
 	return docSvc
 }
 

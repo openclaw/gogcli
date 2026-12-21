@@ -105,7 +105,7 @@ func TestDocsTableColumnDeleteAllUsesDescendingDocumentOrder(t *testing.T) {
 		docsTableOpsTestElement(40, "Second", 2),
 	)
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet:
@@ -119,7 +119,6 @@ func TestDocsTableColumnDeleteAllUsesDescendingDocumentOrder(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsTableColumnDeleteCmd{}
 	err := runKong(t, cmd, []string{"doc1", "--table", "*", "--col=-1"}, newDocsTableOpsTestContext(t, docSvc), &RootFlags{Account: "a@b.com"})
@@ -146,7 +145,7 @@ func TestDocsTableRowInsertPopulatesValues(t *testing.T) {
 	after.RevisionId = "rev-2"
 	var batches []docs.BatchUpdateDocumentRequest
 	gets := 0
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet:
@@ -174,7 +173,6 @@ func TestDocsTableRowInsertPopulatesValues(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsTableRowInsertCmd{}
 	err := runKong(t, cmd, []string{
@@ -206,7 +204,7 @@ func TestDocsTableRowInsertValuesRejectsMultipleSelectedTables(t *testing.T) {
 		docsTableOpsTestElement(40, "Second", 2),
 	)
 	postCount := 0
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet {
 			_ = json.NewEncoder(w).Encode(doc)
@@ -217,7 +215,6 @@ func TestDocsTableRowInsertValuesRejectsMultipleSelectedTables(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})
-	defer cleanup()
 
 	cmd := &DocsTableRowInsertCmd{}
 	err := runKong(t, cmd, []string{
@@ -235,7 +232,7 @@ func TestDocsTableRowInsertValuesRejectsVerticalMergeBoundary(t *testing.T) {
 	doc := docsTableOpsTestDocument(docsTableOpsTestElement(5, "Header", 3))
 	doc.Body.Content[0].Table.TableRows[0].TableCells[0].TableCellStyle = &docs.TableCellStyle{RowSpan: 2}
 	postCount := 0
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet {
 			_ = json.NewEncoder(w).Encode(doc)
@@ -246,7 +243,6 @@ func TestDocsTableRowInsertValuesRejectsVerticalMergeBoundary(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})
-	defer cleanup()
 
 	cmd := &DocsTableRowInsertCmd{}
 	err := runKong(t, cmd, []string{
@@ -266,7 +262,7 @@ func TestDocsTableRowInsertValuesRejectsConcurrentRevision(t *testing.T) {
 	after.RevisionId = "rev-collaborator"
 	batchCount := 0
 	gets := 0
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet:
@@ -286,7 +282,6 @@ func TestDocsTableRowInsertValuesRejectsConcurrentRevision(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsTableRowInsertCmd{}
 	err := runKong(t, cmd, []string{
@@ -314,7 +309,7 @@ func TestParseDocsTableRowValuesRejectsNull(t *testing.T) {
 
 func TestExecuteDocsTableRequestsSplitsAtAPICap(t *testing.T) {
 	var batches []docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		var batch docs.BatchUpdateDocumentRequest
 		if err := json.NewDecoder(r.Body).Decode(&batch); err != nil {
@@ -330,7 +325,6 @@ func TestExecuteDocsTableRequestsSplitsAtAPICap(t *testing.T) {
 			WriteControl: &docs.WriteControl{RequiredRevisionId: revisionID},
 		})
 	})
-	defer cleanup()
 
 	requests := make([]*docs.Request, docsBatchUpdateRequestCap+1)
 	for i := range requests {

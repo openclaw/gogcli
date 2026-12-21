@@ -119,7 +119,7 @@ func TestDocsInsertPageBreakCmd_WithTab(t *testing.T) {
 
 	var batchRequests [][]*docs.Request
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			w.Header().Set("Content-Type", "application/json")
@@ -135,8 +135,7 @@ func TestDocsInsertPageBreakCmd_WithTab(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)

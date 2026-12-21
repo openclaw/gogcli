@@ -236,13 +236,13 @@ func newDocsWriteOrphanServices(t *testing.T, doc *docs.Document, comments []*dr
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(&drive.CommentList{Comments: comments})
 	}))
-	docsSvc, _ := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docsSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || r.URL.Path != "/v1/documents/doc1" {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(doc)
-	}))
+	})
 	return driveSvc, docsSvc
 }

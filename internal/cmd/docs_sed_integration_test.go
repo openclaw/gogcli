@@ -97,19 +97,11 @@ func TestRunAddressedSubstituteUsesUTF16AndSkipsTablePreview(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 	ctx := mockDocsContext(t, service)
 	command := &DocsSedCmd{}
 
-	err = command.runAddressedSubstitute(ctx, sedTestUI(), "", document.DocumentId, "", sedExpr{
+	err := command.runAddressedSubstitute(ctx, sedTestUI(), "", document.DocumentId, "", sedExpr{
 		pattern:     "foo",
 		replacement: "bar",
 		addr:        &sedAddress{Start: 1},
@@ -152,17 +144,9 @@ func TestRunTableCellReplaceUsesUTF16Ranges(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
-	err = (&DocsSedCmd{}).runTableCellReplace(
+	err := (&DocsSedCmd{}).runTableCellReplace(
 		mockDocsContext(t, service),
 		sedTestUI(),
 		"",
@@ -199,17 +183,9 @@ func TestRunTableWildcardReplaceExpandsEachCellInReverseOrder(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
-	err = (&DocsSedCmd{}).runTableCellReplace(
+	err := (&DocsSedCmd{}).runTableCellReplace(
 		mockDocsContext(t, service),
 		sedTestUI(),
 		"",
@@ -254,15 +230,7 @@ func TestProcessCellExprsRefetchesBeforeRepeatedCell(t *testing.T) {
 		batchCalls++
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
 	ref := &tableCellRef{tableIndex: 1, row: 1, col: 1}
 	replaced, err := (&DocsSedCmd{}).processCellExprs(
@@ -301,17 +269,9 @@ func TestRunTableCreateUsesUTF16PlaceholderRange(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
-	err = (&DocsSedCmd{}).runTableCreate(
+	err := (&DocsSedCmd{}).runTableCreate(
 		mockDocsContext(t, service),
 		sedTestUI(),
 		"",
@@ -358,17 +318,9 @@ func TestFillTableCellsUsesSharedMarkdownPlan(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
-	err = (&DocsSedCmd{}).fillTableCells(
+	err := (&DocsSedCmd{}).fillTableCells(
 		context.Background(),
 		service,
 		document.DocumentId,
@@ -415,19 +367,11 @@ func TestRunParagraphCommandsUseTopLevelReversePlans(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 	ctx := mockDocsContext(t, service)
 	command := &DocsSedCmd{}
 
-	err = command.runDeleteCommand(ctx, sedTestUI(), "", document.DocumentId, sedExpr{pattern: "match"})
+	err := command.runDeleteCommand(ctx, sedTestUI(), "", document.DocumentId, sedExpr{pattern: "match"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -549,20 +493,12 @@ func TestRunAddressedMutationsUsePlannedRanges(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 	ctx := mockDocsContext(t, service)
 	command := &DocsSedCmd{}
 	ui := sedTestUI()
 
-	err = command.runSingle(ctx, ui, "", document.DocumentId, sedExpr{
+	err := command.runSingle(ctx, ui, "", document.DocumentId, sedExpr{
 		command:     'i',
 		replacement: "before",
 		addr:        &sedAddress{Start: 1},
@@ -624,15 +560,7 @@ func TestRunManualInnerFormatsFinalRangesAfterLengthChanges(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
 	command := &DocsSedCmd{}
 	count, _, err := command.runManualInner(

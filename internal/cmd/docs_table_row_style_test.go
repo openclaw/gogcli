@@ -54,7 +54,7 @@ func TestResolveDocsTableStyleRow(t *testing.T) {
 func TestDocsTableRowStyleRunUsesRevisionAndResolvedRow(t *testing.T) {
 	doc := docsTableOpsTestDocument(docsTableOpsTestElement(5, "Header", 2))
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet:
@@ -68,7 +68,6 @@ func TestDocsTableRowStyleRunUsesRevisionAndResolvedRow(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsTableRowStyleCmd{}
 	err := runKong(t, cmd, []string{

@@ -92,10 +92,9 @@ func TestDocsWriteUpdate_FileInput(t *testing.T) {
 }
 
 func TestDocsWriteUpdate_FileInputErrors(t *testing.T) {
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), docSvc)

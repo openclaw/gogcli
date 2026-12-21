@@ -16,7 +16,7 @@ func TestDocsAddRenameDeleteTab(t *testing.T) {
 	var batchRequests [][]*docs.Request
 	var includeTabsCalls int
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/documents/"):
@@ -48,8 +48,7 @@ func TestDocsAddRenameDeleteTab(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com", Force: true}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -93,11 +92,10 @@ func TestDocsAddRenameDeleteTab(t *testing.T) {
 func TestDocsRenameDeleteTab_NotFound(t *testing.T) {
 	t.Parallel()
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(tabsDocWithEndIndex())
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com", Force: true}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)

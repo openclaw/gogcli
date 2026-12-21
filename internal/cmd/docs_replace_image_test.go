@@ -66,7 +66,7 @@ func TestDocsReplaceImageURLRun(t *testing.T) {
 
 	doc := docsReplaceImageTestDocument()
 	var got docs.BatchUpdateDocumentRequest
-	docsSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docsSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -79,8 +79,7 @@ func TestDocsReplaceImageURLRun(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	driveFactory := func(context.Context, string) (*drive.Service, error) {
 		t.Fatal("URL replacement must not create a Drive service")
@@ -130,7 +129,7 @@ func TestDocsReplaceImageFileUploadAndCleanup(t *testing.T) {
 	}
 
 	var got docs.BatchUpdateDocumentRequest
-	docsSvc, docsCleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docsSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -143,8 +142,7 @@ func TestDocsReplaceImageFileUploadAndCleanup(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer docsCleanup()
+	})
 
 	var uploads, shares, revokes int
 	driveSvc, driveCleanup := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

@@ -44,7 +44,7 @@ func TestDocsWriteUpdate_WithTab(t *testing.T) {
 	var batchRequests [][]*docs.Request
 	var includeTabsCalls int
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(path, ":batchUpdate"):
@@ -68,8 +68,7 @@ func TestDocsWriteUpdate_WithTab(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -121,11 +120,10 @@ func TestDocsWriteUpdate_WithTab(t *testing.T) {
 }
 
 func TestDocsWriteUpdate_WithTab_TabNotFound(t *testing.T) {
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(tabsDocWithEndIndex())
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -144,7 +142,7 @@ func TestDocsWriteUpdate_WithTab_TabNotFound(t *testing.T) {
 func TestDocsEditingCommands_WithTab(t *testing.T) {
 	var batchRequests [][]*docs.Request
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/") {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(tabsDocWithEndIndex())
@@ -164,8 +162,7 @@ func TestDocsEditingCommands_WithTab(t *testing.T) {
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -198,7 +195,7 @@ func TestDocsEditingCommands_WithTab(t *testing.T) {
 }
 
 func TestDocsWriteCmd_DeprecatedTabIDFlag(t *testing.T) {
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(path, ":batchUpdate"):
@@ -210,8 +207,7 @@ func TestDocsWriteCmd_DeprecatedTabIDFlag(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 

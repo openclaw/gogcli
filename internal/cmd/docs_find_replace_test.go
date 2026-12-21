@@ -23,7 +23,7 @@ func newDocsFindReplaceTestContext(t *testing.T, svc *docs.Service) context.Cont
 
 func TestDocsFindReplace_PlainText(t *testing.T) {
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -37,7 +37,6 @@ func TestDocsFindReplace_PlainText(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
@@ -62,7 +61,7 @@ func TestDocsFindReplace_PlainText(t *testing.T) {
 
 func TestDocsFindReplace_FirstEmptyReplacementDeletesOnly(t *testing.T) {
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -76,7 +75,6 @@ func TestDocsFindReplace_FirstEmptyReplacementDeletesOnly(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
@@ -94,7 +92,7 @@ func TestDocsFindReplace_FirstEmptyReplacementDeletesOnly(t *testing.T) {
 
 func TestDocsFindReplace_PlainTextMatchCase(t *testing.T) {
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -109,7 +107,6 @@ func TestDocsFindReplace_PlainTextMatchCase(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
@@ -128,7 +125,7 @@ func TestDocsFindReplace_PlainTextMatchCase(t *testing.T) {
 }
 
 func TestDocsFindReplace_ZeroOccurrences(t *testing.T) {
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -137,7 +134,6 @@ func TestDocsFindReplace_ZeroOccurrences(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
@@ -220,7 +216,7 @@ func TestDocsFindReplace_ContentFile(t *testing.T) {
 	}
 
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -234,7 +230,6 @@ func TestDocsFindReplace_ContentFile(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
@@ -254,7 +249,7 @@ func TestDocsFindReplace_ContentFile_FirstPrintsResolvedReplacement(t *testing.T
 		t.Fatalf("write temp file: %v", err)
 	}
 
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -267,7 +262,6 @@ func TestDocsFindReplace_ContentFile_FirstPrintsResolvedReplacement(t *testing.T
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	var out bytes.Buffer
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, &out, io.Discard), docSvc)
@@ -302,7 +296,7 @@ func TestDocsFindReplace_EmptySearchText(t *testing.T) {
 
 func TestDocsFindReplace_MarkdownMode(t *testing.T) {
 	var batchCalls []docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -346,7 +340,6 @@ func TestDocsFindReplace_MarkdownMode(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
@@ -388,7 +381,7 @@ func TestDocsFindReplace_MarkdownMode(t *testing.T) {
 
 func TestDocsFindReplace_MarkdownExplicitTrailingNewlinePreserved(t *testing.T) {
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -402,7 +395,6 @@ func TestDocsFindReplace_MarkdownExplicitTrailingNewlinePreserved(t *testing.T) 
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	err := runKong(t, &DocsFindReplaceCmd{}, []string{
 		"doc1", "PLACEHOLDER", "**bold**\n", "--format", "markdown", "--first",
@@ -420,7 +412,7 @@ func TestDocsFindReplace_MarkdownExplicitTrailingNewlinePreserved(t *testing.T) 
 
 func TestDocsFindReplace_MarkdownResetsInheritedStylesBeforeLeadingBold(t *testing.T) {
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -434,7 +426,6 @@ func TestDocsFindReplace_MarkdownResetsInheritedStylesBeforeLeadingBold(t *testi
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	replacement := "**Alpha** keeps text. The **Bravo** keeps text."
 	err := runKong(t, &DocsFindReplaceCmd{}, []string{
@@ -473,7 +464,7 @@ func TestDocsFindReplace_MarkdownResetsInheritedParagraphStyle(t *testing.T) {
 		"namedStyleType": "HEADING_2",
 	}
 
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -487,7 +478,6 @@ func TestDocsFindReplace_MarkdownResetsInheritedParagraphStyle(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	replacement := "## New heading\n\nNormal prose.\n\n- bullet one\n- bullet two\n"
 	err := runKong(t, &DocsFindReplaceCmd{}, []string{
@@ -569,7 +559,7 @@ func TestDocsFindReplace_MarkdownBlockPreservesFirstPlainParagraphStyle(t *testi
 				paragraph["bullet"] = tc.bullet
 			}
 
-			docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+			docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 				w.Header().Set("Content-Type", "application/json")
 				switch {
 				case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -583,7 +573,6 @@ func TestDocsFindReplace_MarkdownBlockPreservesFirstPlainParagraphStyle(t *testi
 					http.NotFound(w, r)
 				}
 			})
-			defer cleanup()
 
 			err := runKong(t, &DocsFindReplaceCmd{}, []string{
 				"doc1", "Section", "First paragraph\n\nSecond paragraph", "--format", "markdown", "--first",
@@ -607,7 +596,7 @@ func TestDocsFindReplace_MarkdownBlockPreservesFirstPlainParagraphStyle(t *testi
 
 func TestDocsFindReplace_MarkdownCodeBlockStartsFreshParagraphWhenInline(t *testing.T) {
 	var batchCalls []docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -623,7 +612,6 @@ func TestDocsFindReplace_MarkdownCodeBlockStartsFreshParagraphWhenInline(t *test
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	contentFile := t.TempDir() + "/replacement.md"
 	if err := os.WriteFile(contentFile, []byte("```\nline1\nline2\n```"), 0o600); err != nil {
@@ -667,7 +655,7 @@ func hasTextStyleRequest(reqs []*docs.Request, pred func(*docs.TextStyle) bool) 
 }
 
 func TestDocsFindReplace_MarkdownNoMatch(t *testing.T) {
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/") {
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -703,7 +691,6 @@ func TestDocsFindReplace_MarkdownNoMatch(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
@@ -715,7 +702,7 @@ func TestDocsFindReplace_MarkdownNoMatch(t *testing.T) {
 
 func TestDocsFindReplace_MarkdownReplaceAll_DoesNotLoopOnSelfMatch(t *testing.T) {
 	var batchCalls []docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -733,7 +720,6 @@ func TestDocsFindReplace_MarkdownReplaceAll_DoesNotLoopOnSelfMatch(t *testing.T)
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
@@ -750,7 +736,7 @@ func newDocsFindReplaceImageTestService(t *testing.T) (*docs.Service, *[]docs.Ba
 	t.Helper()
 	batchCalls := &[]docs.BatchUpdateDocumentRequest{}
 	getCount := 0
-	docSvc, _ := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -823,7 +809,7 @@ func TestDocsFindReplace_MarkdownImageFailure_CleansUpPlaceholders(t *testing.T)
 
 	var batchCalls []docs.BatchUpdateDocumentRequest
 	getCount := 0
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -880,7 +866,6 @@ func TestDocsFindReplace_MarkdownImageFailure_CleansUpPlaceholders(t *testing.T)
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
@@ -959,7 +944,7 @@ func TestDocsFindReplace_PinsRevisionId(t *testing.T) {
 	body := docBodyWithText("Replace me here")
 	body["revisionId"] = "rev-abc-123"
 
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -973,7 +958,6 @@ func TestDocsFindReplace_PinsRevisionId(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &DocsFindReplaceCmd{}
