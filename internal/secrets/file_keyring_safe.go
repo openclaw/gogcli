@@ -30,10 +30,6 @@ type fileSafeKeyring struct {
 	dir string
 }
 
-func newFileSafeKeyring(inner keyring.Keyring) keyring.Keyring {
-	return &fileSafeKeyring{inner: inner}
-}
-
 func newFileSafeKeyringIn(inner keyring.Keyring, dir string) keyring.Keyring {
 	return &fileSafeKeyring{inner: inner, dir: dir}
 }

@@ -16,23 +16,23 @@ var (
 	errHomeUnavailable           = errors.New("home unavailable")
 )
 
+func layoutTestUserDirs(goos, home string) UserDirs {
+	return UserDirs{
+		GOOS:      goos,
+		HomeDir:   func() (string, error) { return home, nil },
+		ConfigDir: func() (string, error) { return filepath.Join(home, "system-config"), nil },
+		CacheDir:  func() (string, error) { return filepath.Join(home, "system-cache"), nil },
+	}
+}
+
 func TestResolveLayout(t *testing.T) {
 	t.Parallel()
-
-	userDirs := func(goos, home string) UserDirs {
-		return UserDirs{
-			GOOS:      goos,
-			HomeDir:   func() (string, error) { return home, nil },
-			ConfigDir: func() (string, error) { return filepath.Join(home, "system-config"), nil },
-			CacheDir:  func() (string, error) { return filepath.Join(home, "system-cache"), nil },
-		}
-	}
 
 	t.Run("GOG home splits all roots", func(t *testing.T) {
 		t.Parallel()
 		home := t.TempDir()
 
-		layout, err := ResolveLayout(Env{GOGHome: filepath.Join(home, "gog")}, userDirs("darwin", home))
+		layout, err := ResolveLayout(Env{GOGHome: filepath.Join(home, "gog")}, layoutTestUserDirs("darwin", home))
 		if err != nil {
 			t.Fatalf("ResolveLayout: %v", err)
 		}
@@ -58,7 +58,7 @@ func TestResolveLayout(t *testing.T) {
 		layout, err := ResolveLayout(Env{
 			GOGHome:    filepath.Join(home, "gog"),
 			GOGDataDir: data,
-		}, userDirs("darwin", home))
+		}, layoutTestUserDirs("darwin", home))
 		if err != nil {
 			t.Fatalf("ResolveLayout: %v", err)
 		}
@@ -77,7 +77,7 @@ func TestResolveLayout(t *testing.T) {
 			XDGCacheHome:  filepath.Join(home, "xdg-cache"),
 		}
 
-		layout, err := ResolveLayout(env, userDirs("linux", home))
+		layout, err := ResolveLayout(env, layoutTestUserDirs("linux", home))
 		if err != nil {
 			t.Fatalf("ResolveLayout: %v", err)
 		}
@@ -96,7 +96,7 @@ func TestResolveLayout(t *testing.T) {
 		layout, err := ResolveLayout(Env{
 			XDGConfigHome: "relative-config",
 			XDGCacheHome:  "relative-cache",
-		}, userDirs("linux", home))
+		}, layoutTestUserDirs("linux", home))
 		if err != nil {
 			t.Fatalf("ResolveLayout: %v", err)
 		}
@@ -111,7 +111,7 @@ func TestResolveLayout(t *testing.T) {
 	t.Run("non-XDG platforms share config default for data and state", func(t *testing.T) {
 		t.Parallel()
 		home := t.TempDir()
-		layout, err := ResolveLayout(Env{}, userDirs("darwin", home))
+		layout, err := ResolveLayout(Env{}, layoutTestUserDirs("darwin", home))
 		if err != nil {
 			t.Fatalf("ResolveLayout: %v", err)
 		}
@@ -127,7 +127,7 @@ func TestResolveLayout(t *testing.T) {
 	t.Run("tilde overrides use injected home", func(t *testing.T) {
 		t.Parallel()
 		home := t.TempDir()
-		layout, err := ResolveLayout(Env{GOGHome: "~/gog"}, userDirs("linux", home))
+		layout, err := ResolveLayout(Env{GOGHome: "~/gog"}, layoutTestUserDirs("linux", home))
 		if err != nil {
 			t.Fatalf("ResolveLayout: %v", err)
 		}
@@ -140,7 +140,7 @@ func TestResolveLayout(t *testing.T) {
 		t.Parallel()
 		home := t.TempDir()
 
-		_, err := ResolveLayout(Env{GOGDataDir: "relative"}, userDirs("linux", home))
+		_, err := ResolveLayout(Env{GOGDataDir: "relative"}, layoutTestUserDirs("linux", home))
 		if err == nil || !strings.Contains(err.Error(), "GOG_DATA_DIR") {
 			t.Fatalf("error = %v", err)
 		}
@@ -299,57 +299,30 @@ func TestResolverValidatesHomeOverrideBeforeKindOverrides(t *testing.T) {
 
 func TestResolveUserConfigBase(t *testing.T) {
 	t.Parallel()
-
-	userDirs := func(goos, home string) UserDirs {
-		return UserDirs{
-			GOOS:      goos,
-			HomeDir:   func() (string, error) { return home, nil },
-			ConfigDir: func() (string, error) { return filepath.Join(home, "system-config"), nil },
-			CacheDir:  func() (string, error) { return filepath.Join(home, "system-cache"), nil },
-		}
+	home := t.TempDir()
+	xdg := filepath.Join(home, "xdg")
+	for _, tc := range []struct {
+		name, goos string
+		env        Env
+		want       string
+	}{
+		{"absolute XDG ignores app override", "darwin", Env{GOGConfigDir: filepath.Join(home, "explicit"), XDGConfigHome: xdg}, xdg},
+		{"Linux default", "linux", Env{}, filepath.Join(home, ".config")},
+		{"platform config", "darwin", Env{}, filepath.Join(home, "system-config")},
+		{"relative XDG ignored", "darwin", Env{XDGConfigHome: "relative"}, filepath.Join(home, "system-config")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			resolver := NewResolver(tc.env, layoutTestUserDirs(tc.goos, home))
+			got, err := resolver.UserConfigBase()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("UserConfigBase() = %q, want %q", got, tc.want)
+			}
+		})
 	}
-
-	t.Run("absolute XDG ignores app override", func(t *testing.T) {
-		t.Parallel()
-		home := t.TempDir()
-		xdg := filepath.Join(home, "xdg")
-		got, err := resolveUserConfigBase(Env{
-			GOGConfigDir:  filepath.Join(home, "explicit"),
-			XDGConfigHome: xdg,
-		}, userDirs("darwin", home))
-		if err != nil {
-			t.Fatalf("resolve: %v", err)
-		}
-		if got != xdg {
-			t.Fatalf("got %q, want %q", got, xdg)
-		}
-	})
-
-	t.Run("Linux default", func(t *testing.T) {
-		t.Parallel()
-		home := t.TempDir()
-		got, err := resolveUserConfigBase(Env{}, userDirs("linux", home))
-		if err != nil {
-			t.Fatalf("resolve: %v", err)
-		}
-		want := filepath.Join(home, ".config")
-		if got != want {
-			t.Fatalf("got %q, want %q", got, want)
-		}
-	})
-
-	t.Run("platform config", func(t *testing.T) {
-		t.Parallel()
-		home := t.TempDir()
-		got, err := resolveUserConfigBase(Env{}, userDirs("darwin", home))
-		if err != nil {
-			t.Fatalf("resolve: %v", err)
-		}
-		want := filepath.Join(home, "system-config")
-		if got != want {
-			t.Fatalf("got %q, want %q", got, want)
-		}
-	})
 }
 
 func TestResolverUserConfigBaseSharesCapturedUserDirs(t *testing.T) {

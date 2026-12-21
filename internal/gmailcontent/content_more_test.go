@@ -335,19 +335,6 @@ func TestMimeTypeMatches(t *testing.T) {
 	}
 }
 
-func TestDecodeBase64URL_Padded(t *testing.T) {
-	encoded := base64.URLEncoding.EncodeToString([]byte("hello"))
-
-	decoded, err := decodeBase64URL(encoded)
-	if err != nil {
-		t.Fatalf("decodeBase64URL: %v", err)
-	}
-
-	if decoded != "hello" {
-		t.Fatalf("unexpected decode: %q", decoded)
-	}
-}
-
 func TestContentHelpersNilAndMalformedMIME(t *testing.T) {
 	if BestBodyText(nil) != "" {
 		t.Fatalf("expected empty body")

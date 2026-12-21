@@ -1,6 +1,7 @@
 package gmailcontent
 
 import (
+	"bytes"
 	"encoding/base64"
 	"testing"
 
@@ -35,27 +36,23 @@ func TestBestBodyText_MimeTypeWithParams(t *testing.T) {
 	}
 }
 
-func TestDecodeBase64URL(t *testing.T) {
-	got, err := decodeBase64URL(base64.RawURLEncoding.EncodeToString([]byte("ok")))
-	if err != nil {
-		t.Fatalf("err: %v", err)
+func TestDecodeBase64URLBytes(t *testing.T) {
+	// The first two bytes distinguish the URL and standard alphabets.
+	want := []byte{0xfb, 0xff}
+
+	for _, encoded := range []string{"-_8", "-_8=", "+/8", "+/8="} {
+		got, err := DecodeBase64URLBytes(encoded)
+		if err != nil {
+			t.Fatalf("decode %q: %v", encoded, err)
+		}
+
+		if !bytes.Equal(got, want) {
+			t.Errorf("decode %q = %x, want %x", encoded, got, want)
+		}
 	}
 
-	if got != "ok" {
-		t.Fatalf("unexpected: %q", got)
-	}
-
-	got, err = decodeBase64URL(base64.URLEncoding.EncodeToString([]byte("ok")))
-	if err != nil {
-		t.Fatalf("err padded: %v", err)
-	}
-
-	if got != "ok" {
-		t.Fatalf("unexpected padded: %q", got)
-	}
-
-	if _, err := decodeBase64URL("!!!"); err == nil {
-		t.Fatalf("expected error")
+	if _, err := DecodeBase64URLBytes("!!!"); err == nil {
+		t.Fatal("expected error for invalid input")
 	}
 }
 

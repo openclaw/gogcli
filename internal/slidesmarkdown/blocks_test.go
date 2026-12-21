@@ -7,6 +7,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func parseBlocks(body string) []Block {
+	return parseBlocksWithIDs(body, "solid", &blockIDGenerator{})
+}
+
 func TestParseBlocks_Paragraph(t *testing.T) {
 	got := parseBlocks("Hello world.\n")
 	assert.Equal(t, []Block{

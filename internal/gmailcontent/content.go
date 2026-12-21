@@ -455,12 +455,3 @@ func DecodeBase64URLBytes(value string) ([]byte, error) {
 
 	return decoded, nil
 }
-
-func decodeBase64URL(value string) (string, error) {
-	decoded, err := DecodeBase64URLBytes(value)
-	if err != nil {
-		return "", err
-	}
-
-	return string(decoded), nil
-}

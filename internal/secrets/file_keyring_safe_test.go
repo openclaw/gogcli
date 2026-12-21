@@ -65,7 +65,7 @@ func TestFileSafeKeyringRoundTripWithFileBackend(t *testing.T) {
 		t.Fatalf("open file keyring: %v", err)
 	}
 
-	ring := newFileSafeKeyring(inner)
+	ring := newFileSafeKeyringIn(inner, "")
 	key := "token:default:user@example.com"
 
 	if setErr := ring.Set(keyring.Item{Key: key, Data: []byte("secret")}); setErr != nil {
@@ -114,7 +114,7 @@ func TestFileSafeKeyringRoundTripWithFileBackend(t *testing.T) {
 
 func TestFileSafeKeyringReadsAndRemovesLegacyRawKeys(t *testing.T) {
 	inner := keyring.NewArrayKeyring(nil)
-	ring := newFileSafeKeyring(inner)
+	ring := newFileSafeKeyringIn(inner, "")
 	key := "token:default:user@example.com"
 
 	if err := inner.Set(keyring.Item{Key: key, Data: []byte("legacy")}); err != nil {
@@ -166,14 +166,14 @@ func TestFileSafeKeyringReadsAndRemovesLegacyRawKeys(t *testing.T) {
 
 func TestFileSafeKeyringRemoveReportsLegacyDeleteError(t *testing.T) {
 	key := "token:default:user@example.com"
-	ring := newFileSafeKeyring(&legacyRemoveErrorKeyring{
+	ring := newFileSafeKeyringIn(&legacyRemoveErrorKeyring{
 		key: key,
 		items: map[string]keyring.Item{
 			fileSafeKey(key): {Key: fileSafeKey(key), Data: []byte("encoded")},
 			key:              {Key: key, Data: []byte("legacy")},
 		},
 		err: errLegacyRemoveFailed,
-	})
+	}, "")
 
 	err := ring.Remove(key)
 	if !errors.Is(err, errLegacyRemoveFailed) {
@@ -196,7 +196,7 @@ func TestFileSafeKeyringTreatsInvalidLegacyFilenameAsNotFound(t *testing.T) {
 
 	t.Cleanup(func() { isInvalidFileKeyError = orig })
 
-	ring := newFileSafeKeyring(&invalidFilenameKeyring{})
+	ring := newFileSafeKeyringIn(&invalidFilenameKeyring{}, "")
 	if _, err := ring.Get("token:default:user@example.com"); !errors.Is(err, keyring.ErrKeyNotFound) {
 		t.Fatalf("expected not found for invalid legacy filename, got %v", err)
 	}
