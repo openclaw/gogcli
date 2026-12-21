@@ -2,6 +2,8 @@
 
 ## 0.50.1 - Unreleased
 
+- Development: use the small AWS Crabbox class and automatic root disk sizing for routine checks.
+
 ## 0.50.0 - 2026-12-21
 
 **Highlights:** Prevent duplicate Gmail sends after server errors, request mailbox access without settings permissions, and sort Chat spaces by recent activity. This release also includes Go and Node.js security fixes.

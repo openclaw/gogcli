@@ -1,6 +1,6 @@
 profile: gogcli-check
 provider: aws
-class: standard
+class: small
 capacity:
   market: spot
   strategy: most-available
@@ -24,7 +24,6 @@ actions:
   ephemeral: true
 aws:
   region: eu-west-1
-  rootGB: 400
 sync:
   delete: true
   checksum: false
