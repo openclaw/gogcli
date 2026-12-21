@@ -2,6 +2,8 @@
 
 ## 0.50.1 - Unreleased
 
+- Wait seven days before Dependabot proposes new Go module and GitHub Actions versions.
+
 - Development: use the small AWS Crabbox class and automatic root disk sizing for routine checks.
 
 ## 0.50.0 - 2026-12-21
