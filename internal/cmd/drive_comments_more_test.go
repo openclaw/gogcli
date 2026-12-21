@@ -1,19 +1,14 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 )
 
 func TestDriveCommentsGetUpdateDeleteReply(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/drive/v3")
 		switch {
 		case r.Method == http.MethodGet && path == "/files/file1/comments":
@@ -86,16 +81,7 @@ func TestDriveCommentsGetUpdateDeleteReply(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	getResult := executeWithDriveTestService(t, []string{"--json", "--account", "a@b.com", "drive", "comments", "get", "file1", "c1"}, svc)
 	if getResult.err != nil {

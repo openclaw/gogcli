@@ -1,7 +1,6 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,9 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 )
 
 type fakeDriveCommands struct {
@@ -214,14 +210,7 @@ func newFakeDriveCommands(t *testing.T) *fakeDriveCommands {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	run := func(args ...string) string {
 		t.Helper()

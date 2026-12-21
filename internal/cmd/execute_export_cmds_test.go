@@ -6,18 +6,16 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 )
 
 func TestExecute_SheetsExport_DefaultXLSX(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.NotFound(w, r)
 			return
@@ -29,16 +27,7 @@ func TestExecute_SheetsExport_DefaultXLSX(t *testing.T) {
 			"mimeType": "application/vnd.google-apps.spreadsheet",
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	var gotMime string
 	export := func(_ context.Context, _ *drive.Service, fileID string, mimeType string) (*http.Response, error) {
@@ -76,7 +65,7 @@ func TestExecute_SheetsExport_DefaultXLSX(t *testing.T) {
 }
 
 func TestExecute_DocsExport_DOCX(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.NotFound(w, r)
 			return
@@ -88,16 +77,7 @@ func TestExecute_DocsExport_DOCX(t *testing.T) {
 			"mimeType": "application/vnd.google-apps.document",
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	var gotMime string
 	export := func(_ context.Context, _ *drive.Service, fileID string, mimeType string) (*http.Response, error) {
@@ -131,7 +111,7 @@ func TestExecute_DocsExport_DOCX(t *testing.T) {
 }
 
 func TestExecute_SlidesExport_DefaultPPTX(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.NotFound(w, r)
 			return
@@ -143,16 +123,7 @@ func TestExecute_SlidesExport_DefaultPPTX(t *testing.T) {
 			"mimeType": "application/vnd.google-apps.presentation",
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	var gotMime string
 	export := func(_ context.Context, _ *drive.Service, fileID string, mimeType string) (*http.Response, error) {
@@ -186,7 +157,7 @@ func TestExecute_SlidesExport_DefaultPPTX(t *testing.T) {
 }
 
 func TestExecute_DocsExport_RejectsNonDoc(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
 			http.NotFound(w, r)
 			return
@@ -198,16 +169,7 @@ func TestExecute_DocsExport_RejectsNonDoc(t *testing.T) {
 			"mimeType": "application/vnd.google-apps.spreadsheet",
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	called := false
 	export := func(context.Context, *drive.Service, string, string) (*http.Response, error) {

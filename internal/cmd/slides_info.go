@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
 
+	"google.golang.org/api/drive/v3"
 	"google.golang.org/api/slides/v1"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
@@ -46,12 +48,58 @@ type slidesLayoutInfo struct {
 	MasterObjectID string `json:"masterObjectId,omitempty"`
 }
 
+func loadSlidesDriveFile(ctx context.Context, flags *RootFlags, id string) (*drive.File, error) {
+	account, err := requireAccount(flags)
+	if err != nil {
+		return nil, err
+	}
+
+	id = normalizeGoogleID(strings.TrimSpace(id))
+	if id == "" {
+		return nil, usage("empty presentationId")
+	}
+	svc, err := driveService(ctx, account)
+	if err != nil {
+		return nil, err
+	}
+
+	f, err := svc.Files.Get(id).
+		SupportsAllDrives(true).
+		Fields("id, name, mimeType, size, createdTime, modifiedTime, webViewLink, parents").
+		Context(ctx).
+		Do()
+	if err != nil {
+		return nil, err
+	}
+	if f == nil {
+		return nil, errors.New("file not found")
+	}
+	if f.MimeType != driveMimeGoogleSlides {
+		return nil, fmt.Errorf("file is not a Google Slides presentation (mimeType=%q)", f.MimeType)
+	}
+	return f, nil
+}
+
+func writeSlidesDriveFile(u *ui.UI, f *drive.File) {
+	u.Out().Linef("id\t%s", f.Id)
+	u.Out().Linef("name\t%s", f.Name)
+	u.Out().Linef("mime\t%s", f.MimeType)
+	if f.WebViewLink != "" {
+		u.Out().Linef("link\t%s", f.WebViewLink)
+	}
+	if f.CreatedTime != "" {
+		u.Out().Linef("created\t%s", f.CreatedTime)
+	}
+	if f.ModifiedTime != "" {
+		u.Out().Linef("modified\t%s", f.ModifiedTime)
+	}
+	if len(f.Parents) > 0 {
+		u.Out().Linef("parents\t%s", strings.Join(f.Parents, ","))
+	}
+}
+
 func (c *SlidesInfoCmd) Run(ctx context.Context, flags *RootFlags) error {
-	file, err := loadInfoViaDrive(ctx, flags, infoViaDriveOptions{
-		ArgName:      "presentationId",
-		ExpectedMime: "application/vnd.google-apps.presentation",
-		KindLabel:    "Google Slides presentation",
-	}, c.PresentationID)
+	file, err := loadSlidesDriveFile(ctx, flags, c.PresentationID)
 	if err != nil {
 		return err
 	}
@@ -79,10 +127,8 @@ func (c *SlidesInfoCmd) Run(ctx context.Context, flags *RootFlags) error {
 			"presentation": info,
 		})
 	}
-	if err := writeInfoViaDrive(ctx, file); err != nil {
-		return err
-	}
 	u := ui.FromContext(ctx)
+	writeSlidesDriveFile(u, file)
 	if info.Title != "" && info.Title != file.Name {
 		u.Out().Linef("slidesTitle\t%s", info.Title)
 	}

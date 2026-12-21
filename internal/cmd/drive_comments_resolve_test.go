@@ -10,9 +10,6 @@ import (
 	"sync"
 	"testing"
 
-	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
-
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
@@ -67,20 +64,6 @@ func newResolveTestServer(t *testing.T) (*httptest.Server, *replyCapture) {
 	return srv, rc
 }
 
-func driveServiceFromResolveServer(t *testing.T, srv *httptest.Server) *drive.Service {
-	t.Helper()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-	return svc
-}
-
 // TestDriveCommentsReply_WithActionResolve verifies that
 // `drive comments reply --action=resolve` sends action="resolve" in the
 // outgoing replies.create request body alongside the reply content, and that
@@ -88,7 +71,7 @@ func driveServiceFromResolveServer(t *testing.T, srv *httptest.Server) *drive.Se
 func TestDriveCommentsReply_WithActionResolve(t *testing.T) {
 	srv, rc := newResolveTestServer(t)
 	defer srv.Close()
-	svc := driveServiceFromResolveServer(t, srv)
+	svc := driveServiceFromServer(t, srv)
 
 	result := executeWithDriveTestService(t, []string{"--json", "--account", "a@b.com", "drive", "comments", "reply", "file1", "c1", "Resolving with context", "--action", "resolve"}, svc)
 	if result.err != nil {
@@ -124,7 +107,7 @@ func TestDriveCommentsReply_WithActionResolve(t *testing.T) {
 func TestDriveCommentsReply_WithActionReopen(t *testing.T) {
 	srv, rc := newResolveTestServer(t)
 	defer srv.Close()
-	svc := driveServiceFromResolveServer(t, srv)
+	svc := driveServiceFromServer(t, srv)
 
 	result := executeWithDriveTestService(t, []string{"--json", "--account", "a@b.com", "drive", "comments", "reply", "file1", "c1", "Reopening - needs more discussion", "--action", "reopen"}, svc)
 	if result.err != nil {
@@ -151,7 +134,7 @@ func TestDriveCommentsReply_WithActionReopen(t *testing.T) {
 func TestDriveCommentsReply_NoActionUnchanged(t *testing.T) {
 	srv, rc := newResolveTestServer(t)
 	defer srv.Close()
-	svc := driveServiceFromResolveServer(t, srv)
+	svc := driveServiceFromServer(t, srv)
 
 	result := executeWithDriveTestService(t, []string{"--json", "--account", "a@b.com", "drive", "comments", "reply", "file1", "c1", "Just a reply"}, svc)
 	if result.err != nil {
@@ -179,7 +162,7 @@ func TestDriveCommentsReply_NoActionUnchanged(t *testing.T) {
 func TestDriveCommentsResolveCmd_PostsResolveAction(t *testing.T) {
 	srv, rc := newResolveTestServer(t)
 	defer srv.Close()
-	svc := driveServiceFromResolveServer(t, srv)
+	svc := driveServiceFromServer(t, srv)
 
 	result := executeWithDriveTestService(t, []string{"--json", "--account", "a@b.com", "drive", "comments", "resolve", "file1", "c1", "--message", "LGTM"}, svc)
 	if result.err != nil {
@@ -212,7 +195,7 @@ func TestDriveCommentsResolveCmd_PostsResolveAction(t *testing.T) {
 func TestDriveCommentsResolveCmd_NoMessage(t *testing.T) {
 	srv, rc := newResolveTestServer(t)
 	defer srv.Close()
-	svc := driveServiceFromResolveServer(t, srv)
+	svc := driveServiceFromServer(t, srv)
 
 	result := executeWithDriveTestService(t, []string{"--account", "a@b.com", "drive", "comments", "resolve", "file1", "c1"}, svc)
 	if result.err != nil {
@@ -232,7 +215,7 @@ func TestDriveCommentsResolveCmd_NoMessage(t *testing.T) {
 func TestDriveCommentsReopenCmd_PostsReopenAction(t *testing.T) {
 	srv, rc := newResolveTestServer(t)
 	defer srv.Close()
-	svc := driveServiceFromResolveServer(t, srv)
+	svc := driveServiceFromServer(t, srv)
 
 	result := executeWithDriveTestService(t, []string{"--json", "--account", "a@b.com", "drive", "comments", "reopen", "file1", "c1"}, svc)
 	if result.err != nil {
@@ -295,7 +278,7 @@ func TestValidateDriveReplyAction(t *testing.T) {
 // docs surface: the new docs sibling reopen verb posts action="reopen".
 func TestDocsCommentsReopenCmd_PostsReopenAction(t *testing.T) {
 	rc := &replyCapture{}
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/drive/v3")
 		if r.Method == http.MethodPost && path == "/files/doc1/comments/c1/replies" {
 			var body struct {
@@ -318,8 +301,7 @@ func TestDocsCommentsReopenCmd_PostsReopenAction(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-	svc := driveServiceFromResolveServer(t, srv)
+	defer closeDrive()
 
 	result := executeWithDriveTestService(t, []string{"--json", "--account", "a@b.com", "docs", "comments", "reopen", "doc1", "c1", "--message", "still open"}, svc)
 	if result.err != nil {

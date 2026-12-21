@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 )
@@ -45,14 +44,7 @@ func TestDriveGetCmd_TextWithDetailsAndJSON(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	var outBuf bytes.Buffer
@@ -114,14 +106,7 @@ func TestDriveDownloadCmd_GoogleDoc_JSON(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	dest := filepath.Join(t.TempDir(), "out.bin")

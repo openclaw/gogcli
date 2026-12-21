@@ -15,18 +15,22 @@ import (
 )
 
 func TestSlidesInfoCmd_IncludesNativeMetadata(t *testing.T) {
-	driveSvc, closeDrive := newGoogleTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	driveSvc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/files/pres1") {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":       "pres1",
-				"name":     "Deck",
-				"mimeType": "application/vnd.google-apps.presentation",
+				"id":           "pres1",
+				"name":         "Deck",
+				"mimeType":     driveMimeGoogleSlides,
+				"parents":      []string{"folder1", "folder2"},
+				"webViewLink":  "https://example.com/deck",
+				"createdTime":  "2025-12-01T00:00:00Z",
+				"modifiedTime": "2025-12-02T00:00:00Z",
 			})
 			return
 		}
 		http.NotFound(w, r)
-	}), drive.NewService)
+	}))
 	t.Cleanup(closeDrive)
 
 	slidesSvc, closeSlides := newGoogleTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -69,13 +73,13 @@ func TestSlidesInfoCmd_IncludesNativeMetadata(t *testing.T) {
 	require.NoError(t, (&SlidesInfoCmd{PresentationID: "pres1"}).Run(ctx, &RootFlags{Account: "a@b.com"}))
 
 	var result struct {
-		File struct {
-			ID string `json:"id"`
-		} `json:"file"`
+		File         drive.File             `json:"file"`
 		Presentation slidesPresentationInfo `json:"presentation"`
 	}
 	require.NoError(t, json.Unmarshal(out.Bytes(), &result))
-	assert.Equal(t, "pres1", result.File.ID)
+	assert.Equal(t, "pres1", result.File.Id)
+	assert.Equal(t, driveMimeGoogleSlides, result.File.MimeType)
+	assert.Equal(t, []string{"folder1", "folder2"}, result.File.Parents)
 	assert.Equal(t, 2, result.Presentation.SlideCount)
 	require.NotNil(t, result.Presentation.PageSize)
 	assert.InDelta(t, 960, result.Presentation.PageSize.Width, 0.001)
@@ -85,4 +89,26 @@ func TestSlidesInfoCmd_IncludesNativeMetadata(t *testing.T) {
 	assert.Equal(t, "#FF8000", result.Presentation.Masters[0].ThemeColors[0].RGB)
 	require.Len(t, result.Presentation.Layouts, 1)
 	assert.Equal(t, "TITLE_AND_BODY", result.Presentation.Layouts[0].Name)
+
+	out.Reset()
+	ctx = withDriveTestService(newCmdRuntimeOutputContext(t, &out, io.Discard), driveSvc)
+	ctx = withSlidesTestService(ctx, slidesSvc)
+	require.NoError(t, (&SlidesInfoCmd{PresentationID: "pres1"}).Run(ctx, &RootFlags{Account: "a@b.com"}))
+	assert.True(t, strings.HasPrefix(out.String(), strings.Join([]string{
+		"id\tpres1", "name\tDeck", "mime\t" + driveMimeGoogleSlides, "link\thttps://example.com/deck",
+		"created\t2025-12-01T00:00:00Z", "modified\t2025-12-02T00:00:00Z", "parents\tfolder1,folder2",
+		"locale\ten-US", "slides\t2", "",
+	}, "\n")), "unexpected output: %q", out.String())
+}
+
+func TestSlidesInfoRejectsWrongMimeBeforeSlidesRequest(t *testing.T) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "true", r.URL.Query().Get("supportsAllDrives"))
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"id":"id1","mimeType":"application/pdf"}`)
+	}))
+	defer closeDrive()
+	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
+	err := (&SlidesInfoCmd{PresentationID: "id1"}).Run(ctx, &RootFlags{Account: "a@b.com"})
+	require.EqualError(t, err, `file is not a Google Slides presentation (mimeType="application/pdf")`)
 }

@@ -5,12 +5,10 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 
-	"google.golang.org/api/option"
 	"google.golang.org/api/people/v1"
 
 	"github.com/openclaw/gogcli/internal/ui"
@@ -19,17 +17,7 @@ import (
 func newPeopleService(t *testing.T, handler http.HandlerFunc) (*people.Service, func()) {
 	t.Helper()
 
-	srv := httptest.NewServer(handler)
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		srv.Close()
-		t.Fatalf("NewService: %v", err)
-	}
-	return svc, srv.Close
+	return newGoogleTestService(t, handler, people.NewService)
 }
 
 func withStubPeopleServices(ctx context.Context, svc *people.Service) context.Context {

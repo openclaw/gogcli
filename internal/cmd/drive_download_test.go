@@ -5,14 +5,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 )
 
 func TestDownloadDriveFile_RequiresOverwrite(t *testing.T) {
@@ -50,7 +48,7 @@ func TestDownloadDriveFile_RequiresOverwrite(t *testing.T) {
 
 func TestDownloadDriveFile_NonGoogleDoc(t *testing.T) {
 	body := "hello"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Files.Get(...).Download hits /drive/v3/files/{id}?alt=media
 		if !(strings.Contains(r.URL.Path, "/files/") && r.URL.Query().Get("alt") == "media") {
 			http.NotFound(w, r)
@@ -59,16 +57,7 @@ func TestDownloadDriveFile_NonGoogleDoc(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, body)
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	tmp := t.TempDir()
 	dest := filepath.Join(tmp, "file.bin")
@@ -122,7 +111,7 @@ func TestDownloadDriveFile_NonGoogleDocFormatRejected(t *testing.T) {
 
 func TestDownloadDriveFile_GoogleDocExport(t *testing.T) {
 	body := "exported"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Files.Export(...).Download hits /drive/v3/files/{id}/export?mimeType=...
 		if !(strings.Contains(r.URL.Path, "/export") && strings.Contains(r.URL.Path, "/files/")) {
 			http.NotFound(w, r)
@@ -131,16 +120,7 @@ func TestDownloadDriveFile_GoogleDocExport(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, body)
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	tmp := t.TempDir()
 	dest := filepath.Join(tmp, "doc.txt")
