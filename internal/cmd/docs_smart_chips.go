@@ -101,11 +101,7 @@ func (c *DocsInsertFileChipCmd) Run(ctx context.Context, flags *RootFlags) error
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	driveSvc, err := driveService(ctx, account)
+	_, driveSvc, err := requireDriveService(ctx, flags)
 	if err != nil {
 		return err
 	}

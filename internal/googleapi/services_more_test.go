@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,84 +16,76 @@ import (
 	"github.com/openclaw/gogcli/internal/googleauth"
 )
 
+func checkStoredTokenService[T any](t *testing.T, ctx context.Context, newService func(context.Context, string) (*T, error)) {
+	t.Helper()
+
+	svc, err := newService(ctx, "a@b.com")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if svc == nil {
+		t.Fatal("nil service")
+	}
+}
+
 func TestNewServicesWithStoredToken(t *testing.T) {
 	ctx := testClientResolverContext(t)
 
-	if _, err := NewGmail(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewGmail: %v", err)
+	checkStoredTokenService(t, ctx, NewGmail)
+	checkStoredTokenService(t, ctx, NewGmailBatchDelete)
+	checkStoredTokenService(t, ctx, NewDrive)
+	checkStoredTokenService(t, ctx, NewDriveV2)
+	checkStoredTokenService(t, ctx, NewDocs)
+	checkStoredTokenService(t, ctx, NewCalendar)
+	checkStoredTokenService(t, ctx, NewClassroom)
+	checkStoredTokenService(t, ctx, NewChat)
+	checkStoredTokenService(t, ctx, NewSheets)
+	checkStoredTokenService(t, ctx, NewConnectedSheets)
+	checkStoredTokenService(t, ctx, NewConnectedSheetsWriter)
+	checkStoredTokenService(t, ctx, NewTasks)
+	checkStoredTokenService(t, ctx, NewMeet)
+	checkStoredTokenService(t, ctx, NewAnalyticsAdmin)
+	checkStoredTokenService(t, ctx, NewAnalyticsData)
+	checkStoredTokenService(t, ctx, NewSearchConsole)
+	checkStoredTokenService(t, ctx, NewKeep)
+	checkStoredTokenService(t, ctx, NewPeopleContacts)
+	checkStoredTokenService(t, ctx, NewPeopleOtherContacts)
+	checkStoredTokenService(t, ctx, NewPeopleDirectory)
+}
+
+func checkServiceOptionsError[T any](t *testing.T, label string, service googleauth.Service, newService func(context.Context, string) (*T, error)) {
+	t.Helper()
+
+	want, err := googleauth.Scopes(service)
+	if err != nil {
+		t.Fatal(err)
 	}
 
-	if _, err := NewGmailBatchDelete(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewGmailBatchDelete: %v", err)
+	var requested []string
+	ctx := WithAuthDependencies(t.Context(), AuthDependencies{
+		Mode: AuthModeADC,
+		ADCTokenSource: func(_ context.Context, scopes ...string) (oauth2.TokenSource, error) {
+			requested = slices.Clone(scopes)
+			return nil, errCapturedADC
+		},
+	})
+
+	_, err = newService(ctx, "adc")
+	if !errors.Is(err, errCapturedADC) || !strings.HasPrefix(err.Error(), label+" options: ") {
+		t.Errorf("%s error = %v, want labeled options error", label, err)
 	}
 
-	if _, err := NewDrive(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewDrive: %v", err)
+	if !slices.Equal(requested, want) {
+		t.Errorf("%s scopes = %v, want %v", label, requested, want)
 	}
+}
 
-	if _, err := NewDriveV2(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewDriveV2: %v", err)
-	}
-
-	if _, err := NewDocs(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewDocs: %v", err)
-	}
-
-	if _, err := NewCalendar(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewCalendar: %v", err)
-	}
-
-	if _, err := NewClassroom(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewClassroom: %v", err)
-	}
-
-	if _, err := NewChat(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewChat: %v", err)
-	}
-
-	if _, err := NewSheets(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewSheets: %v", err)
-	}
-
-	if _, err := NewConnectedSheets(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewConnectedSheets: %v", err)
-	}
-
-	if _, err := NewConnectedSheetsWriter(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewConnectedSheetsWriter: %v", err)
-	}
-
-	if _, err := NewTasks(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewTasks: %v", err)
-	}
-
-	if _, err := NewAnalyticsAdmin(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewAnalyticsAdmin: %v", err)
-	}
-
-	if _, err := NewAnalyticsData(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewAnalyticsData: %v", err)
-	}
-
-	if _, err := NewSearchConsole(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewSearchConsole: %v", err)
-	}
-
-	if _, err := NewKeep(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewKeep: %v", err)
-	}
-
-	if _, err := NewPeopleContacts(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewPeopleContacts: %v", err)
-	}
-
-	if _, err := NewPeopleOtherContacts(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewPeopleOtherContacts: %v", err)
-	}
-
-	if _, err := NewPeopleDirectory(ctx, "a@b.com"); err != nil {
-		t.Fatalf("NewPeopleDirectory: %v", err)
-	}
+func TestServiceOptionsErrors(t *testing.T) {
+	checkServiceOptionsError(t, "analyticsadmin", googleauth.ServiceAnalytics, NewAnalyticsAdmin)
+	checkServiceOptionsError(t, "analyticsdata", googleauth.ServiceAnalytics, NewAnalyticsData)
+	checkServiceOptionsError(t, "meet", googleauth.ServiceMeet, NewMeet)
+	checkServiceOptionsError(t, "searchconsole", googleauth.ServiceSearchConsole, NewSearchConsole)
 }
 
 func TestNewConnectedSheetsRequestsReadOnlySheetsAndBigQueryScopes(t *testing.T) {

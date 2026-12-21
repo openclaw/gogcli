@@ -53,11 +53,7 @@ func (c *GmailImportCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return fmt.Errorf("%w: Gmail message import is disabled", googleapi.ErrReadOnly)
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := gmailService(ctx, account)
+	_, svc, err := requireGmailService(ctx, flags)
 	if err != nil {
 		return err
 	}
