@@ -34,7 +34,7 @@ func TestSlidesInsertImage_PlacesSizedImageOnExistingSlide(t *testing.T) {
 				"replies":        []any{map[string]any{}},
 			})
 		case strings.Contains(r.URL.Path, "/presentations/pres1") && r.Method == http.MethodGet:
-			_ = json.NewEncoder(w).Encode(slidesPresGetResponse("", false))
+			_ = json.NewEncoder(w).Encode(slidesPresGetResponse(""))
 		default:
 			http.NotFound(w, r)
 		}
@@ -167,7 +167,7 @@ func TestSlidesInsertImage_URLSkipsDrive(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"presentationId": "pres1", "replies": []any{map[string]any{}}})
 		case strings.Contains(r.URL.Path, "/presentations/pres1") && r.Method == http.MethodGet:
-			_ = json.NewEncoder(w).Encode(slidesPresGetResponse("", false))
+			_ = json.NewEncoder(w).Encode(slidesPresGetResponse(""))
 		default:
 			http.NotFound(w, r)
 		}
@@ -252,7 +252,7 @@ func TestSlidesInsertImage_URLDryRunSkipsServices(t *testing.T) {
 func TestSlidesInsertImage_RejectsMissingSlide(t *testing.T) {
 	slidesSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(slidesPresGetResponse("", false))
+		_ = json.NewEncoder(w).Encode(slidesPresGetResponse(""))
 	}))
 	defer slidesSrv.Close()
 	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
@@ -280,7 +280,7 @@ func TestSlidesInsertImage_WarnsWhenCleanupFails(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, ":batchUpdate") && r.Method == http.MethodPost:
 			_ = json.NewEncoder(w).Encode(map[string]any{"presentationId": "pres1", "replies": []any{map[string]any{}}})
 		case strings.Contains(r.URL.Path, "/presentations/pres1") && r.Method == http.MethodGet:
-			_ = json.NewEncoder(w).Encode(slidesPresGetResponse("", false))
+			_ = json.NewEncoder(w).Encode(slidesPresGetResponse(""))
 		default:
 			http.NotFound(w, r)
 		}

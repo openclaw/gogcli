@@ -47,19 +47,25 @@ func resolveSlidesImageSource(localImage, imageURL string) (slidesImageSource, e
 		return slidesImageSource{imageURL: parsed.String()}, nil
 	}
 
-	ext := strings.ToLower(filepath.Ext(localImage))
-	var mimeType string
-	switch ext {
-	case extPNG:
-		mimeType = mimePNG
-	case imageExtJPG, imageExtJPEG:
-		mimeType = imageMimeJPEG
-	case imageExtGIF:
-		mimeType = imageMimeGIF
-	default:
-		return slidesImageSource{}, usagef("unsupported image format %q (use PNG, JPG, or GIF)", ext)
+	mimeType, err := slidesImageMIMEType(localImage)
+	if err != nil {
+		return slidesImageSource{}, err
 	}
 	return slidesImageSource{localPath: localImage, mimeType: mimeType}, nil
+}
+
+func slidesImageMIMEType(localImage string) (string, error) {
+	ext := strings.ToLower(filepath.Ext(localImage))
+	switch ext {
+	case extPNG:
+		return mimePNG, nil
+	case imageExtJPG, imageExtJPEG:
+		return imageMimeJPEG, nil
+	case imageExtGIF:
+		return imageMimeGIF, nil
+	default:
+		return "", usagef("unsupported image format %q (use PNG, JPG, or GIF)", ext)
+	}
 }
 
 func prepareSlidesImageURL(ctx context.Context, account string, source slidesImageSource) (string, func(), error) {
@@ -103,10 +109,7 @@ func prepareSlidesImageURL(ctx context.Context, account string, source slidesIma
 
 func resolveSlidesNotesInput(notes *string, notesFile string) (string, bool, error) {
 	if notesFile != "" {
-		// The caller's Kong field uses type:"existingfile"; this helper only
-		// centralizes the read for the two Slides note commands.
-		//nolint:gosec
-		data, err := os.ReadFile(notesFile)
+		data, err := os.ReadFile(notesFile) //nolint:gosec // Kong validates --notes-file as an existing file.
 		if err != nil {
 			return "", false, fmt.Errorf("read notes file: %w", err)
 		}

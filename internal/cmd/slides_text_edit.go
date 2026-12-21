@@ -301,11 +301,7 @@ func runSlidesTextBatch(ctx context.Context, flags *RootFlags, batchID, op strin
 		return queueErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	slidesSvc, err := slidesService(ctx, account)
+	_, slidesSvc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}
