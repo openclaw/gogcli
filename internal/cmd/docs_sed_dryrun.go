@@ -10,15 +10,15 @@ import (
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
-// runDryRun validates and classifies expressions without making API calls.
-// It prints a summary of each expression's type, validity, and content.
-// No authentication is required since no Google API calls are made.
+const sedImageKind = "image"
+
 func (c *DocsSedCmd) runDryRun(_ context.Context, u *ui.UI, exprs []sedExpr) error {
 	for i, expr := range exprs {
 		kind := classifyExpression(expr)
 
 		valid := "ok"
-		if expr.pattern != "" && expr.pattern != "^" && expr.pattern != "$" && expr.pattern != "^$" {
+		// Image selectors such as !(*) already passed ParseImageReference.
+		if kind != sedImageKind && expr.pattern != "" && expr.pattern != "^" && expr.pattern != "$" && expr.pattern != "^$" {
 			if _, err := expr.compilePattern(); err != nil {
 				valid = fmt.Sprintf("ERROR: %s", err)
 			}
@@ -91,7 +91,7 @@ func classifyExpression(expr sedExpr) string {
 		return "create table"
 	}
 	if docssed.ParseImageReference(expr.pattern) != nil {
-		return "image"
+		return sedImageKind
 	}
 	if expr.pattern == "^" || expr.pattern == "$" || expr.pattern == "^$" {
 		return "positional"
