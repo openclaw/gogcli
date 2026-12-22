@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"encoding/json"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -17,10 +18,28 @@ import (
 	"github.com/openclaw/gogcli/internal/secrets"
 )
 
+func argumentFlagNames(flag *kong.Flag) []string {
+	names := []string{"--" + flag.Name}
+	for _, alias := range flag.Aliases {
+		if len(alias) == 1 {
+			names = append(names, "-"+alias)
+		} else {
+			names = append(names, "--"+alias)
+		}
+	}
+	if flag.Short != 0 {
+		names = append(names, "-"+string(flag.Short))
+	}
+	if negated := negatedFlagName(flag); negated != "" {
+		names = append(names, negated)
+	}
+	return names
+}
+
 func TestArgumentRegistry(t *testing.T) {
 	root := desirePathModel(t).Node
 	var nodes, flags, values, targets, cases int
-	check := func(node *kong.Node, args []string, help, reject bool) {
+	check := func(node *kong.Node, args []string, help, reject bool) []string {
 		t.Helper()
 		cases++
 		got := scanArguments(root, args)
@@ -30,6 +49,7 @@ func TestArgumentRegistry(t *testing.T) {
 		if !help && reject && ExitCode(got.err) != 2 {
 			t.Fatalf("%q: expected usage error, got %v", args, got.err)
 		}
+		return got.args
 	}
 	var walk func(*kong.Node)
 	walk = func(node *kong.Node) {
@@ -42,20 +62,19 @@ func TestArgumentRegistry(t *testing.T) {
 				command = append(command, "fixture")
 			}
 		}
+		reserved := []string{"--unknown-flag"}
+		for parent := node; parent != nil; parent = parent.Parent {
+			for _, flag := range parent.Flags {
+				reserved = append(reserved, argumentFlagNames(flag)...)
+			}
+		}
 		for _, flag := range node.Flags {
 			flags++
-			names := []string{"--" + flag.Name}
-			for _, alias := range flag.Aliases {
-				names = append(names, "--"+alias)
-			}
-			if flag.Short != 0 {
-				names = append(names, "-"+string(flag.Short))
-			}
 			takesValue := !flag.IsBool() && !flag.IsCounter()
 			if takesValue {
 				values++
 			}
-			for _, name := range names {
+			for _, name := range argumentFlagNames(flag) {
 				prefix := append(slices.Clone(command), name)
 				for _, help := range []string{"--help", "-h"} {
 					check(node, append(prefix, help), true, false)
@@ -65,7 +84,23 @@ func TestArgumentRegistry(t *testing.T) {
 					continue
 				}
 				check(node, prefix, false, true)
-				check(node, append(prefix, "--force"), false, true)
+				for _, next := range reserved {
+					if next != "--help" && next != "-h" {
+						check(node, append(prefix, next), false, true)
+					}
+					check(node, append(prefix, next+"=value"), false, true)
+				}
+				for _, value := range []string{"-1.5", "-1001234567", "- first item"} {
+					args := append(slices.Clone(prefix), value)
+					got := check(node, args, false, false)
+					want := name + value
+					if strings.HasPrefix(name, "--") {
+						want = name + "=" + value
+					}
+					if len(got) != len(prefix) || got[len(got)-1] != want {
+						t.Fatalf("%q: lost value, got %q", args, got)
+					}
+				}
 				if !strings.HasPrefix(name, "--") {
 					check(node, append(slices.Clone(command), name+"--json"), false, true)
 				} else {
@@ -161,7 +196,13 @@ func TestArgumentSafetyBeforeDispatch(t *testing.T) {
 		{"<presentationId>", []string{"slides", "add-slide", "--notes-file", "missing.txt"}},
 		{"--account", []string{"docs", "create", "fixture", "--file", "missing.md", "--account="}},
 		{"--parent", []string{"drive", "ls", "--parent=", "--parent", "valid"}},
-		{"--content=VALUE", []string{"docs", "cell-update", "doc1", "--content", "- item"}},
+		{"--content=VALUE", []string{"docs", "cell-update", "doc1", "--content", "--jsn"}},
+		{"--parent", []string{"drive", "ls", "--parent", "--no-all-drives"}},
+		{"--parent", []string{"drive", "ls", "--parent", "--jsn=1"}},
+		{"--parent", []string{"drive", "ls", "--parent", "-a=other"}},
+		{"--title", []string{"forms", "add-question", "fixture", "--title", "-o"}},
+		{"--account", []string{"forms", "add-question", "fixture", "--account", "-o", "First"}},
+		{"--parent", []string{"drive", "ls", "--parent", "--", "--help"}},
 	} {
 		result := executeWithTestRuntime(t, tc.args, runtime)
 		if ExitCode(result.err) != 2 || !strings.Contains(result.stderr, tc.want) {
@@ -203,6 +244,19 @@ func TestArgumentHelpWins(t *testing.T) {
 		got := executeWithTestRuntime(t, args, nil)
 		if strings.Contains(got.stdout, "Usage:") {
 			t.Errorf("literal treated as help: %q", args)
+		}
+	}
+}
+
+func TestArgumentDashValues(t *testing.T) {
+	t.Setenv("GOG_HOME", t.TempDir())
+	for _, value := range []string{"-33.8", "-1001234567", "- first item", "-foo bar", "-5d", "-o", "--two words", "- first\n- second"} {
+		got := executeWithTestRuntime(t, []string{"--json", "--dry-run", "drive", "mkdir", "folder", "--parent", value}, nil)
+		var result struct {
+			Request struct{ Parent string }
+		}
+		if got.err != nil || json.Unmarshal([]byte(got.stdout), &result) != nil || result.Request.Parent != value {
+			t.Errorf("parent %q: %v, output: %s", value, got.err, got.stdout)
 		}
 	}
 }

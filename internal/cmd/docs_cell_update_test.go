@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -16,7 +17,7 @@ func TestExecuteDocsCellUpdateLeadingDashContentDryRun(t *testing.T) {
 		"--json", "--dry-run", "--no-input",
 		"docs", "cell-update", "doc1",
 		"--row", "1", "--col", "1",
-		"--content=- one\n- two",
+		"--content", "- one\n- two",
 	}, nil)
 	if result.err != nil && ExitCode(result.err) != 0 {
 		t.Fatalf("Execute: %v", result.err)
@@ -71,27 +72,31 @@ func TestDocsCellUpdate_ReplacesTargetCellOnly(t *testing.T) {
 }
 
 func TestDocsCellUpdate_ReplacesWithNativeMarkdownList(t *testing.T) {
-	t.Parallel()
+	t.Setenv("GOG_HOME", t.TempDir())
 
 	var got docs.BatchUpdateDocumentRequest
-	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			_ = json.NewEncoder(w).Encode(cellUpdateTestDoc())
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, ":batchUpdate"):
 			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-				t.Fatalf("decode batchUpdate: %v", err)
+				t.Errorf("decode batchUpdate: %v", err)
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"documentId": "doc1"})
 		default:
 			http.NotFound(w, r)
 		}
-	})
-
-	cmd := &DocsCellUpdateCmd{}
-	if err := runKong(t, cmd, []string{"doc1", "--row", "1", "--col", "2", "--content=- Alpha\n- Beta"}, newDocsCellUpdateTestContext(t, docSvc), &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("docs cell-update list: %v", err)
+	}))
+	defer server.Close()
+	t.Setenv("GOG_GOOGLE_API_BASE_URL", server.URL)
+	result := executeWithTestRuntime(t, []string{
+		"--json", "--account", "fixture@example.invalid", "docs", "cell-update", "doc1",
+		"--row", "1", "--col", "2", "--content", "- Alpha\n- Beta",
+	}, newDefaultRuntime())
+	if result.err != nil || !strings.Contains(result.stdout, `"updated": true`) {
+		t.Fatalf("docs cell-update list: %v, output: %s", result.err, result.stdout)
 	}
 	if len(got.Requests) != 3 {
 		t.Fatalf("expected delete+insert+bullets, got %d requests", len(got.Requests))

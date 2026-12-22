@@ -2,7 +2,7 @@
 
 ## 0.50.1 - Unreleased
 
-- CLI: reject blank options and targets before running commands. An empty `--account` could permanently delete a Drive file under the default account. Help now takes precedence over malformed arguments, including in the safety profile build helper.
+- CLI: reject blank options and targets before running commands. An empty `--account` could permanently delete a Drive file under the default account. Help takes precedence over malformed arguments, including in the safety profile build helper. Options accept negative numbers and dash-leading text with a space. (#1428)
 
 - Gmail: reject incomplete `search --newest` cursors before fetching mail and stop when a scan encounters a repeated message page token.
 

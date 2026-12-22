@@ -177,9 +177,14 @@ func TestHelpNeverOverwritesOutput(t *testing.T) {
 			t.Fatalf("%s changed, err=%v", flag, err)
 		}
 	}
-	for _, args := range [][]string{{"", "out"}, {"profile.yaml", "  "}, {"profile.yaml", "-out"}, {"profile.yaml"}} {
+	for _, args := range [][]string{{"", "out"}, {"profile.yaml", "  "}, {"profile.yaml"}} {
 		if code := run(args, io.Discard, io.Discard); code != 2 {
 			t.Fatalf("%q: exit %d", args, code)
+		}
+	}
+	for _, output := range []string{"-1.5", "- first item.go"} {
+		if code := run([]string{"profile.yaml", output}, io.Discard, os.Stderr); code != 0 {
+			t.Fatalf("output %q: exit %d", output, code)
 		}
 	}
 	if code := run([]string{"profile.yaml", "--", "--help"}, io.Discard, os.Stderr); code != 0 {

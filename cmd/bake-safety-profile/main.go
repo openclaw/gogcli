@@ -28,12 +28,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		_, _ = fmt.Fprint(stdout, usage)
 		return 0
 	}
-	for _, arg := range before {
-		if strings.HasPrefix(arg, "-") {
-			_, _ = fmt.Fprintln(stderr, "put paths beginning with a dash after --")
-			return 2
-		}
-	}
 	args = slices.Concat(before, after)
 	if len(args) != 2 || strings.TrimSpace(args[0]) == "" || strings.TrimSpace(args[1]) == "" {
 		_, _ = fmt.Fprint(stderr, usage)

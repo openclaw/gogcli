@@ -26,9 +26,12 @@ For example, `--account "$account"` fails if the variable is empty, so the
 command cannot silently run under another account. Explicit clears still work
 where documented, such as `gog tasks update LIST TASK --notes ''`.
 
-Use `--name=value` for an option value starting with a dash. Put positional
-values starting with a dash after `--`. A lone `-` still works for standard
-input on commands that support it.
+Option values can start with a dash. Negative numbers and text such as
+`--content "- first item"` work with a space. A registered flag or alias,
+or a token shaped like a long flag such as `--jsn`, signals a missing value.
+Use the equals form to pass such a value literally, as in `--content=--help`.
+Use `--` before positional values that look like flags. A lone `-` still
+works for standard input on commands that support it.
 
 The machine-readable contract is:
 

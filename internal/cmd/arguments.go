@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"regexp"
 	"slices"
 	"strings"
 
@@ -53,11 +54,12 @@ type argumentScan struct {
 }
 
 func scanArguments(root *kong.Node, args []string) argumentScan {
-	s := argumentScan{node: root, args: slices.Clone(args)}
+	s := argumentScan{node: root}
 	authIndex, addAuth := -1, false
 	literal, position := false, 0
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
+		s.args = append(s.args, arg)
 		if !literal {
 			switch arg {
 			case "--":
@@ -73,12 +75,12 @@ func scanArguments(root *kong.Node, args []string) argumentScan {
 				}
 			}
 			if isOption(arg) {
-				i += s.scanFlag(s.args[i:])
+				i += s.scanFlag(args[i:])
 				continue
 			}
 			if child := commandChild(s.node, arg); child != nil {
 				if s.node == root && child.Name == "auth" {
-					authIndex = i
+					authIndex = len(s.args) - 1
 				}
 				s.node = child
 				position = 0
@@ -121,11 +123,26 @@ func isOption(arg string) bool {
 	return len(arg) > 1 && arg[0] == '-'
 }
 
+var longFlagName = regexp.MustCompile(`^--[A-Za-z][A-Za-z0-9-]*$`)
+
+func startsFlag(node *kong.Node, arg string) bool {
+	if !isOption(arg) {
+		return false
+	}
+	name, _, _ := strings.Cut(arg, "=")
+	if arg == "--" || longFlagName.MatchString(name) {
+		return true
+	}
+	_, flag := commandFlag(node, name)
+	return flag != nil
+}
+
 func (s *argumentScan) scanFlag(args []string) int {
 	node := s.node
 	if def := node.DefaultCmd; def != nil && def.Tag.Default == "withargs" {
 		node = def
 	}
+	last := len(s.args) - 1
 	name, value, attached := strings.Cut(args[0], "=")
 	if !strings.HasPrefix(name, "--") {
 		for len(name) > 2 {
@@ -143,7 +160,7 @@ func (s *argumentScan) scanFlag(args []string) int {
 	}
 	owner, flag := commandFlag(node, name)
 	if flag == nil && name == "--fields" {
-		args[0] = "--select" + strings.TrimPrefix(args[0], name)
+		s.args[last] = "--select" + strings.TrimPrefix(args[0], name)
 		owner, flag = commandFlag(node, "--select")
 	}
 	if flag == nil {
@@ -158,16 +175,24 @@ func (s *argumentScan) scanFlag(args []string) int {
 	if owner.Parent == nil {
 		problem = &s.globalErr
 	}
-	missing := !attached && (len(args) < 2 || isOption(args[1]))
-	if missing || (attached && !strings.HasPrefix(name, "--") && isOption(value)) {
+	missing := !attached && (len(args) < 2 || startsFlag(node, args[1]))
+	if missing || (attached && !strings.HasPrefix(name, "--") && startsFlag(node, value)) {
 		if *problem == nil {
-			*problem = usagef("%s needs a value; use --%s=VALUE for a leading dash, or put positional arguments after --", name, flag.Name)
+			*problem = usagef("%s needs a value; use --%s=VALUE if the value looks like a flag", name, flag.Name)
 		}
 		return 0
 	}
 	consumed := 0
 	if !attached {
 		value, consumed = args[1], 1
+		if isOption(value) {
+			if strings.HasPrefix(name, "--") {
+				s.args[last] += "="
+			}
+			s.args[last] += value
+		} else {
+			s.args = append(s.args, value)
+		}
 	}
 	if flag.Name == "home" {
 		s.home = value
