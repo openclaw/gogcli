@@ -1,17 +1,20 @@
 # Changelog
 
-## 0.50.1 - Unreleased
+## 0.50.1 - 2026-12-22
+
+**Highlights:** An empty `--account` could permanently delete a Drive file under the default account with `--force --permanent`. This safety fix stops the command before account selection. `gmail search --newest` also rejects incomplete cursors and stops on repeated page tokens.
+
+The `--force --permanent` combination was affected from v0.11.0 through v0.50.0. Earlier releases deleted files permanently without `--permanent`. An empty `--account` could fall back to `GOG_ACCOUNT` as early as v0.1.0 or to a saved default account starting in v0.5.3.
+
+**For scripts:** To use a default, omit the option instead of passing an empty value. If a specific account is required, stop the script when the account is blank. Missing, empty and whitespace-only values now exit with code 2 unless the command explicitly accepts them. See the [automation guide](https://github.com/openclaw/gogcli/blob/v0.50.1/docs/automation.md) for the rule and each command’s `--help` or [command reference](https://github.com/openclaw/gogcli/tree/v0.50.1/docs/commands) for fields you can still clear. For example, `gog tasks update LIST TASK --notes ''` clears the notes.
 
 - CLI: reject blank options and targets before running commands. An empty `--account` could permanently delete a Drive file under the default account. Help takes precedence over malformed arguments, including in the safety profile build helper. Options accept negative numbers and dash-leading text with a space. (#1428)
-
 - Gmail: reject incomplete `search --newest` cursors before fetching mail and stop when a scan encounters a repeated message page token.
-
-- Docs: rewrite the README around real example output, reorganize the documentation site with every guide in the menu, and move the OAuth service table to its own page. Maintainer notes and generator markers no longer appear on published pages.
-
 - Backup: reduce memory use when formatting large JSONL shards with `backup cat --pretty`.
-
+- Docs: rewrite the README around real example output, reorganize the documentation site with every guide in the menu, and move the OAuth service table to its own page. Maintainer notes and generator markers no longer appear on published pages.
+- Docs: show the full Homebrew install command on narrow phones. (#1427)
+- Development: update Wrangler and Vite for tracking worker checks. (#1424)
 - Wait seven days before Dependabot proposes new Go module and GitHub Actions versions.
-
 - Development: use the small AWS Crabbox class and automatic root disk sizing for routine checks.
 
 ## 0.50.0 - 2026-12-21
