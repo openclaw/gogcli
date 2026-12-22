@@ -2,6 +2,8 @@
 
 ## 0.50.1 - Unreleased
 
+- Gmail: reject incomplete `search --newest` cursors before fetching mail and stop when a scan encounters a repeated message page token.
+
 - Docs: rewrite the README around real example output, reorganize the documentation site with every guide in the menu, and move the OAuth service table to its own page. Maintainer notes and generator markers no longer appear on published pages.
 
 - Backup: reduce memory use when formatting large JSONL shards with `backup cat --pretty`.

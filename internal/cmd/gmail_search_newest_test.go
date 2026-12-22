@@ -190,3 +190,37 @@ func TestGmailNewestPageFileBounds(t *testing.T) {
 		}
 	}
 }
+
+func TestGmailNewestCursorRequiresBinding(t *testing.T) {
+	svc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+		t.Errorf("unexpected request for invalid cursor: %s", r.URL.Path)
+		io.WriteString(w, "{}")
+	})
+	defer cleanup()
+
+	for _, payload := range []string{`{"p":"next"}`, `{"p":"next","q":null}`} {
+		token := newestCursorPrefix + base64.RawURLEncoding.EncodeToString([]byte(payload))
+		_, _, _, err := newestMatchingThreads(t.Context(), svc, "me@example.com", "test", token, 1)
+		if err == nil || !strings.Contains(err.Error(), "does not match") {
+			t.Fatalf("unbound cursor %s returned %v", payload, err)
+		}
+	}
+}
+
+func TestGmailNewestRejectsPageCycle(t *testing.T) {
+	calls := 0
+	svc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		next := "first"
+		if r.URL.Query().Get("pageToken") == next {
+			next = "second"
+		}
+		fmt.Fprintf(w, `{"nextPageToken":%q}`, next)
+	})
+	defer cleanup()
+
+	_, _, next, err := newestMatchingThreads(t.Context(), svc, "me@example.com", "test", "", 1)
+	if err == nil || !strings.Contains(err.Error(), "repeated") || next != "" || calls != 3 {
+		t.Fatalf("got %d requests, cursor %q, error %v", calls, next, err)
+	}
+}

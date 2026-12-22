@@ -33,7 +33,7 @@ Once the Docker workflow succeeds:
 
 ```bash
 docker run --rm ghcr.io/openclaw/gogcli:latest version
-docker run --rm ghcr.io/openclaw/gogcli:v0.43.0 version
+docker run --rm ghcr.io/openclaw/gogcli:v0.50.0 version
 ```
 
 Authenticated container runs should mount a persistent `GOG_HOME` directory and
