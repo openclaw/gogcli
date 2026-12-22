@@ -62,8 +62,10 @@ func printGmailSearchPageHint(u *ui.UI, token string, newest bool) {
 func newestMatchingThreads(ctx context.Context, svc *gmail.Service, account, query, page string, limit int64) ([]*gmail.Thread, map[string]string, string, error) {
 	fingerprint := sha256.Sum256([]byte(account + "\x00" + query))
 	binding := hex.EncodeToString(fingerprint[:])
-	cursor := newestSearchCursor{Query: binding}
-	if page != "" {
+	var cursor newestSearchCursor
+	if page == "" {
+		cursor.Query = binding
+	} else {
 		if !strings.HasPrefix(page, newestCursorPrefix) || len(page) > newestMaxCursorBytes {
 			return nil, nil, "", usage("invalid --newest cursor; restart the search")
 		}
@@ -81,6 +83,8 @@ func newestMatchingThreads(ctx context.Context, svc *gmail.Service, account, que
 	}
 	threads := make([]*gmail.Thread, 0)
 	selected := make(map[string]string)
+	var pages pageTokenGuard
+	_ = pages.check(cursor.Page)
 	for calls := 0; calls < 100; calls++ {
 		remaining := min(limit-int64(len(threads)), int64(500))
 		opts := newGmailSearchRequestOptions(query, remaining, cursor.Page)
@@ -103,7 +107,7 @@ func newestMatchingThreads(ctx context.Context, svc *gmail.Service, account, que
 		if resp.NextPageToken == "" {
 			return threads, selected, "", nil
 		}
-		if resp.NextPageToken == cursor.Page {
+		if pages.check(resp.NextPageToken) != nil {
 			return nil, nil, "", fmt.Errorf("gmail repeated a message page token")
 		}
 		cursor.Page = resp.NextPageToken

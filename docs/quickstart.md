@@ -192,7 +192,7 @@ gog gmail get <messageId> --sanitize-content --json
 
 # Calendar
 gog calendar events --today
-gog calendar create --summary "Review" \
+gog calendar create primary --summary "Review" \
   --from "2026-05-06T10:00:00+02:00" \
   --to   "2026-05-06T10:30:00+02:00"
 

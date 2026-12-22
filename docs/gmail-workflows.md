@@ -37,6 +37,8 @@ Gmail does not document a stable list ordering or snapshot guarantee.
 
 Pass the returned `nextPageToken` unchanged with `--newest --page`; it is a gog
 cursor bound to the account and query, carrying previously emitted thread IDs.
+If the cursor lacks that binding or Gmail repeats a page token during a scan,
+the command stops with an error. Restart the search without a cursor.
 For large cursors, save the JSON `nextPageToken` to a file and pass
 `--newest --page-file cursor.txt` to avoid operating-system argument limits.
 The file is limited to 512 KiB; trailing whitespace is allowed. `--page-file`

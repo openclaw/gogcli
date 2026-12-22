@@ -44,7 +44,7 @@ includes `calendarId` and retains `CalendarID` for existing scripts.
 ```bash
 gog calendar events --today
 gog calendar events --cal primary --cal colleague@example.com --all-pages --sort start
-gog calendar create --summary "Review" \
+gog calendar create primary --summary "Review" \
   --from "2026-05-06T10:00:00+02:00" \
   --to "2026-05-06T10:30:00+02:00"
 gog calendar create primary --summary "Coffee" \
