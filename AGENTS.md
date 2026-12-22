@@ -53,6 +53,20 @@
 - Never commit OAuth client credential JSON files or tokens.
 - Prefer OS keychain backends; use `GOG_KEYRING_BACKEND=file` + `GOG_KEYRING_PASSWORD` only for headless environments.
 
+## Source comments
+
+Write first-party source without explanatory comments. Use clear names and control
+flow. Cover important invariants with tests.
+
+When removing source comments, preserve legal notices, shebangs, required type
+tags, compiler and tooling directives, and comments with a verified external
+consumer. Preserve documentation, runtime strings, docstrings and fixtures.
+Leave generated and vendored code intact. Remove trailing whitespace and redundant
+blank lines left by the removed comments.
+
+Keep the `//go:build integration` constraint that selects the live integration
+tests. [Integration tests](internal/integration/integration_test.go)
+
 ## Shared Maintainer Skills
 
 Before Crabbox work, read [shared skill installation](.agents/skills/AGENTS.md).
