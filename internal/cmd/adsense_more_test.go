@@ -341,7 +341,14 @@ func TestExecute_AdSenseReportTimezones(t *testing.T) {
 			} else {
 				args = append(args, "query", "pub-123")
 			}
-			args = append(args, "--timezone", timezone)
+			if timezone == "" {
+				invalid := executeWithAdSenseTestServiceFactory(t, append(args, "--timezone", ""), unexpectedAdSenseTestService(t, "empty timezone reached auth"))
+				if ExitCode(invalid.err) != 2 || !strings.Contains(invalid.err.Error(), "empty --timezone") {
+					t.Fatalf("expected empty timezone usage error, got %v", invalid.err)
+				}
+			} else {
+				args = append(args, "--timezone", timezone)
+			}
 			if timezone == "America/Los_Angeles" {
 				result := executeWithAdSenseTestServiceFactory(t, args, unexpectedAdSenseTestService(t, "invalid timezone must fail before auth"))
 				if ExitCode(result.err) != 2 || !strings.Contains(result.err.Error(), "--timezone must be") {

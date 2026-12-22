@@ -18,11 +18,20 @@ func TestQuotedCommentDryRunWarning(t *testing.T) {
 		for _, quote := range []string{"", " \t", "Quoted text"} {
 			t.Run(strings.Join(command, "/")+"/"+quote, func(t *testing.T) {
 				args := append([]string{"--json", "--dry-run"}, command...)
-				args = append(args, "file1", "Comment", "--quoted", quote)
+				args = append(args, "file1", "Comment")
+				if quote != "" {
+					args = append(args, "--quoted", quote)
+				}
 				result := executeWithDriveTestServiceFactory(t, args, func(context.Context, string) (*drive.Service, error) {
 					t.Error("dry run requested authentication")
 					return nil, errors.New("unexpected authentication")
 				})
+				if quote != "" && strings.TrimSpace(quote) == "" {
+					if ExitCode(result.err) != 2 || !strings.Contains(assertOnlyJSONError(t, result.stdout, 2), "empty --quoted") {
+						t.Fatalf("expected blank quote usage error, got %v", result.err)
+					}
+					return
+				}
 				if result.err != nil || !json.Valid([]byte(result.stdout)) {
 					t.Fatalf("err=%v, stdout=%q, stderr=%q", result.err, result.stdout, result.stderr)
 				}
