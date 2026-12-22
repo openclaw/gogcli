@@ -2,6 +2,8 @@
 
 ## 0.50.1 - Unreleased
 
+- Backup: reduce memory use when formatting large JSONL shards with `backup cat --pretty`.
+
 - Wait seven days before Dependabot proposes new Go module and GitHub Actions versions.
 
 - Development: use the small AWS Crabbox class and automatic root disk sizing for routine checks.
