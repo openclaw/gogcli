@@ -211,16 +211,31 @@ func TestGmailNewestRejectsPageCycle(t *testing.T) {
 	calls := 0
 	svc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		calls++
-		next := "first"
-		if r.URL.Query().Get("pageToken") == next {
-			next = "second"
+		switch r.URL.Query().Get("pageToken") {
+		case "":
+			io.WriteString(w, `{"messages":[{"id":"m","threadId":"t"}],"nextPageToken":"first"}`)
+		case "first":
+			io.WriteString(w, `{"nextPageToken":"second"}`)
+		default:
+			io.WriteString(w, `{"nextPageToken":"first"}`)
 		}
-		fmt.Fprintf(w, `{"nextPageToken":%q}`, next)
 	})
 	defer cleanup()
 
-	_, _, next, err := newestMatchingThreads(t.Context(), svc, "me@example.com", "test", "", 1)
-	if err == nil || !strings.Contains(err.Error(), "repeated") || next != "" || calls != 3 {
-		t.Fatalf("got %d requests, cursor %q, error %v", calls, next, err)
+	_, _, page, err := newestMatchingThreads(t.Context(), svc, "me@example.com", "test", "", 1)
+	if err != nil || page == "" || calls != 1 {
+		t.Fatalf("first page got %d requests, cursor %q, error %v", calls, page, err)
+	}
+
+	for _, start := range []string{"", page} {
+		calls = 0
+		want := 3
+		if start != "" {
+			want = 2
+		}
+		_, _, next, scanErr := newestMatchingThreads(t.Context(), svc, "me@example.com", "test", start, 2)
+		if scanErr == nil || scanErr.Error() != "gmail repeated a message page token" || next != "" || calls != want {
+			t.Fatalf("got %d requests, cursor %q, error %v, want cycle error after %d requests", calls, next, scanErr, want)
+		}
 	}
 }

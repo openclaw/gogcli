@@ -83,7 +83,8 @@ func newestMatchingThreads(ctx context.Context, svc *gmail.Service, account, que
 	}
 	threads := make([]*gmail.Thread, 0)
 	selected := make(map[string]string)
-	seenPages := map[string]bool{cursor.Page: true}
+	var pages pageTokenGuard
+	_ = pages.check(cursor.Page)
 	for calls := 0; calls < 100; calls++ {
 		remaining := min(limit-int64(len(threads)), int64(500))
 		opts := newGmailSearchRequestOptions(query, remaining, cursor.Page)
@@ -106,10 +107,9 @@ func newestMatchingThreads(ctx context.Context, svc *gmail.Service, account, que
 		if resp.NextPageToken == "" {
 			return threads, selected, "", nil
 		}
-		if seenPages[resp.NextPageToken] {
+		if pages.check(resp.NextPageToken) != nil {
 			return nil, nil, "", fmt.Errorf("gmail repeated a message page token")
 		}
-		seenPages[resp.NextPageToken] = true
 		cursor.Page = resp.NextPageToken
 		if int64(len(threads)) >= limit {
 			break
