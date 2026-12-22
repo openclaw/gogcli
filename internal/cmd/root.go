@@ -179,11 +179,6 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 	if bindErr := bindRuntimeLayoutResolver(runtime, cli.Home); bindErr != nil {
 		return reportEarlyError(kctx, runtimeIO.Err, newUsageError(bindErr))
 	}
-	if cli.Home != "" {
-		if validateErr := runtime.LayoutResolver.ValidateHomeOverride(); validateErr != nil {
-			return reportEarlyError(kctx, runtimeIO.Err, newUsageError(validateErr))
-		}
-	}
 	cli.diagnostics = runtimeIO.Err
 	cli.authOperations = runtime.Auth
 	cli.authMode = googleapi.ParseAuthMode(os.Getenv("GOG_AUTH_MODE"))

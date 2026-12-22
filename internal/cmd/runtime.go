@@ -183,6 +183,9 @@ func bindRuntimeLayoutResolver(runtime *app.Runtime, homeOverride string) error 
 	}
 
 	runtime.LayoutResolver = config.NewSystemResolver(homeOverride)
+	if homeOverride != "" {
+		return runtime.LayoutResolver.ValidateHomeOverride()
+	}
 	return nil
 }
 

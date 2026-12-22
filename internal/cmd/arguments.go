@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"slices"
-	"strconv"
 	"strings"
 
 	"github.com/alecthomas/kong"
@@ -151,10 +150,7 @@ func (s *argumentScan) scanFlag(args []string) int {
 		return 0
 	}
 	if flag.IsBool() || flag.IsCounter() {
-		enabled := true
-		if attached {
-			enabled, _ = strconv.ParseBool(value)
-		}
+		enabled := !attached || value == "1" || strings.EqualFold(value, boolTrue) || strings.EqualFold(value, "yes")
 		s.recordOutputFlag(flag.Name, enabled)
 		return 0
 	}
