@@ -219,6 +219,7 @@ body:not(.home) .doc>h1:first-child{display:none}
   main{padding:60px 14px 48px}
   .doc pre{margin-left:-14px;margin-right:-14px;border-radius:0;border-left:0;border-right:0}
   .home-install{width:100%;gap:8px;padding-left:12px;font-size:.74rem}
+  .home-install code{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
   .term{margin-left:-14px;margin-right:-14px;border-radius:0;border-left:0;border-right:0;padding:16px 14px;font-size:.72rem}
   .home-paths{grid-template-columns:minmax(0,1fr)}
 }
