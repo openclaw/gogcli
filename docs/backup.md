@@ -249,7 +249,9 @@ For each shard, `gog backup push`:
 `gog backup verify` decrypts each shard with the local age identity, gunzips it,
 checks the plaintext SHA-256 hash from the manifest, and verifies row counts.
 `gog backup cat` and `gog backup export` use the same verification path before
-returning plaintext.
+returning plaintext. With `backup cat --pretty`, gog formats each nonblank JSONL
+row into one output buffer. If a row is invalid, the command fails before
+writing any formatted output.
 
 Encrypted shard headers are limited to 2 MiB and 1024 recipient stanzas. Reads
 reject shards exceeding either limit; this bounds header parsing without limiting

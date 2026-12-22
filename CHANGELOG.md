@@ -4,6 +4,8 @@
 
 - Docs: rewrite the README around real example output, reorganize the documentation site with every guide in the menu, and move the OAuth service table to its own page. Maintainer notes and generator markers no longer appear on published pages.
 
+- Backup: reduce memory use when formatting large JSONL shards with `backup cat --pretty`.
+
 - Wait seven days before Dependabot proposes new Go module and GitHub Actions versions.
 
 - Development: use the small AWS Crabbox class and automatic root disk sizing for routine checks.

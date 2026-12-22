@@ -330,6 +330,8 @@ func TestBackupInitNoPushUsesLocalRepoWithoutDefaultRemote(t *testing.T) {
 }
 
 func TestBackupInitNoPushPreservesConfiguredRemote(t *testing.T) {
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+
 	for _, tc := range []struct {
 		name   string
 		remote string
