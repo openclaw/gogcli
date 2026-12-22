@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.50.1 - 2026-12-22
 
 **Highlights:** An empty `--account` could permanently delete a Drive file under the default account with `--force --permanent`. This safety fix stops the command before account selection. `gmail search --newest` also rejects incomplete cursors and stops on repeated page tokens.
