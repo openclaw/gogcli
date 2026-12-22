@@ -57,7 +57,7 @@ The detailed contracts live in:
 - [OAuth clients](auth-clients.md): account/client routing, scopes, service accounts.
 - [Paths and state](paths.md): overrides, XDG layout, and legacy reads.
 - [Quickstart](quickstart.md): OAuth setup and authorization.
-- The generated [OAuth service table](https://github.com/openclaw/gogcli#supported-oauth-services).
+- The generated [OAuth service table](oauth-services.md).
 
 ## Output and safety
 
