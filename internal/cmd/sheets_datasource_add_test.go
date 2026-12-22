@@ -235,17 +235,17 @@ func TestSheetsDataSourceAddRejectsInvalidInputsBeforeAuth(t *testing.T) {
 		{name: "empty spreadsheet", args: []string{" ", "--billing-project", "p", "--query", "q"}, want: "empty spreadsheetId"},
 		{name: "missing billing project", args: []string{"connected1", "--query", "q"}, want: "--billing-project is required"},
 		{name: "global project is not billing project", args: []string{"connected1", "--project", "p", "--query", "q"}, want: "--billing-project is required"},
-		{name: "empty billing project", args: []string{"connected1", "--billing-project", " ", "--query", "q"}, want: "--billing-project is required"},
+		{name: "empty billing project", args: []string{"connected1", "--billing-project", " ", "--query", "q"}, want: "empty --billing-project"},
 		{name: "missing source", args: []string{"connected1", "--billing-project", "p"}, want: "pass --query"},
-		{name: "empty query", args: []string{"connected1", "--billing-project", "p", "--query", " "}, want: "--query cannot be empty"},
+		{name: "empty query", args: []string{"connected1", "--billing-project", "p", "--query", " "}, want: "empty --query"},
 		{name: "query and table", args: []string{"connected1", "--billing-project", "p", "--query", "q", "--dataset", "d"}, want: "mutually exclusive"},
-		{name: "empty query and table", args: []string{"connected1", "--billing-project", "p", "--query", "", "--dataset", "d"}, want: "mutually exclusive"},
+		{name: "empty query and table", args: []string{"connected1", "--billing-project", "p", "--query", "", "--dataset", "d"}, want: "empty --query"},
 		{name: "dataset without table", args: []string{"connected1", "--billing-project", "p", "--dataset", "d"}, want: "both required"},
 		{name: "table without dataset", args: []string{"connected1", "--billing-project", "p", "--table", "t"}, want: "both required"},
 		{name: "table project alone", args: []string{"connected1", "--billing-project", "p", "--table-project", "t"}, want: "both required"},
-		{name: "empty table project", args: []string{"connected1", "--billing-project", "p", "--table-project", " ", "--dataset", "d", "--table", "t"}, want: "--table-project cannot be empty"},
-		{name: "empty dataset", args: []string{"connected1", "--billing-project", "p", "--dataset", " ", "--table", "t"}, want: "--dataset cannot be empty"},
-		{name: "empty table", args: []string{"connected1", "--billing-project", "p", "--dataset", "d", "--table", " "}, want: "--table cannot be empty"},
+		{name: "empty table project", args: []string{"connected1", "--billing-project", "p", "--table-project", " ", "--dataset", "d", "--table", "t"}, want: "empty --table-project"},
+		{name: "empty dataset", args: []string{"connected1", "--billing-project", "p", "--dataset", " ", "--table", "t"}, want: "empty --dataset"},
+		{name: "empty table", args: []string{"connected1", "--billing-project", "p", "--dataset", "d", "--table", " "}, want: "empty --table"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			args := append([]string{"--json", "sheets", "datasource", "add"}, test.args...)

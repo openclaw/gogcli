@@ -31,11 +31,7 @@ var (
 func newDefaultRuntime() *app.Runtime {
 	keyringOptions := systemKeyringOpenOptions(config.Layout{}, nil)
 	runtime := &app.Runtime{
-		IO: app.IO{
-			In:  os.Stdin,
-			Out: os.Stdout,
-			Err: os.Stderr,
-		},
+		IO: runtimeStreams(nil),
 		Services: app.Services{
 			Zoom:              newZoomMeetingClient,
 			DriveDownload:     driveDownload,
@@ -67,21 +63,30 @@ func systemKeyringOpenOptions(layout config.Layout, store *config.ConfigStore) s
 	)
 }
 
+func runtimeStreams(runtime *app.Runtime) app.IO {
+	var streams app.IO
+	if runtime != nil {
+		streams = runtime.IO
+	}
+	if streams.In == nil {
+		streams.In = os.Stdin
+	}
+	if streams.Out == nil {
+		streams.Out = os.Stdout
+	}
+	if streams.Err == nil {
+		streams.Err = os.Stderr
+	}
+	return streams
+}
+
 func normalizedRuntime(runtime *app.Runtime) *app.Runtime {
 	defaults := newDefaultRuntime()
 	if runtime == nil {
-		return defaults
+		runtime = defaults
 	}
 	normalized := *runtime
-	if normalized.IO.In == nil {
-		normalized.IO.In = defaults.IO.In
-	}
-	if normalized.IO.Out == nil {
-		normalized.IO.Out = defaults.IO.Out
-	}
-	if normalized.IO.Err == nil {
-		normalized.IO.Err = defaults.IO.Err
-	}
+	normalized.IO = runtimeStreams(runtime)
 	normalizeManagedRuntimeServices(&normalized, defaults)
 	normalizeRuntimeAuth(&normalized, defaults)
 	return &normalized
@@ -178,6 +183,9 @@ func bindRuntimeLayoutResolver(runtime *app.Runtime, homeOverride string) error 
 	}
 
 	runtime.LayoutResolver = config.NewSystemResolver(homeOverride)
+	if homeOverride != "" {
+		return runtime.LayoutResolver.ValidateHomeOverride()
+	}
 	return nil
 }
 
@@ -382,7 +390,7 @@ func resolveRuntimeClient(runtime *app.Runtime, email string, override string) (
 }
 
 func commandIO(ctx context.Context) app.IO {
-	commandIO := newDefaultRuntime().IO
+	commandIO := runtimeStreams(nil)
 	if runtimeIO, ok := app.IOFromContext(ctx); ok {
 		if runtimeIO.In != nil {
 			commandIO.In = runtimeIO.In

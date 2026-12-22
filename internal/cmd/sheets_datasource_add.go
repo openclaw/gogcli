@@ -101,24 +101,8 @@ func (c *SheetsDataSourceAddCmd) bigQuerySpec(kctx *kong.Context) (*sheets.BigQu
 	}
 	spec := &sheets.BigQueryDataSourceSpec{ProjectId: project}
 	if queryProvided {
-		query := strings.TrimSpace(c.Query)
-		if query == "" {
-			return nil, false, usage("--query cannot be empty")
-		}
-		spec.QuerySpec = &sheets.BigQueryQuerySpec{RawQuery: query}
+		spec.QuerySpec = &sheets.BigQueryQuerySpec{RawQuery: strings.TrimSpace(c.Query)}
 		return spec, true, nil
-	}
-	for _, field := range []struct {
-		name  string
-		value string
-	}{
-		{name: "table-project", value: c.TableProject},
-		{name: "dataset", value: c.Dataset},
-		{name: "table", value: c.Table},
-	} {
-		if flagProvided(kctx, field.name) && strings.TrimSpace(field.value) == "" {
-			return nil, false, usagef("--%s cannot be empty", field.name)
-		}
 	}
 	dataset := strings.TrimSpace(c.Dataset)
 	table := strings.TrimSpace(c.Table)

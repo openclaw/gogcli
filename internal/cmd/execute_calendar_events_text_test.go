@@ -127,18 +127,20 @@ func TestExecute_CalendarEvents_Text_AllWithPagingHint(t *testing.T) {
 }
 
 func TestExecute_CalendarEvents_ValidatesPageScopeWithMultipleCalendars(t *testing.T) {
+	const multiCalendarError = "--page/--cursor can only be used with one calendar"
 	for _, test := range []struct {
 		name       string
 		selector   []string
 		pageFlag   string
 		pageValue  string
-		wantError  bool
+		wantError  string
 		wantEvents int
 	}{
-		{name: "cal", selector: []string{"--cal", "c1", "--cal", "c2"}, pageFlag: "--page", pageValue: "calendar-specific-token", wantError: true},
-		{name: "calendars cursor alias", selector: []string{"--calendars", "c1,c2"}, pageFlag: "--cursor", pageValue: "calendar-specific-token", wantError: true},
-		{name: "all", selector: []string{"--all"}, pageFlag: "--page", pageValue: "calendar-specific-token", wantError: true},
-		{name: "blank token", selector: []string{"--calendars", "c1,c2"}, pageFlag: "--page", pageValue: "   ", wantEvents: 2},
+		{name: "cal", selector: []string{"--cal", "c1", "--cal", "c2"}, pageFlag: "--page", pageValue: "calendar-specific-token", wantError: multiCalendarError},
+		{name: "calendars cursor alias", selector: []string{"--calendars", "c1,c2"}, pageFlag: "--cursor", pageValue: "calendar-specific-token", wantError: multiCalendarError},
+		{name: "all", selector: []string{"--all"}, pageFlag: "--page", pageValue: "calendar-specific-token", wantError: multiCalendarError},
+		{name: "blank token", selector: []string{"--calendars", "c1,c2"}, pageFlag: "--page", pageValue: "   ", wantError: "empty --page"},
+		{name: "omitted token", selector: []string{"--calendars", "c1,c2"}, wantEvents: 2},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			eventRequests := 0
@@ -163,15 +165,17 @@ func TestExecute_CalendarEvents_ValidatesPageScopeWithMultipleCalendars(t *testi
 
 			args := []string{"--account", "a@b.com", "calendar", "events"}
 			args = append(args, test.selector...)
+			if test.pageFlag != "" {
+				args = append(args, test.pageFlag, test.pageValue)
+			}
 			args = append(args,
-				test.pageFlag, test.pageValue,
 				"--from", "2025-12-17T00:00:00Z",
 				"--to", "2025-12-18T00:00:00Z",
 			)
 			result := executeWithCalendarTestService(t, args, svc)
-			if test.wantError {
-				if result.err == nil || ExitCode(result.err) != 2 || !strings.Contains(result.err.Error(), "--page/--cursor can only be used with one calendar") {
-					t.Fatalf("error = %v, exit = %d, want multi-calendar page-token usage error", result.err, ExitCode(result.err))
+			if test.wantError != "" {
+				if result.err == nil || ExitCode(result.err) != 2 || !strings.Contains(result.err.Error(), test.wantError) {
+					t.Fatalf("error = %v, exit = %d, want %s", result.err, ExitCode(result.err), test.wantError)
 				}
 			} else if result.err != nil {
 				t.Fatalf("Execute: %v", result.err)

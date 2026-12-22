@@ -113,8 +113,8 @@ func TestCalendarReminderFlagsAreMutuallyExclusive(t *testing.T) {
 		args []string
 	}{
 		{
-			name: "create empty reminder",
-			args: []string{"--dry-run", "calendar", "create", "primary", "--summary", "test", "--from", "2030-01-01", "--to", "2030-01-02", "--all-day", "--reminder=", "--no-reminders"},
+			name: "create custom reminder",
+			args: []string{"--dry-run", "calendar", "create", "primary", "--summary", "test", "--from", "2030-01-01", "--to", "2030-01-02", "--all-day", "--reminder", "popup:30m", "--no-reminders"},
 		},
 		{
 			name: "update empty reminder",

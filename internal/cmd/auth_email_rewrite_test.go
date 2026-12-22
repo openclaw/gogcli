@@ -86,8 +86,8 @@ func TestRewriteAuthEmailArgs(t *testing.T) {
 				want = tt.args
 			}
 			before := append([]string(nil), tt.args...)
-			if got := rewriteAuthEmailArgs(model, tt.args); !reflect.DeepEqual(got, want) {
-				t.Fatalf("rewriteAuthEmailArgs(%v) = %v, want %v", tt.args, got, want)
+			if got := scanArguments(model.Node, tt.args).args; !reflect.DeepEqual(got, want) {
+				t.Fatalf("scanArguments(%v) = %v, want %v", tt.args, got, want)
 			}
 			if !reflect.DeepEqual(tt.args, before) {
 				t.Fatalf("input mutated: got %v, want %v", tt.args, before)
@@ -101,7 +101,7 @@ func TestAuthEmailShorthandParse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("newParserWithWriters: %v", err)
 	}
-	args := rewriteAuthEmailArgs(parser.Model, []string{"auth", "you@example.com"})
+	args := scanArguments(parser.Model.Node, []string{"auth", "you@example.com"}).args
 	ctx, err := parser.Parse(args)
 	if err != nil {
 		t.Fatalf("Parse: %v", err)

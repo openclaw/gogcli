@@ -451,7 +451,7 @@ func TestCalendarUpdateCalendarCmd_TextOutputReportsSummaryAndTimeZone(t *testin
 
 func TestCalendarUpdateCalendarCmd_RejectsInvalidSettingsBeforeIO(t *testing.T) {
 	for _, test := range []struct{ name, flag, value, want string }{
-		{name: "empty summary", flag: "--summary", value: "  ", want: "--summary cannot be empty"},
+		{name: "empty summary", flag: "--summary", value: "  ", want: "empty --summary"},
 		{name: "invalid timezone", flag: "--timezone", value: "Not/AZone", want: "invalid timezone"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

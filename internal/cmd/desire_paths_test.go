@@ -61,28 +61,6 @@ func TestDesirePaths_GlobalFlagAliases(t *testing.T) {
 	}
 }
 
-func TestDesirePaths_RewriteHelp(t *testing.T) {
-	tests := []struct {
-		name string
-		in   []string
-		want []string
-	}{
-		{name: "root", in: []string{"help"}, want: []string{"--help"}},
-		{name: "command", in: []string{"help", "drive", "ls"}, want: []string{"drive", "ls", "--help"}},
-		{name: "global flag", in: []string{"--color", "never", "help", "gmail"}, want: []string{"--color", "never", "gmail", "--help"}},
-		{name: "help ignores trailing args", in: []string{"drive", "--help", "nonsense"}, want: []string{"drive", "--help"}},
-		{name: "help after delimiter is data", in: []string{"open", "--", "--help"}, want: []string{"open", "--", "--help"}},
-		{name: "global value named help", in: []string{"--account", "help", "version"}, want: []string{"--account", "help", "version"}},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := rewriteHelpArgs(tt.in); !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("rewriteHelpArgs(%v) = %v, want %v", tt.in, got, tt.want)
-			}
-		})
-	}
-}
-
 func TestDesirePaths_DryRunAlias_ExitsBeforeAuth(t *testing.T) {
 	out := captureStdout(t, func() {
 		_ = captureStderr(t, func() {
@@ -123,7 +101,7 @@ func TestDesirePaths_RewriteFields_KeepsCalendarEventsWithGlobalFlagValue(t *tes
 	for _, in := range cases {
 		in := in
 		t.Run(strings.Join(in, " "), func(t *testing.T) {
-			got := rewriteDesirePathArgs(model, in)
+			got := scanArguments(model.Node, in).args
 			if !reflect.DeepEqual(got, in) {
 				t.Fatalf("unexpected rewrite: got=%v want=%v", got, in)
 			}
@@ -133,7 +111,7 @@ func TestDesirePaths_RewriteFields_KeepsCalendarEventsWithGlobalFlagValue(t *tes
 
 func TestDesirePaths_RewriteFields_RewritesNonCalendarCommands(t *testing.T) {
 	in := []string{"--account", "foo@example.com", "gmail", "search", "newer_than:1d", "--fields=id,name"}
-	got := rewriteDesirePathArgs(desirePathModel(t), in)
+	got := scanArguments(desirePathModel(t).Node, in).args
 	want := []string{"--account", "foo@example.com", "gmail", "search", "newer_than:1d", "--select=id,name"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected rewrite: got=%v want=%v", got, want)
@@ -157,7 +135,7 @@ func TestDesirePaths_RewriteFields_KeepsCommandsWithLocalFields(t *testing.T) {
 	for _, in := range cases {
 		in := in
 		t.Run(strings.Join(in, " "), func(t *testing.T) {
-			got := rewriteDesirePathArgs(model, in)
+			got := scanArguments(model.Node, in).args
 			if !reflect.DeepEqual(got, in) {
 				t.Fatalf("unexpected rewrite: got=%v want=%v", got, in)
 			}
@@ -167,7 +145,7 @@ func TestDesirePaths_RewriteFields_KeepsCommandsWithLocalFields(t *testing.T) {
 
 func TestDesirePaths_RewriteFields_RewritesGlobalPositionFields(t *testing.T) {
 	in := []string{"--fields=id,name", "drive", "ls"}
-	got := rewriteDesirePathArgs(desirePathModel(t), in)
+	got := scanArguments(desirePathModel(t).Node, in).args
 	want := []string{"--select=id,name", "drive", "ls"}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("unexpected rewrite: got=%v want=%v", got, want)
@@ -176,7 +154,7 @@ func TestDesirePaths_RewriteFields_RewritesGlobalPositionFields(t *testing.T) {
 
 func TestDesirePaths_RewriteFields_DoesNotRewriteAfterDoubleDash(t *testing.T) {
 	in := []string{"open", "--", "--fields"}
-	got := rewriteDesirePathArgs(desirePathModel(t), in)
+	got := scanArguments(desirePathModel(t).Node, in).args
 	if !reflect.DeepEqual(got, in) {
 		t.Fatalf("unexpected rewrite: got=%v want=%v", got, in)
 	}
@@ -184,7 +162,7 @@ func TestDesirePaths_RewriteFields_DoesNotRewriteAfterDoubleDash(t *testing.T) {
 
 func TestDesirePaths_RewriteFields_KeepsCalendarEventsAlias(t *testing.T) {
 	in := []string{"-a", "foo@example.com", "cal", "ls", "--fields", "items(id)"}
-	got := rewriteDesirePathArgs(desirePathModel(t), in)
+	got := scanArguments(desirePathModel(t).Node, in).args
 	if !reflect.DeepEqual(got, in) {
 		t.Fatalf("unexpected rewrite: got=%v want=%v", got, in)
 	}
@@ -199,7 +177,7 @@ func TestDesirePaths_RewriteFields_KeepsCalendarEventsWithPickAndProject(t *test
 	for _, in := range cases {
 		in := in
 		t.Run(strings.Join(in, " "), func(t *testing.T) {
-			got := rewriteDesirePathArgs(model, in)
+			got := scanArguments(model.Node, in).args
 			if !reflect.DeepEqual(got, in) {
 				t.Fatalf("unexpected rewrite: got=%v want=%v", got, in)
 			}
@@ -217,7 +195,7 @@ func TestDesirePaths_RewriteFields_KeepsEveryModelOwnedFieldsFlag(t *testing.T) 
 		path := path
 		t.Run(strings.Join(path, " "), func(t *testing.T) {
 			in := append(append([]string(nil), path...), "--fields=id,name")
-			if got := rewriteDesirePathArgs(model, in); !reflect.DeepEqual(got, in) {
+			if got := scanArguments(model.Node, in).args; !reflect.DeepEqual(got, in) {
 				t.Fatalf("unexpected rewrite: got=%v want=%v", got, in)
 			}
 		})
@@ -228,7 +206,7 @@ func TestDesirePaths_RewriteFields_DoesNotMutateModelActivation(t *testing.T) {
 	model := desirePathModel(t)
 	before := modelFlagActivation(model.Node)
 
-	_ = rewriteDesirePathArgs(model, []string{
+	_ = scanArguments(model.Node, []string{
 		"--account", "foo@example.com",
 		"drive", "ls", "--max", "1",
 		"--fields=files(id,name)",
@@ -334,4 +312,21 @@ func TestDesirePaths_GroupsMembers_DoesNotReuseListAliases(t *testing.T) {
 	if aliases := membersField.Tag.Get("aliases"); strings.Contains(aliases, "list") || strings.Contains(aliases, "ls") {
 		t.Fatalf("groups members must not claim list/ls aliases: %q", aliases)
 	}
+}
+
+func nodeHasLocalFlag(node *kong.Node, name string) bool {
+	if node == nil {
+		return false
+	}
+	for _, flag := range node.Flags {
+		if flag.Name == name {
+			return true
+		}
+		for _, alias := range flag.Aliases {
+			if alias == name {
+				return true
+			}
+		}
+	}
+	return false
 }

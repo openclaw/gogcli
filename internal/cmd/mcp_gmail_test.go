@@ -204,7 +204,11 @@ func TestMCPRuntimeSelectorsRejectEmptyNarrowing(t *testing.T) {
 			base := []string{"--home", home, "mcp", "--allow-write", "--list-tools"}
 			for _, value := range []string{"", " ", ",,,", " , , "} {
 				result := executeWithTestRuntime(t, append(append([]string{}, base...), "--allow-tool", value), nil)
-				if ExitCode(result.err) != 2 || !strings.Contains(result.err.Error(), "--allow-tool must contain at least one selector") || result.stdout != "" {
+				want := "--allow-tool must contain at least one selector"
+				if strings.TrimSpace(value) == "" {
+					want = "empty --allow-tool"
+				}
+				if ExitCode(result.err) != 2 || !strings.Contains(result.err.Error(), want) || result.stdout != "" {
 					t.Fatalf("empty narrowing %q: %v; stdout=%q", value, result.err, result.stdout)
 				}
 			}

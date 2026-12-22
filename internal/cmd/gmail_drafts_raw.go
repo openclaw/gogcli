@@ -28,9 +28,6 @@ func (c *GmailDraftsUpdateCmd) AfterApply(kctx *kong.Context) error {
 // caller disable automatic alias selection inherited from the environment.
 func validateRawDraftFlagPresence(kctx *kong.Context, source string) error {
 	if strings.TrimSpace(source) == "" {
-		if flagProvided(kctx, "raw-file") {
-			return usage("--raw-file requires a file path or '-' for stdin")
-		}
 		return nil
 	}
 	for _, flag := range []string{

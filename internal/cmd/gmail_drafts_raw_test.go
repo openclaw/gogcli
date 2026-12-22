@@ -218,8 +218,12 @@ func TestGmailDraftsRawRejectsComposeFlags(t *testing.T) {
 				// Neither the missing raw file nor compose stdin should be read.
 				args := append(rawDraftArgs(operation, "does-not-exist.eml"), "--dry-run")
 				result := executeWithTestRuntime(t, append(args, flags...), &app.Runtime{})
-				if result.err == nil || !strings.Contains(result.err.Error(), "cannot be combined") {
-					t.Fatalf("conflict: %v", result.err)
+				want := "cannot be combined"
+				if strings.HasSuffix(flags[0], "=") && !(operation == "update" && flags[0] == "--to=") {
+					want = "empty " + strings.TrimSuffix(flags[0], "=")
+				}
+				if ExitCode(result.err) != 2 || !strings.Contains(result.err.Error(), want) {
+					t.Fatalf("want %s, got %v", want, result.err)
 				}
 			})
 		}
@@ -245,7 +249,7 @@ func TestGmailDraftsRawInvalidBeforeAuth(t *testing.T) {
 		}
 		t.Run(operation+"/empty flag", func(t *testing.T) {
 			result := executeWithTestRuntime(t, rawDraftArgs(operation, ""), &app.Runtime{})
-			if result.err == nil || !strings.Contains(result.err.Error(), "--raw-file requires") {
+			if result.err == nil || !strings.Contains(result.err.Error(), "empty --raw-file") {
 				t.Fatalf("empty flag: %v", result.err)
 			}
 		})

@@ -15,9 +15,23 @@ gog --help
 gog help drive ls
 ```
 
-`gog help <command>` and `gog <command> --help` are equivalent. Once a help
-flag is present, trailing arguments are ignored so recovery help remains
-available after a malformed command attempt.
+Before `--`, a standalone `--help` or `-h` anywhere prints help for the most
+specific command and exits successfully. This works even after an incomplete
+option, as in `gog drive ls --parent --help`. You can also use `gog help drive ls`.
+For the configured keyring backend, run `gog auth keyring`.
+
+Omit an optional flag to use its default. A missing, empty, or whitespace-only
+value or positional target exits with usage code 2 before the command runs.
+For example, `--account "$account"` fails if the variable is empty, so the
+command cannot silently run under another account. Explicit clears still work
+where documented, such as `gog tasks update LIST TASK --notes ''`.
+
+Option values can start with a dash. Negative numbers and text such as
+`--content "- first item"` work with a space. A registered flag or alias,
+or a token shaped like a long flag such as `--jsn`, signals a missing value.
+Use the equals form to pass such a value literally, as in `--content=--help`.
+Use `--` before positional values that look like flags. A lone `-` still
+works for standard input on commands that support it.
 
 The machine-readable contract is:
 

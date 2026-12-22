@@ -119,20 +119,24 @@ type CLI struct {
 type exitPanic struct{ code int }
 
 func Execute(args []string) (err error) {
-	return executeWithRuntime(args, newDefaultRuntime())
+	return executeWithRuntime(args, nil)
 }
 
 func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 	var kctx *kong.Context
-	runtime = normalizedRuntime(runtime)
-	runtimeIO := runtime.IO
+	runtimeIO := runtimeStreams(runtime)
 
 	noArgs := len(args) == 0
 	if noArgs {
 		args = []string{"status"}
 	}
-	args = rewriteHelpArgs(args)
-	jsonErrors := earlyJSONMode(args, nil, runtimeIO.Out)
+	parser, cli, err := newParserWithWriters(baseDescription(), runtimeIO.Out, runtimeIO.Err)
+	if err != nil {
+		return reportEarlyError(kctx, runtimeIO.Err, err)
+	}
+	scan := scanArguments(parser.Model.Node, args)
+	args = scan.args
+	jsonErrors := scan.earlyJSONMode(runtimeIO.Out)
 	var output *errorOutputWriter
 	defer func() {
 		if err != nil && jsonErrors && (output == nil || !output.wrote) {
@@ -141,26 +145,17 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 		}
 	}()
 
-	home, homeProvided := preScanHomeArg(args)
-	if bindErr := bindRuntimeLayoutResolver(runtime, home); bindErr != nil {
-		return reportEarlyError(kctx, runtimeIO.Err, newUsageError(bindErr))
-	}
-	if homeProvided {
-		if validateErr := runtime.LayoutResolver.ValidateHomeOverride(); validateErr != nil {
-			return reportEarlyError(kctx, runtimeIO.Err, newUsageError(validateErr))
+	if scan.help {
+		if scan.node == parser.Model.Node {
+			parser.Model.Help = helpDescription(scan.home)
 		}
-	}
-
-	parser, cli, err := newParserWithWriters(helpDescription(runtime), runtimeIO.Out, runtimeIO.Err)
-	if err != nil {
-		return reportEarlyError(kctx, runtimeIO.Err, err)
+		args = append(commandNodePath(scan.node), "--color="+helpColorMode(args), "--help")
+	} else if scan.err != nil {
+		return reportEarlyError(kctx, runtimeIO.Err, scan.err)
 	}
 	if err = verifyLockedFlagsExist(parser.Model.Node); err != nil {
 		return reportEarlyError(kctx, runtimeIO.Err, err)
 	}
-	args = rewriteDocsCellUpdateContentArgs(parser.Model, args)
-	args = rewriteDesirePathArgs(parser.Model, args)
-	args = rewriteAuthEmailArgs(parser.Model, args)
 
 	defer func() {
 		if r := recover(); r != nil {
@@ -176,13 +171,13 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 		}
 	}()
 
-	jsonErrors = earlyJSONMode(args, parser.Model.Node, runtimeIO.Out)
 	kctx, err = parser.Parse(args)
 	if err != nil {
 		return reportEarlyError(kctx, runtimeIO.Err, wrapParseError(err))
 	}
-	if err = validateExplicitBatchFlag(kctx); err != nil {
-		return reportEarlyError(kctx, runtimeIO.Err, err)
+	runtime = normalizedRuntime(runtime)
+	if bindErr := bindRuntimeLayoutResolver(runtime, cli.Home); bindErr != nil {
+		return reportEarlyError(kctx, runtimeIO.Err, newUsageError(bindErr))
 	}
 	cli.diagnostics = runtimeIO.Err
 	cli.authOperations = runtime.Auth
@@ -378,40 +373,6 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 	return err
 }
 
-func rewriteHelpArgs(args []string) []string {
-	for i, arg := range args {
-		if arg == "--" {
-			break
-		}
-		if arg == "--help" || arg == "-h" {
-			return append([]string(nil), args[:i+1]...)
-		}
-	}
-
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			return args
-		}
-		if strings.HasPrefix(arg, "-") {
-			if globalFlagTakesValue(arg) && i+1 < len(args) {
-				i++
-			}
-			continue
-		}
-		if arg != "help" {
-			return args
-		}
-
-		out := make([]string, 0, len(args))
-		out = append(out, args[:i]...)
-		out = append(out, args[i+1:]...)
-		out = append(out, "--help")
-		return out
-	}
-	return args
-}
-
 func validateJSONTransformFlags(mode outfmt.Mode, flags *RootFlags) error {
 	if flags == nil || mode.JSON {
 		return nil
@@ -510,40 +471,6 @@ func isTerminalWriter(w io.Writer) bool {
 	return ok && termutil.IsTerminal(file)
 }
 
-func preScanHomeArg(args []string) (string, bool) {
-	for i := 0; i < len(args); i++ {
-		arg := args[i]
-		if arg == "--" {
-			return "", false
-		}
-		if arg == "--home" {
-			if i+1 < len(args) {
-				return args[i+1], true
-			}
-			return "", false
-		}
-		if strings.HasPrefix(arg, "--home=") {
-			return strings.TrimPrefix(arg, "--home="), true
-		}
-		if strings.HasPrefix(arg, "-") {
-			if globalFlagTakesValue(arg) && i+1 < len(args) {
-				i++
-			}
-			continue
-		}
-	}
-	return "", false
-}
-
-func globalFlagTakesValue(flag string) bool {
-	switch flag {
-	case "--color", "--account", "--acct", "--client", "--access-token", "--quota-project", "--enable-commands", "--enable-commands-exact", "--disable-commands", "--select", "--pick", "--project", "--home", "-a":
-		return true
-	default:
-		return false
-	}
-}
-
 func wrapParseError(err error) error {
 	if err == nil {
 		return nil
@@ -622,25 +549,12 @@ func baseDescription() string {
 	return "Google CLI for Gmail/Calendar/Chat/Classroom/Drive/Contacts/Tasks/Sheets/Docs/Slides/People/Forms/Meet/App Script/Analytics/Search Console/Groups/Admin/Keep/YouTube/Maps/Photos"
 }
 
-func helpDescription(runtime *app.Runtime) string {
-	desc := baseDescription()
-
-	configLine := "unknown"
-	if err := configureRuntimeConfig(runtime); err != nil {
-		configLine = fmt.Sprintf("error: %v", err)
-	} else if runtime.Config.Path() != "" {
-		configLine = runtime.Config.Path()
-	}
-
-	backendInfo, err := runtimeKeyringBackendInfo(runtime)
-	var backendLine string
+func helpDescription(home string) string {
+	layout, err := config.NewSystemResolver(home).Resolve(config.PathKindConfig)
 	if err != nil {
-		backendLine = fmt.Sprintf("error: %v", err)
-	} else if backendInfo.Value != "" {
-		backendLine = fmt.Sprintf("%s (source: %s)", backendInfo.Value, backendInfo.Source)
+		return baseDescription()
 	}
-
-	return fmt.Sprintf("%s\n\nConfig:\n  file: %s\n  keyring backend: %s", desc, configLine, backendLine)
+	return fmt.Sprintf("%s\n\nConfig:\n  file: %s\n  keyring backend: see gog auth keyring", baseDescription(), layout.ConfigPath())
 }
 
 // newUsageError wraps errors in a way main() can map to exit code 2.
