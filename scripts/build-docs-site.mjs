@@ -227,7 +227,7 @@ function stripStrayDirectives(body) {
     // Some guides keep maintainer routing notes in the body instead of front matter.
     .replace(/^read_when:\n(?:[ \t]*- .*\n(?:[ \t]+\S.*\n)*)+/m, "")
     .split("\n")
-    .filter((line) => !/^\s*\{:\s*[^}]*\}\s*$/.test(line) && !/^<!--.*-->$/.test(line))
+    .filter((line) => !/^\s*\{:\s*[^}]*\}\s*$/.test(line) && !(line.startsWith("<!--") && line.endsWith("-->")))
     .map((line) => line.replace(/\s*\{:\s*[^}]*\}\s*$/, ""))
     .join("\n");
 }
