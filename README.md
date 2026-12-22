@@ -1,6 +1,7 @@
-# gog — Google Workspace from the terminal
-
-![gogcli banner](docs/assets/readme-banner.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme-banner-dark.png">
+  <img src="docs/assets/readme-banner-light.png" alt="gog: Google Workspace in your terminal. Example output of gog gmail search and gog calendar events.">
+</picture>
 
 [![CI](https://img.shields.io/github/actions/workflow/status/openclaw/gogcli/ci.yml?branch=main&style=flat-square&label=ci)](https://github.com/openclaw/gogcli/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/openclaw/gogcli?style=flat-square)](https://github.com/openclaw/gogcli/releases/latest)
@@ -8,15 +9,118 @@
 [![License](https://img.shields.io/github/license/openclaw/gogcli?style=flat-square)](LICENSE)
 [![Homebrew](https://img.shields.io/badge/Homebrew-openclaw%2Ftap-fbb040?style=flat-square&logo=homebrew)](https://github.com/openclaw/homebrew-tap)
 
-Use `gog` to search Gmail, manage calendars and work with Google Workspace
-files. Choose the account with `--account`, limit API requests to reads with
-`--readonly`, and use `--json` for scripts.
+**gog** is one command for Gmail, Calendar, Drive, Docs, Sheets, Slides and the
+rest of Google Workspace. Read it in the terminal, pipe it as JSON, and limit
+what a script may touch.
+
+[Install](#install) · [Quick start](#quick-start) · [Documentation](https://gogcli.sh/) · [Examples](docs/examples.md) · [Changelog](CHANGELOG.md)
+
+> [!IMPORTANT]
+> **Using gog through an AI agent?** From February 1, 2027, Google requires
+> AI-driven tools to reach Workspace data through its own MCP servers or
+> `gwscli`. gog calls the REST APIs directly, so agent use, including `gog mcp`,
+> falls outside those terms, and gog cannot be maintained under them. Running gog
+> yourself, or from scripts that no AI model drives, is not affected.
+> [Read what this means](#googles-ai-agent-rules).
+
+## Install
 
 ```bash
-gog --readonly gmail search 'is:unread newer_than:7d' --max 10 --json
-gog --readonly calendar events --today --json
-gog --readonly drive audit sharing --parent "$folder_id" --json
+brew install openclaw/tap/gogcli
 ```
+
+Homebrew works on macOS and Linux; the prebuilt macOS binaries need macOS 15 or
+later. With Go, use `go install github.com/openclaw/gogcli/cmd/gog@latest`. The
+[install guide](docs/install.md) covers Docker, Windows, standalone binaries and
+Homebrew trust.
+
+Install scripts that still use the former `github.com/steipete/gogcli` module path
+should switch to `github.com/openclaw/gogcli`.
+
+## Quick start
+
+gog uses your own Google OAuth client. Create a Desktop client in a
+[Google Cloud project](https://console.cloud.google.com/auth/clients), download
+its JSON file, then:
+
+```bash
+gog auth credentials set "$HOME/Downloads/client_secret.json"
+gog auth add you@gmail.com --services gmail,calendar,drive
+export GOG_ACCOUNT=you@gmail.com
+
+gog auth doctor --check
+gog gmail search 'newer_than:7d' --max 10
+```
+
+The [five-minute quickstart](docs/quickstart.md) walks through enabling the APIs,
+the consent screen, avoiding tokens that expire every week, and authorizing a
+machine without a browser.
+
+## What you can do
+
+| | Try |
+| --- | --- |
+| **Mail** | `gog gmail search 'is:unread newer_than:7d'` |
+| **Calendar** | `gog calendar events --today` |
+| **Files and sharing** | `gog drive ls`, `gog drive audit sharing --parent <folderId>` |
+| **Docs, Sheets, Slides, Forms** | `gog docs`, `gog sheets`, `gog slides`, `gog forms` |
+| **People and tasks** | `gog contacts`, `gog tasks` |
+| **Meetings and chat** | `gog meet`, [`gog chat`](docs/chat-output.md), `gog zoom` |
+| **Analytics and publishing** | `gog analytics`, [`gog searchconsole`](docs/searchconsole-queries.md), [`gog adsense`](docs/adsense.md), [`gog youtube`](docs/youtube.md) |
+| **Workspace administration** | [`gog admin`](docs/workspace-admin.md), `gog groups`, `gog keep` |
+| **Any other Google API** | `gog api describe`, `gog api call` |
+
+Every command has a page in the [command index](docs/commands/README.md), and
+`gog help <command>` prints the same reference.
+
+Consumer Google accounts work with the user-facing APIs. Admin Directory, Cloud
+Identity Groups, Chat, Keep and domain-wide delegation need a managed
+[Google Workspace domain](docs/workspace-admin.md).
+
+For Gmail queries that begin with `-`, place all flags before `--`. See
+[Search and Read](docs/gmail-workflows.md#search-and-read).
+
+## Use it in scripts
+
+`--json` prints structured output and `--plain` prints stable TSV. Prompts,
+progress and warnings go to stderr, so pipes stay clean.
+
+```bash
+gog --readonly gmail search 'is:unread' --json | jq -r '.threads[].subject'
+```
+
+You can narrow what a script is allowed to do, down to single commands:
+
+```bash
+gog --account you@gmail.com \
+  --enable-commands-exact gmail.search,gmail.get \
+  --gmail-no-send --readonly --no-input --wrap-untrusted --json \
+  gmail search 'newer_than:7d'
+```
+
+- [Automation](docs/automation.md): output formats, exit codes and `gog schema --json`
+- [Safety profiles](docs/safety-profiles.md): binaries with the command policy built in
+- [MCP server](docs/mcp.md): typed tools over stdio, read-only by default
+
+## Accounts
+
+One installation can hold several Google accounts, OAuth clients and Workspace
+service accounts. Tokens go into the system keyring; headless machines can use the
+encrypted file backend.
+
+```bash
+gog auth list --check
+gog auth alias set work you@company.com
+gog --account work gmail search 'is:unread'
+```
+
+To let gog send mail but not read it, add the account with `--gmail-scope send`.
+[`read-send` and `modify`](docs/auth-clients.md#gmail-mailbox-access) also read or
+change mail without access to its settings. All three permit sending.
+
+More: [OAuth clients and service accounts](docs/auth-clients.md) ·
+[services and scopes](docs/oauth-services.md) ·
+[paths and stored state](docs/paths.md)
 
 ## Google's AI agent rules
 
@@ -46,222 +150,9 @@ drives, is not affected. For agent access, Google points to its
 [Workspace MCP servers](https://developers.google.com/workspace/guides/configure-mcp-servers)
 and [`gwscli`](https://developers.google.com/workspace/guides/workspace-cli).
 
-## Install
-
-Homebrew supports macOS and Linux. Prebuilt macOS binaries require macOS 15
-or later. See the [install guide](docs/install.md) for Homebrew trust,
-Docker, Windows and standalone binaries.
-
-```bash
-brew install openclaw/tap/gogcli
-gog --version
-```
-
-You can also install the latest release with Go.
-
-```bash
-go install github.com/openclaw/gogcli/cmd/gog@latest
-gog --version
-```
-
-Install scripts using the former `github.com/steipete/gogcli` module path should
-switch to `github.com/openclaw/gogcli` as shown above.
-
-## Quick start
-
-Create a Desktop OAuth client in a [Google Cloud project](https://console.cloud.google.com/auth/clients),
-download its JSON file, and substitute its path in the first command.
-
-```bash
-gog auth credentials set "$HOME/Downloads/client_secret.json"
-gog auth add you@gmail.com --services gmail,calendar,drive
-export GOG_ACCOUNT=you@gmail.com
-gog auth doctor --check
-gog gmail search 'newer_than:7d' --max 10
-```
-
-`gog auth you@gmail.com` is shorthand for `gog auth add you@gmail.com`, with the same flags.
-
-For Gmail queries beginning with `-`, place all flags before `--`. See
-[Search and Read](docs/gmail-workflows.md#search-and-read).
-
-The [five-minute quickstart](docs/quickstart.md) covers API enablement, the OAuth
-consent screen, weekly-token-expiry avoidance, headless authorization, and
-account defaults.
-
-## Work with Google services
-
-| Work | Start with |
-| --- | --- |
-| Mail and calendars | `gog gmail search`, `gog calendar events` |
-| Files and sharing | `gog drive ls`, `gog drive audit sharing` |
-| Docs, Sheets, Slides, and Forms | `gog docs`, `gog sheets`, `gog slides`, `gog forms` |
-| Contacts and tasks | `gog contacts`, `gog tasks` |
-| Meetings and chat | `gog meet`, `gog chat`, `gog zoom` |
-| Analytics and publishing | `gog analytics`, [`gog searchconsole`](docs/searchconsole-queries.md), `gog adsense`, `gog youtube` |
-| Workspace administration | `gog admin`, `gog groups`, `gog keep` |
-| Discovery API fallback | `gog api describe`, `gog api call` |
-
-For sender identity and sorting spaces by activity, see [Chat output](docs/chat-output.md).
-
-Generic API commands support service-hosted Discovery documents such as Meet v2
-when the default central Directory returns 404. Explicit
-`GOG_DISCOVERY_BASE_URL` overrides retain their existing behavior.
-
-`GOG_GOOGLE_API_BASE_URL=http(s)://host[:port]` sends Google API requests for
-`https://googleapis.com` and `https://*.googleapis.com` to a test server,
-emulator, proxy, or relay that adds credentials outside gog. Path and query are
-kept and the original host is sent as `X-Forwarded-Host`. While it is set, gog
-attaches no credentials to Google API requests (no OAuth, ADC, service-account,
-`--access-token`, or API-key credentials), does not need stored tokens, and
-refuses cross-origin redirects, so the relay handles any upstream redirects.
-`--account` still selects the account label. Use https for endpoints that are
-not on loopback.
-Discovery documents still use `GOG_DISCOVERY_BASE_URL`; gRPC clients such as
-the Pub/Sub pull used by `gmail watch pull`, Maps/Places API-key calls, and
-downloads from non-googleapis.com URLs are not redirected, and `gog auth` commands
-still talk to Google directly. Invalid values fail
-with a usage error.
-
-Consumer Google accounts work with user-facing APIs. Admin Directory, Cloud
-Identity Groups, Chat, Keep, and domain-wide delegation require a managed
-Google Workspace domain. The [Workspace Admin guide](docs/workspace-admin.md)
-explains that setup.
-
-### Drive metadata
-
-`gog drive get <fileId> --fields id,trashed --json` preserves `"trashed": false`.
-The default metadata also includes false `starred` and `hasThumbnail` values.
-Conditionally absent fields (`shared`, `ownedByMe`, `writersCanShare`, and
-`hasAugmentedPermissions`) and nested booleans retain the SDK's omission behavior.
-Use `gog drive raw` when you need the exact API response.
-
-## Automate safely
-
-`--json` emits structured output and `--plain` emits stable TSV. Prompts,
-progress, and warnings go to stderr. `--no-input`, `--readonly`, exact command
-allowlists, Gmail no-send policy, dry-run plans, and untrusted-content wrapping
-let the caller define a narrower execution boundary.
-
-```bash
-gog --account you@gmail.com \
-  --enable-commands-exact gmail.search,gmail.get \
-  --gmail-no-send --readonly --no-input --wrap-untrusted --json \
-  gmail search 'newer_than:7d'
-```
-
-See [Automation](docs/automation.md) for output and exit-code contracts, and
-[Safety Profiles](docs/safety-profiles.md) for binaries with command policy and
-locked flag values baked in at build time.
-
-## Accounts and authentication
-
-One installation can route among multiple Google accounts, named OAuth client
-projects, direct access tokens, Application Default Credentials, and Workspace
-service accounts. Tokens use the platform keyring by default; headless systems
-can use the encrypted file backend.
-
-```bash
-gog auth list --check
-gog auth alias set work you@company.com
-gog --account work gmail search 'is:unread'
-```
-
-For send-only Gmail access, run
-`gog auth add you@example.com --services gmail --gmail-scope send`.
-Choose [`read-send` or `modify`](docs/auth-clients.md#gmail-mailbox-access)
-to also read or modify mail without settings access. Both permit sending.
-
-See [OAuth clients](docs/auth-clients.md) for client selection and service
-accounts, and [Paths and State](docs/paths.md) for `GOG_HOME`, XDG paths, and
-keyring storage.
-
-## Inspect commands and output
-
-Running `gog` with no arguments shows the executable path, a short description,
-and local auth/config status. Use `gog --help` for the command overview. When
-JSON output is selected through the environment, the no-args view emits only
-the status JSON object.
-
-The running binary generates its command schema, reference pages, and agent
-skills from the same command tree:
-
-```bash
-gog schema --json
-gog schema gmail search --json
-gog help drive inventory
-```
-
-`gog mcp` exposes a typed stdio MCP server without a generic shell or command
-bridge. It is read-only by default; writes require explicit command and tool
-authorization. See the [MCP guide](docs/mcp.md).
-
-## Supported OAuth services
-
-The generated table below records the user OAuth and Workspace service-account
-surface. `gog auth services` reports the same information from the installed
-binary.
-
-The default `user`/`all-user` set excludes `ads`. Google treats authorizing an
-app for Google Ads as a sensitive action and can block consent behind a
-mandatory passkey enrollment. Add it only when you need it:
-`gog auth add you@example.com --services user,ads`.
-
-<!-- auth-services:start -->
-| Service | User | APIs | Scopes | Notes |
-| --- | --- | --- | --- | --- |
-| gmail | yes | Gmail API | `https://www.googleapis.com/auth/gmail.modify`<br>`https://www.googleapis.com/auth/gmail.settings.basic`<br>`https://www.googleapis.com/auth/gmail.settings.sharing` |  |
-| calendar | yes | Calendar API | `https://www.googleapis.com/auth/calendar` |  |
-| chat | yes | Chat API | `https://www.googleapis.com/auth/chat.spaces`<br>`https://www.googleapis.com/auth/chat.messages`<br>`https://www.googleapis.com/auth/chat.memberships`<br>`https://www.googleapis.com/auth/chat.users.readstate.readonly`<br>`https://www.googleapis.com/auth/chat.messages.reactions.create`<br>`https://www.googleapis.com/auth/chat.messages.reactions.readonly` |  |
-| classroom | yes | Classroom API | `https://www.googleapis.com/auth/classroom.courses`<br>`https://www.googleapis.com/auth/classroom.rosters`<br>`https://www.googleapis.com/auth/classroom.coursework.students`<br>`https://www.googleapis.com/auth/classroom.coursework.me`<br>`https://www.googleapis.com/auth/classroom.courseworkmaterials`<br>`https://www.googleapis.com/auth/classroom.announcements`<br>`https://www.googleapis.com/auth/classroom.topics`<br>`https://www.googleapis.com/auth/classroom.guardianlinks.students`<br>`https://www.googleapis.com/auth/classroom.profile.emails`<br>`https://www.googleapis.com/auth/classroom.profile.photos` |  |
-| drive | yes | Drive API | `https://www.googleapis.com/auth/drive` |  |
-| driveactivity | yes | Drive Activity API | `https://www.googleapis.com/auth/drive.activity.readonly` | Read-only audit/activity scope; authorize with --services driveactivity |
-| drivelabels | yes | Drive Labels API | `https://www.googleapis.com/auth/drive.labels.readonly` | Read-only Drive label schema; authorize with --services drivelabels |
-| docs | yes | Docs API, Drive API | `https://www.googleapis.com/auth/drive`<br>`https://www.googleapis.com/auth/documents` | Export/copy/create via Drive |
-| slides | yes | Slides API, Drive API | `https://www.googleapis.com/auth/drive`<br>`https://www.googleapis.com/auth/presentations` | Create/edit presentations |
-| contacts | yes | People API | `https://www.googleapis.com/auth/contacts`<br>`https://www.googleapis.com/auth/contacts.other.readonly`<br>`https://www.googleapis.com/auth/directory.readonly` | Contacts + other contacts + directory |
-| tasks | yes | Tasks API | `https://www.googleapis.com/auth/tasks` |  |
-| sheets | yes | Sheets API, Drive API | `https://www.googleapis.com/auth/drive`<br>`https://www.googleapis.com/auth/spreadsheets` | Export via Drive |
-| people | yes | People API | `profile` | OIDC profile scope |
-| forms | yes | Forms API | `https://www.googleapis.com/auth/forms.body`<br>`https://www.googleapis.com/auth/forms.responses.readonly` |  |
-| sites | yes | Drive API | `https://www.googleapis.com/auth/drive` | New Google Sites are exposed as Drive files |
-| meet | yes | Meet REST API | `https://www.googleapis.com/auth/meetings.space.created`<br>`https://www.googleapis.com/auth/meetings.space.readonly`<br>`https://www.googleapis.com/auth/meetings.space.settings` |  |
-| appscript | yes | Apps Script API | `https://www.googleapis.com/auth/script.projects`<br>`https://www.googleapis.com/auth/script.deployments`<br>`https://www.googleapis.com/auth/script.processes` |  |
-| analytics | yes | Analytics Admin API, Analytics Data API | `https://www.googleapis.com/auth/analytics.readonly` | GA4 account summaries + reporting |
-| searchconsole | yes | Search Console API | `https://www.googleapis.com/auth/webmasters` | Search Analytics + sitemap management + URL Inspection |
-| adsense | no | AdSense Management API | `https://www.googleapis.com/auth/adsense.readonly` | Consumer OAuth; explicit opt-in with --services adsense; read-only |
-| ads | no | Google Ads API | `https://www.googleapis.com/auth/adwords` | Explicit opt-in with --services ads; Google may require a passkey to authorize Google Ads access |
-| groups | no | Cloud Identity API | `https://www.googleapis.com/auth/cloud-identity.groups.readonly` | Workspace only |
-| keep | no | Keep API | `https://www.googleapis.com/auth/keep` | Workspace only; service account (domain-wide delegation) |
-| admin | no | Admin SDK Directory API | `https://www.googleapis.com/auth/admin.directory.user`<br>`https://www.googleapis.com/auth/admin.directory.group`<br>`https://www.googleapis.com/auth/admin.directory.group.member` | Workspace only; service account with domain-wide delegation required |
-| youtube | yes | YouTube Data API v3 | `https://www.googleapis.com/auth/youtube.readonly` | Most read operations also work with API key only (config youtube_api_key or GOG_YOUTUBE_API_KEY) |
-| photos | yes | Photos Library API | `https://www.googleapis.com/auth/photoslibrary.readonly.appcreateddata` | Read-only app-created media only after Google Photos Library API scope changes; --photos-scope=append adds upload and album create |
-| photospicker | no | Photos Picker API | `https://www.googleapis.com/auth/photospicker.mediaitems.readonly` | Consumer OAuth; explicit opt-in with --services photospicker; selected media only |
-<!-- auth-services:end -->
-
-## Documentation
-
-- [Overview and guides](https://gogcli.sh/)
-- [Examples](docs/examples.md)
-- [Command index](docs/commands/README.md)
-- [Gmail workflows](docs/gmail-workflows.md)
-- [Drive audits](docs/drive-audits.md)
-- [AdSense accounts and reports](docs/adsense.md)
-- [Docs, Sheets, and Slides guides](docs/index.md#pick-your-path)
-- [Changelog](CHANGELOG.md)
-
-`gog` is open source and is not affiliated with Google.
-
-## Credits
-
-Inspired by Mario Zechner's [gmcli](https://github.com/badlogic/gmcli),
-[gccli](https://github.com/badlogic/gccli), and
-[gdcli](https://github.com/badlogic/gdcli).
-
 ## Development
 
-The minimum Go version is declared in [go.mod](go.mod). Run `make build`
-to build `bin/gog`, or `make ci` for the full local Go and documentation checks.
+The minimum Go version is declared in [go.mod](go.mod).
 
 ```bash
 make build
@@ -272,6 +163,10 @@ make ci
 See [live testing](docs/live-testing.md) for opt-in Google API smoke tests and
 [releasing](docs/RELEASING.md) for the maintainer workflow.
 
-## License
+## Credits
 
-[MIT](LICENSE)
+Inspired by Mario Zechner's [gmcli](https://github.com/badlogic/gmcli),
+[gccli](https://github.com/badlogic/gccli) and
+[gdcli](https://github.com/badlogic/gdcli).
+
+gog is open source under the [MIT license](LICENSE) and is not affiliated with Google.

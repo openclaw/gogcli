@@ -9,15 +9,15 @@ import (
 )
 
 const (
-	readmePath  = "README.md"
+	docsPath    = "docs/oauth-services.md"
 	startMarker = "<!-- auth-services:start -->"
 	endMarker   = "<!-- auth-services:end -->"
 )
 
 func main() {
-	data, err := os.ReadFile(readmePath)
+	data, err := os.ReadFile(docsPath)
 	if err != nil {
-		fatalf("read README: %v", err)
+		fatalf("read OAuth services page: %v", err)
 	}
 
 	content := string(data)
@@ -25,7 +25,7 @@ func main() {
 	end := strings.Index(content, endMarker)
 
 	if start == -1 || end == -1 || end < start {
-		fatalf("missing markers %q ... %q in %s", startMarker, endMarker, readmePath)
+		fatalf("missing markers %q ... %q in %s", startMarker, endMarker, docsPath)
 	}
 
 	table := googleauth.ServicesMarkdown(googleauth.ServicesInfo())
@@ -41,8 +41,8 @@ func main() {
 		return
 	}
 
-	if err := os.WriteFile(readmePath, []byte(updated), 0o600); err != nil { //nolint:gosec // path is a repo-local generated docs target
-		fatalf("write README: %v", err)
+	if err := os.WriteFile(docsPath, []byte(updated), 0o600); err != nil { //nolint:gosec // path is a repo-local generated docs target
+		fatalf("write OAuth services page: %v", err)
 	}
 }
 

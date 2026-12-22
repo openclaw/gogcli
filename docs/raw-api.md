@@ -68,6 +68,14 @@ gog drive raw <fileId> --fields 'id,name,mimeType,owners(emailAddress)' --json
 gog contacts raw people/c123 --person-fields names,emailAddresses,phoneNumbers --json
 ```
 
+## Drive metadata fields
+
+`gog drive get <fileId> --fields id,trashed --json` preserves `"trashed": false`.
+The default metadata also includes false `starred` and `hasThumbnail` values.
+Conditionally absent fields (`shared`, `ownedByMe`, `writersCanShare`, and
+`hasAugmentedPermissions`) and nested booleans retain the SDK's omission behavior.
+Use `gog drive raw` when you need the exact API response.
+
 ## Safety Model
 
 Raw output is intentionally less opinionated than normal gog output. It may

@@ -1,15 +1,15 @@
 ---
 title: Overview
 permalink: /
-description: "gog is a single Go CLI for Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Apps Script, Contacts, Tasks, and Workspace admin — built for terminals, scripts, CI, and coding agents."
+description: "One command for Gmail, Calendar, Drive, Docs, Sheets, Slides and the rest of Google Workspace, in your terminal, your scripts and your CI jobs."
 ---
 
 ## Try it
 
-After you store an OAuth client and authorize an account ([Quickstart](quickstart.md) walks through the five-minute version), everything is a one-liner.
+After you store an OAuth client and authorize an account ([Quickstart](quickstart.md) takes about five minutes), everything is a one-liner.
 
 ```bash
-# Search this week's mail and read a sanitized message body for an agent.
+# Search this week's mail and read one message as text, without HTML or links.
 gog gmail search 'newer_than:7d' --max 10
 gog gmail get <messageId> --sanitize-content --json
 
@@ -31,46 +31,46 @@ gog sheets table append <spreadsheetId> Tasks 'Ship README|done'
 gog slides create-from-markdown "Weekly update" --content-file slides.md
 ```
 
-`--json` produces a stable JSON envelope on stdout, `--plain` produces TSV; human progress, prompts, and warnings always go to stderr so pipes stay parseable.
+## Why it works well in a shell
 
-## What gog does
+- **Predictable output.** `--json` for scripts, `--plain` TSV for `awk`. Prompts, progress and warnings go to stderr.
+- **Many accounts at once.** Google accounts, OAuth client projects, access tokens, ADC and Workspace service accounts live side by side.
+- **Limits you control.** Read-only mode, no-send Gmail, exact command allowlists, dry runs, and [binaries with the policy built in](safety-profiles.md).
+- **Preview before changes.** Drive audits never write; contact merges need an explicit `--apply`.
+- **Documentation that can't drift.** The [command index](commands/), `gog schema --json` and the [agent skills](agent-skills.md) come from the same command tree.
 
-- **One binary, every API.** Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Apps Script, Contacts, People, Tasks, Classroom, Chat, Groups, Keep, and Workspace Admin.
-- **Stable output.** `--json` for scripts, `--plain` TSV for `awk`, human output on stderr.
-- **Runtime discovery.** `gog schema --json` exposes command shape, stable exit codes, output modes, and effective safety state.
-- **Multi-account, multi-client.** Many Google accounts and OAuth client projects in one config; OAuth, direct access tokens, ADC, and Workspace service accounts all supported.
-- **One automation contract.** Humans, scripts, CI, and agents use the same commands, with JSON/TSV output, non-interactive operation, stable exit codes, runtime read-only enforcement, untrusted-content wrapping, command guards, and baked safety profiles.
-- **Preview-first audits.** Drive `tree`, `du`, `inventory`; Contacts `dedupe` previews by default and requires explicit `--apply` for guarded merges; raw API JSON dumps never mutate remote state.
-- **Generated reference.** Every command has a docs page, and service-level agent skills are generated from the same `gog schema --json` contract.
+[Why gog](why-gog.md) explains the design and where its boundaries are.
 
-The short version is in [Why gog](why-gog.md): workflow-first commands, stdout
-as an API, identity routing, layered safety, and a contract generated from the
-live binary.
+## Find a guide
 
-## Pick your path
+### Mail, files and people
 
-- **Trying it.** [Install](install.md) → [Quickstart](quickstart.md). Five minutes from `brew install` to your first authenticated query.
-- **Understanding the design.** [Why gog](why-gog.md) explains what the project optimizes for and where its boundaries are.
-- **Wiring up automation.** [Automation](automation.md), [Safety Profiles](safety-profiles.md), and [Agent skills](agent-skills.md). Discover the active contract and lock the binary down before handing it to an untrusted caller.
-- **Serving MCP tools.** [MCP server](mcp.md) exposes typed, allowlisted tools for agent clients without a generic command bridge.
-- **Discovering runtime contracts.** [Automation](automation.md) explains root help, schema metadata, safety controls, and stable exit codes.
-- **Polling local events.** [Drive and Docs polling](polling.md) persists cursors and optionally invokes trusted shell hooks.
-- **Persisting auth and state.** [Paths and State](paths.md) covers `GOG_HOME`, per-kind directories, XDG paths, legacy compatibility, and rotating the file keyring password without re-authorizing accounts.
-- **Running Workspace at scale.** [Auth Clients](auth-clients.md) for service accounts, named OAuth clients, and domain-wide delegation.
-- **Managing Workspace.** [Workspace Admin](workspace-admin.md) covers user creation, cleanup, organizational units, and group administration.
-- **Backing up an account.** [Backup](backup.md) before pointing `gog backup push` at a busy mailbox.
-- **Selecting private Photos media.** [Photos Picker](photos-picker.md) keeps access limited to items the user explicitly chooses.
-- **Managing YouTube.** [YouTube](youtube.md) covers API-key reads, account OAuth, subscriptions, playlists, and mutation safety.
-- **Reading publisher reports.** [AdSense](adsense.md) covers explicit readonly authorization, publisher selection, reporting timezones, and saved reports.
-- **Grouping Docs edits atomically.** [Google Docs request batches](docs-batch.md) covers persisted, revision-locked request queues and explicit recovery modes.
-- **Building Slides with fewer writes.** [Google Slides request batches](slides-batch.md) queues shapes, text, and tables across CLI invocations for one atomic submission.
-- **Building Forms atomically.** [Google Forms request batches](forms-batch.md) queues questions, ordering changes, and settings with a revision guard.
-- **Formatting Sheets with fewer calls.** [Persisted structural batches](sheets-batch-update.md#persisted-structural-batches) reuse one base metadata snapshot and submit queued edits atomically.
-- **Working with many contacts.** [Contacts batches](contacts-batch.md) covers native bulk reads and writes, etags, field masks, and partial-progress recovery.
-- **Managing BigQuery-backed Sheets.** [Connected Sheets](sheets-connected.md) covers opt-in authorization, source creation and status, targeted refreshes, and bounded extract reads.
-- **Verifying real API behavior.** [Live testing](live-testing.md) covers the dedicated-account smoke suite, cleanup, retries, and optional infrastructure.
-- **Looking up a flag.** The [Command Index](commands/) has a generated page for every subcommand.
-- **Comparing Discovery-driven CLIs.** Reproduce the [gog and gws evaluation](gws-comparison.md) instead of relying on a stale feature table.
+- [Gmail workflows](gmail-workflows.md), [auto-reply](gmail-autoreply.md), [watch](watch.md) and [email tracking](email-tracking.md)
+- [Drive audits](drive-audits.md) for sharing, size and inventory
+- Contacts: [batches](contacts-batch.md), [duplicates](contacts-dedupe.md) and [JSON updates](contacts-json-update.md)
+- [Photos Picker](photos-picker.md) for only the items someone chooses
+
+### Docs, Sheets, Slides and Forms
+
+- Docs: [editing](docs-editing.md) and [atomic batches](docs-batch.md)
+- Sheets: [tables](sheets-tables.md), [formatting](sheets-formatting.md), [batches](sheets-batch-update.md) and [BigQuery-backed Connected Sheets](sheets-connected.md)
+- Slides: [from Markdown](slides-markdown.md), [templates](slides-template-replacement.md) and [batches](slides-batch.md)
+- [Forms batches](forms-batch.md) with a revision guard
+
+### Scripts and servers
+
+- [Automation](automation.md): output, exit codes and the machine-readable schema
+- [Drive and Docs polling](polling.md) with saved cursors and optional hooks
+- [MCP server](mcp.md) with typed, allowlisted tools
+- [Paths and state](paths.md): `GOG_HOME`, XDG folders and the file keyring
+- [Backup](backup.md): read this before pointing `gog backup push` at a busy mailbox
+
+### Workspace and publishing
+
+- [Workspace admin](workspace-admin.md): users, groups and organizational units
+- [OAuth clients and service accounts](auth-clients.md), [services and scopes](oauth-services.md)
+- [YouTube](youtube.md), [AdSense](adsense.md) and [Search Console](searchconsole-queries.md)
+- [Live testing](live-testing.md) against a dedicated account, and the [gog and gws evaluation](gws-comparison.md)
 
 ## Project
 
