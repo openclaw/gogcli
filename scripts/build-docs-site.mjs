@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { css, faviconSvg, js, preThemeScript, themeToggleHtml } from "./docs-site-assets.mjs";
+import { css, demoTerminalHtml, faviconSvg, js, preThemeScript, themeToggleHtml } from "./docs-site-assets.mjs";
 import { stripHtmlTags } from "./html-text.mjs";
 
 const root = process.cwd();
@@ -16,21 +16,63 @@ const siteBase = cname ? `https://${cname}` : "";
 const productName = "gog";
 const productTagline = "Google Workspace in your terminal";
 const productDescription =
-  "A single Go CLI for Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Apps Script, Contacts, Tasks, and Workspace admin — built for terminals, scripts, CI, and coding agents.";
+  "A single Go CLI for Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Apps Script, Contacts, Tasks, and Workspace admin, for terminals, scripts and CI.";
 const brewInstall = "brew install openclaw/tap/gogcli";
 
 const sections = [
-  ["Start", ["index.md", "install.md", "quickstart.md", "auth-clients.md", "workspace-admin.md", "safety-profiles.md"]],
+  ["Start", ["index.md", "install.md", "quickstart.md", "examples.md", "why-gog.md"]],
+  ["Accounts", ["auth-clients.md", "oauth-services.md", "workspace-admin.md", "paths.md", "backup.md"]],
+  ["Automate", ["automation.md", "safety-profiles.md", "mcp.md", "agent-skills.md", "polling.md"]],
   ["Gmail", ["gmail-workflows.md", "gmail-autoreply.md", "watch.md", "email-tracking.md", "email-tracking-worker.md"]],
-  ["Drive & Files", ["drive-audits.md", "raw-api.md", "raw-audit.md"]],
-  ["Photos", ["photos-picker.md"]],
-  ["AdSense", ["adsense.md"]],
-  ["YouTube", ["youtube.md"]],
-  ["Docs, Sheets, Slides", ["docs-editing.md", "docs-batch.md", "sedmat.md", "sheets-batch-update.md", "sheets-tables.md", "sheets-formatting.md", "slides-markdown.md", "slides-template-replacement.md", "slides-introspection.md", "slides-text-editing.md", "slides-tables.md", "slides-structure.md"]],
-  ["Contacts", ["contacts-dedupe.md", "contacts-json-update.md"]],
-  ["Backup", ["backup.md"]],
-  ["Reference", ["dates.md", "spec.md", "RELEASING.md", "commands/README.md"]],
+  ["Drive & Contacts", ["drive-audits.md", "contacts-batch.md", "contacts-dedupe.md", "contacts-json-update.md"]],
+  ["Docs & Forms", ["docs-editing.md", "docs-batch.md", "sedmat.md", "forms-batch.md"]],
+  ["Sheets", ["sheets-batch-update.md", "sheets-tables.md", "sheets-formatting.md", "sheets-connected.md"]],
+  ["Slides", ["slides-markdown.md", "slides-template-replacement.md", "slides-introspection.md", "slides-text-editing.md", "slides-tables.md", "slides-structure.md", "slides-batch.md"]],
+  ["More services", ["chat-output.md", "photos-picker.md", "youtube.md", "searchconsole-queries.md", "adsense.md", "zoom-auth-setup.md"]],
+  ["Reference", ["commands/README.md", "dates.md", "raw-api.md", "raw-audit.md", "spec.md", "gws-comparison.md", "live-testing.md", "RELEASING.md"]],
 ];
+
+const navTitles = {
+  "index.md": "Overview",
+  "auth-clients.md": "OAuth clients",
+  "oauth-services.md": "Services and scopes",
+  "workspace-admin.md": "Workspace admin",
+  "paths.md": "Paths and state",
+  "backup.md": "Encrypted backups",
+  "safety-profiles.md": "Safety profiles",
+  "polling.md": "Polling",
+  "gmail-workflows.md": "Workflows",
+  "gmail-autoreply.md": "Auto-reply",
+  "watch.md": "Watch",
+  "drive-audits.md": "Drive audits",
+  "contacts-batch.md": "Contact batches",
+  "contacts-dedupe.md": "Duplicate contacts",
+  "contacts-json-update.md": "Contacts from JSON",
+  "docs-editing.md": "Docs editing",
+  "docs-batch.md": "Docs batches",
+  "sedmat.md": "Docs with sedmat",
+  "forms-batch.md": "Forms batches",
+  "sheets-batch-update.md": "Batch updates",
+  "sheets-tables.md": "Tables",
+  "sheets-formatting.md": "Formatting",
+  "slides-markdown.md": "From Markdown",
+  "slides-template-replacement.md": "Templates",
+  "slides-introspection.md": "Introspection",
+  "slides-text-editing.md": "Text editing",
+  "slides-tables.md": "Tables",
+  "slides-structure.md": "Structure",
+  "slides-batch.md": "Batches",
+  "photos-picker.md": "Photos Picker",
+  "searchconsole-queries.md": "Search Console",
+  "zoom-auth-setup.md": "Zoom setup",
+  "commands/README.md": "Command index",
+  "dates.md": "Dates and times",
+  "raw-api.md": "Raw API output",
+  "raw-audit.md": "Raw output audit",
+  "spec.md": "Architecture",
+  "gws-comparison.md": "gog and gws",
+  "RELEASING.md": "Releasing",
+};
 
 // Skip these from page generation (internal notes, generated subpages we don't want as their own
 // nav-less HTML files, etc.). Generated `commands/*.md` ARE built (deep-linkable) but only the
@@ -96,7 +138,7 @@ function llmsTxt() {
   const name = typeof productName !== "undefined" ? productName : path.basename(root);
   const description = typeof productDescription !== "undefined" ? productDescription : `${name} documentation index.`;
   const install = docsInstallHint();
-  const docPages = docsLlmsPages().map((page) => `- ${page.title}: ${pageUrl(origin, page.outRel)}`);
+  const docPages = docsLlmsPages().map((page) => `- ${plainTitle(page.title)}: ${pageUrl(origin, page.outRel)}`);
   const lines = [
     `# ${name}`,
     "",
@@ -182,8 +224,10 @@ function parseFrontmatter(raw) {
 function stripStrayDirectives(body) {
   return body
     .replace(/\r\n/g, "\n")
+    // Some guides keep maintainer routing notes in the body instead of front matter.
+    .replace(/^read_when:\n(?:[ \t]*- .*\n(?:[ \t]+\S.*\n)*)+/m, "")
     .split("\n")
-    .filter((line) => !/^\s*\{:\s*[^}]*\}\s*$/.test(line))
+    .filter((line) => !/^\s*\{:\s*[^}]*\}\s*$/.test(line) && !(line.startsWith("<!--") && line.endsWith("-->")))
     .map((line) => line.replace(/\s*\{:\s*[^}]*\}\s*$/, ""))
     .join("\n");
 }
@@ -430,29 +474,34 @@ function isHomePage(page) {
 
 function homeHero(page) {
   const description = page.frontmatter.description || productDescription;
-  const installRel = pageMap.get("install.md")?.outRel
-    ? hrefToOutRel(pageMap.get("install.md").outRel, page.outRel)
-    : "install.html";
-  const quickstartRel = pageMap.get("quickstart.md")?.outRel
-    ? hrefToOutRel(pageMap.get("quickstart.md").outRel, page.outRel)
-    : "quickstart.html";
-  const services = ["Gmail", "Calendar", "Drive", "Docs", "Sheets", "Slides", "Forms", "Contacts", "Tasks", "Apps Script", "Admin"];
+  const href = (rel) => hrefToOutRel(pageMap.get(rel)?.outRel || rel.replace(/\.md$/, ".html"), page.outRel);
+  const paths = [
+    ["quickstart.md", "Get started", "Connect a Google account in about five minutes."],
+    ["automation.md", "Write scripts", "Stable JSON, TSV and exit codes."],
+    ["safety-profiles.md", "Limit access", "Allow only the commands a job needs."],
+    ["commands/README.md", "Look up a command", "Every command and flag, generated from gog itself."],
+  ].filter(([rel]) => pageMap.has(rel));
   return `<header class="home-hero">
-        <p class="eyebrow">Google Workspace · One CLI</p>
         <h1>${escapeHtml(productTagline)}</h1>
         <p class="lede">${escapeHtml(description)}</p>
         <div class="home-cta">
-          <a class="btn btn-primary" href="${quickstartRel}">Quickstart</a>
+          <a class="btn btn-primary" href="${href("quickstart.md")}">Quickstart</a>
           <a class="btn btn-ghost" href="${repoBase}" rel="noopener">GitHub</a>
           <div class="home-install" aria-label="Install with Homebrew">
             <span class="prompt" aria-hidden="true">$</span>
             <code>${escapeHtml(brewInstall)}</code>
           </div>
+          <a class="home-more" href="${href("install.md")}">Other ways to install</a>
         </div>
-        <div class="home-services" aria-label="Supported services">
-          ${services.map((s) => `<span>${escapeHtml(s)}</span>`).join("")}
-        </div>
-        <p class="muted"><a href="${installRel}">Other install options →</a></p>
+        ${demoTerminalHtml()}
+        <aside class="home-notice">
+          <strong>Using gog through an AI agent?</strong>
+          Google's terms change on February 1, 2027, and agent use of gog, including <code>gog mcp</code>, falls outside them.
+          Running gog yourself is not affected. <a href="${repoBase}#googles-ai-agent-rules">Read what this means</a>
+        </aside>
+        <nav class="home-paths" aria-label="Pick your path">
+          ${paths.map(([rel, title, text]) => `<a href="${href(rel)}"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(text)}</span></a>`).join("\n          ")}
+        </nav>
       </header>`;
 }
 
@@ -460,7 +509,7 @@ function standardHero(page, sectionName, editUrl) {
   return `<header class="hero">
         <div class="hero-text">
           <p class="eyebrow">${escapeHtml(sectionName)}</p>
-          <h1>${escapeHtml(page.title)}</h1>
+          <h1>${inline(page.title, page.rel)}</h1>
         </div>
         <div class="hero-meta">
           <a class="repo" href="${repoBase}" rel="noopener">GitHub</a>
@@ -478,8 +527,8 @@ function layout({ page, html, toc, prev, next, sectionName }) {
   const heroBlock = home ? homeHero(page) : standardHero(page, sectionName, editUrl);
   const articleClass = home ? "doc doc-home" : "doc";
   const tocBlock = home ? "" : toc;
-  const titleSuffix = home ? `${productName} — ${productTagline}` : `${page.title} — ${productName}`;
-  const description = page.frontmatter.description || (home ? productDescription : `${page.title} — ${productName} CLI documentation.`);
+  const titleSuffix = home ? `${productName} — ${productTagline}` : `${plainTitle(page.title)} — ${productName}`;
+  const description = page.frontmatter.description || (home ? productDescription : `${plainTitle(page.title)} — ${productName} CLI documentation.`);
   const canonicalUrl = pageCanonicalUrl(page);
   const socialImage = siteBase ? `${siteBase}/social-card.png` : `${rootPrefix}social-card.png`;
   const socialMeta = [
@@ -521,7 +570,7 @@ function layout({ page, html, toc, prev, next, sectionName }) {
       <div class="sidebar-head">
         <a class="brand" href="${hrefToOutRel("index.html", page.outRel)}" aria-label="${productName} docs home">
           <span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-          <span><strong>${escapeHtml(productName)}</strong><small>Google CLI docs</small></span>
+          <span><strong>${escapeHtml(productName)}</strong><small>Documentation</small></span>
         </a>
         ${themeToggleHtml()}
       </div>
@@ -555,7 +604,7 @@ function tagHtml([tag, k1, v1, k2, v2]) {
 function pageNavHtml(prev, next, currentOutRel) {
   const cell = (page, dir) => {
     if (!page) return "";
-    return `<a class="page-nav-${dir}" href="${hrefToOutRel(page.outRel, currentOutRel)}"><small>${dir === "prev" ? "Previous" : "Next"}</small><span>${escapeHtml(page.title)}</span></a>`;
+    return `<a class="page-nav-${dir}" href="${hrefToOutRel(page.outRel, currentOutRel)}"><small>${dir === "prev" ? "Previous" : "Next"}</small><span>${escapeHtml(plainTitle(page.title))}</span></a>`;
   };
   return `<nav class="page-nav" aria-label="Pager">${cell(prev, "prev")}${cell(next, "next")}</nav>`;
 }
@@ -565,15 +614,17 @@ function navHtml(currentPage) {
     .map((section) => `<section><h2>${escapeHtml(section.name)}</h2>${section.pages.map((page) => {
       const href = hrefToOutRel(page.outRel, currentPage.outRel);
       const active = page.rel === currentPage.rel ? " active" : "";
-      return `<a class="nav-link${active}" href="${href}">${escapeHtml(navTitle(page))}</a>`;
+      return `<a class="nav-link${active}" href="${href}" data-search="${escapeAttr(`${section.name} ${plainTitle(page.title)}`.toLowerCase())}">${escapeHtml(navTitle(page))}</a>`;
     }).join("")}</section>`)
     .join("");
 }
 
 function navTitle(page) {
-  if (page.rel === "index.md") return "Overview";
-  if (page.rel === "commands/README.md") return "Command Index";
-  return page.title.replace(/^`gog\s*/, "").replace(/`$/, "");
+  return navTitles[page.rel] || plainTitle(page.title);
+}
+
+function plainTitle(title) {
+  return title.replaceAll("`", "");
 }
 
 function hrefToOutRel(targetOutRel, currentOutRel) {

@@ -116,6 +116,8 @@ See [OAuth clients](auth-clients.md) for named clients and legacy paths.
 gog auth add you@gmail.com --services gmail,calendar,drive,docs,sheets,contacts
 ```
 
+`gog auth you@gmail.com` is shorthand for `gog auth add you@gmail.com`, with the same flags.
+
 A browser tab opens, you grant the requested scopes, and `gog` stores a
 refresh token in your OS keyring (Keychain on macOS, Secret Service on Linux,
 Credential Manager on Windows). Headless? Add `--manual` for a paste-the-URL
