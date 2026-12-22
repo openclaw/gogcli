@@ -52,9 +52,6 @@ func validateSheetsBatchState(state *docsbatch.State) error {
 }
 
 func prepareSheetsBatch(ctx context.Context, flags *RootFlags, batchID, spreadsheetID, command string) (context.Context, error) {
-	if batchID != "" && strings.TrimSpace(batchID) == "" {
-		return nil, usage("--batch requires a non-empty batch ID; omit --batch to submit immediately")
-	}
 	batchID = strings.TrimSpace(batchID)
 	if batchID == "" {
 		return ctx, nil

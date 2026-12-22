@@ -5,65 +5,18 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"reflect"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/docs/v1"
 )
 
-func TestRewriteDocsCellUpdateContentArgs(t *testing.T) {
-	t.Parallel()
-
-	model := desirePathModel(t)
-	tests := []struct {
-		name string
-		args []string
-		want []string
-	}{
-		{
-			name: "bullet list",
-			args: []string{"docs", "cell-update", "doc1", "--content", "- one\n- two", "--row", "1", "--col", "1"},
-			want: []string{"docs", "cell-update", "doc1", "--content=- one\n- two", "--row", "1", "--col", "1"},
-		},
-		{
-			name: "aliases and global flag",
-			args: []string{"--account", "a@b.com", "doc", "update-cell", "doc1", "--content", "- one"},
-			want: []string{"--account", "a@b.com", "doc", "update-cell", "doc1", "--content=- one"},
-		},
-		{
-			name: "existing equals form",
-			args: []string{"docs", "cell-update", "doc1", "--content=- one"},
-			want: []string{"docs", "cell-update", "doc1", "--content=- one"},
-		},
-		{
-			name: "missing content value",
-			args: []string{"docs", "cell-update", "doc1", "--content", "--append"},
-			want: []string{"docs", "cell-update", "doc1", "--content", "--append"},
-		},
-		{
-			name: "other command",
-			args: []string{"docs", "write", "doc1", "--content", "- one"},
-			want: []string{"docs", "write", "doc1", "--content", "- one"},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := rewriteDocsCellUpdateContentArgs(model, tt.args); !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("rewriteDocsCellUpdateContentArgs() = %#v, want %#v", got, tt.want)
-			}
-		})
-	}
-}
-
 func TestExecuteDocsCellUpdateLeadingDashContentDryRun(t *testing.T) {
 	result := executeWithTestRuntime(t, []string{
 		"--json", "--dry-run", "--no-input",
 		"docs", "cell-update", "doc1",
 		"--row", "1", "--col", "1",
-		"--content", "- one\n- two",
+		"--content=- one\n- two",
 	}, nil)
 	if result.err != nil && ExitCode(result.err) != 0 {
 		t.Fatalf("Execute: %v", result.err)

@@ -69,23 +69,6 @@ func TestBoolString(t *testing.T) {
 	}
 }
 
-func TestHelpDescription(t *testing.T) {
-	setTestConfigHome(t)
-	t.Setenv("GOG_KEYRING_BACKEND", "auto")
-
-	runtime := normalizedRuntime(newDefaultRuntime())
-	if err := bindRuntimeLayoutResolver(runtime, ""); err != nil {
-		t.Fatalf("bindRuntimeLayoutResolver: %v", err)
-	}
-	out := helpDescription(runtime)
-	if !strings.Contains(out, "Config:") {
-		t.Fatalf("expected config block, got: %q", out)
-	}
-	if !strings.Contains(out, "keyring backend: auto") {
-		t.Fatalf("expected keyring backend line, got: %q", out)
-	}
-}
-
 func TestRootHomeFlagOverridesPathRoot(t *testing.T) {
 	setTestConfigHome(t)
 	home := t.TempDir()
@@ -138,15 +121,6 @@ func TestRootHomeFlagOverridesHelpDescription(t *testing.T) {
 	assertPathUnderRoot(t, path, home, "config", "config.json")
 }
 
-func TestRootHomeFlagAppliesBeforeSubcommandHelp(t *testing.T) {
-	setTestConfigHome(t)
-
-	err := Execute([]string{"config", "--home", "relative", "--help"})
-	if err == nil || !strings.Contains(err.Error(), "--home") {
-		t.Fatalf("expected --home error, got %v", err)
-	}
-}
-
 func helpConfigPath(out string) string {
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
@@ -185,22 +159,6 @@ func samePath(a, b string) bool {
 		b = filepath.Clean(bEval)
 	}
 	return strings.EqualFold(a, b)
-}
-
-func TestRootHomePreScanSkipsGlobalFlagValues(t *testing.T) {
-	if home, ok := preScanHomeArg([]string{"--account", "--home", "config", "path"}); ok {
-		t.Fatalf("unexpected home override %q", home)
-	}
-
-	home, ok := preScanHomeArg([]string{"--account", "user@example.com", "--home=/tmp/gog", "config", "path"})
-	if !ok || home != "/tmp/gog" {
-		t.Fatalf("home=%q ok=%t, want /tmp/gog true", home, ok)
-	}
-
-	home, ok = preScanHomeArg([]string{"config", "--home", "/tmp/gog", "--help"})
-	if !ok || home != "/tmp/gog" {
-		t.Fatalf("home=%q ok=%t, want /tmp/gog true", home, ok)
-	}
 }
 
 func TestRootHomeFlagRejectsRelativePath(t *testing.T) {

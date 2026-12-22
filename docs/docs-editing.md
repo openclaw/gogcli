@@ -434,11 +434,12 @@ Update one existing table cell without round-tripping the surrounding document:
 gog docs cell-update <docId> --table-index 1 --row 2 --col 3 \
   --content "**Ready**" --format markdown
 gog docs cell-update <docId> --table-index 1 --row 2 --col 3 \
-  --content $'- First\n- Second'
+  --content=$'- First\n- Second'
 ```
 
 Coordinates are 1-based. `--tab` targets a specific tab, and `--append` inserts
-at the end of the cell instead of replacing its current content. Markdown list
+at the end of the cell instead of replacing its current content. Use
+`--content=''` to clear a cell. Markdown list
 content creates native Google Docs bullets or numbering inside the cell,
 including nested levels. Markdown table imports preserve the same nested list
 structure inside cells.
@@ -459,9 +460,9 @@ Insert or delete rows and columns without using the `docs sed` table syntax:
 gog docs table-row insert <docId> --table 2 --at end
 gog docs table-row insert <docId> --table "Status" --at 2 \
   --values-json '["Ready","Owner"]'
-gog docs table-row delete <docId> --table -1 --row 3
+gog docs table-row delete <docId> --table=-1 --row 3
 gog docs table-column insert <docId> --table 1 --at 2
-gog docs table-column delete <docId> --table '*' --col -1
+gog docs table-column delete <docId> --table '*' --col=-1
 ```
 
 `--table` accepts a 1-based index, a negative index counted from the end, exact
