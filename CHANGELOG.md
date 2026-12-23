@@ -16,6 +16,7 @@
 - Calendar: clear incompatible time fields when switching between timed and all-day events. (#1348, #1349) Thanks @finn-atlas.
 - Gmail: allow quoted draft creation and updates to replace missing inline images with visible placeholders and warnings. (#1342) Thanks @pedro-pscunha.
 - Docs: propose plain-text insertions at a pinned revision and preview pending suggestions. (#1355) Thanks @MuncleUscles.
+- Gmail: preview batch label changes by query with a required message limit and verify the selected IDs before applying. (#1199) Thanks @carlosprados.
 
 ## 0.50.1 - 2026-12-22
 

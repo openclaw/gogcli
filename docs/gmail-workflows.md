@@ -56,7 +56,7 @@ Both searches fetch each result's headers and labels with one extra API call
 per result. For bulk jobs that only need IDs, `--ids-only` returns what Gmail's
 list call already holds (`id` and `threadId` for messages, `id` for threads) and
 makes one list call per page. Combine it with `--all --max 500`, Gmail's largest
-page, and pass the IDs to `gmail batch modify`, which takes up to 1,000 IDs per call:
+page, and pass the IDs to `gmail batch modify`, which groups IDs into requests of at most 1,000:
 
 ```bash
 gog gmail messages search 'list:example.com' --all --max 500 --ids-only --json --results-only |
@@ -464,6 +464,22 @@ gog gmail batch modify <messageId> --add INBOX,UNREAD --add-label 'Status, impor
 The existing `--add` and `--remove` flags still split comma-separated values.
 Both forms can be repeated and combined. Label IDs remain case-sensitive;
 label names use normal name lookup.
+
+To label messages by query, preview with an explicit positive message limit.
+Review the selected IDs and resolved label IDs. Repeat the command with
+the returned checksum to apply that selection.
+
+```sh
+gog gmail batch modify -q 'list:example.com' --max 50 --add-label Newsletters --json
+gog gmail batch modify -q 'list:example.com' --max 50 --add-label Newsletters --apply CHECKSUM
+```
+
+The query reads message IDs only. It applies to at most the first `--max`
+messages in Gmail order. A different account, query, limit, selection, order
+or resolved label list requires another preview. Mail can still change after
+the last lookup. The write uses only the reviewed IDs. After a partial
+failure, check the applied prefix before retrying by explicit ID. Positional
+IDs keep their direct behavior. `--dry-run` only shows the offline request.
 
 `gmail batch modify` sends at most 1,000 message IDs per API request. If a later
 request fails, the error reports the offset of that batch; earlier batches have
