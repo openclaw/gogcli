@@ -19,9 +19,9 @@ func TestDocsFetchPrivateACL(t *testing.T) {
 		{"(A;;FR;;;WD)", false},
 		{"(A;;FW;;;BU)", false},
 	} {
-		sd, err := windows.SecurityDescriptorFromString("O:" + sid.String() + "D:P(A;;FA;;;" + sid.String() + ")" + tc.grants)
-		if err != nil {
-			t.Fatal(err)
+		sd, parseErr := windows.SecurityDescriptorFromString("O:" + sid.String() + "D:P(A;;FA;;;" + sid.String() + ")" + tc.grants)
+		if parseErr != nil {
+			t.Fatal(parseErr)
 		}
 		if docsFetchPrivateACL(sd, sid, false) != tc.want {
 			t.Errorf("wrong permissions verdict for %s", tc.grants)
