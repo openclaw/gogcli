@@ -12,6 +12,7 @@
 - Sheets: import CSV and TSV as literal values into bounded ranges, optionally matching headers to preserve other columns. (#1229) Thanks @ryo-touch.
 - Sheets: preview keyed upserts and apply only selected columns after checking for changes and generated results. (#1230) Thanks @ryo-touch.
 - Docs: save resumable, private JSON snapshots of document lists, including nested tabs. (#1232) Thanks @ryo-touch.
+- Docs: preview and sync Markdown into managed tabs with persistent ID bindings and remote-edit checks. (#1233) Thanks @ryo-touch.
 - Auth: `gog auth add` asks Google to show the account chooser for the requested email in browser, manual, and remote sign-ins, and explains how to retry if you choose a different account. (#1431)
 - Drive: return available revision and checksum fields from the guarded upload response with `--include-committed-revision`. (#1345, #1346) Thanks @nomadonwheels196.
 - Calendar: clear incompatible time fields when switching between timed and all-day events. (#1348, #1349) Thanks @finn-atlas.
