@@ -7,42 +7,31 @@ import (
 )
 
 type recurringScopeResolution struct {
-	TargetEventID    string
-	ParentEventID    string
-	ParentRecurrence []string
+	TargetEventID string
+	Parent        *calendar.Event
+	Instance      *calendar.Event
 }
 
-func resolveRecurringScopeResolution(ctx context.Context, svc *calendar.Service, calendarID, eventID, scope, originalStartTime string) (recurringScopeResolution, error) {
-	resolution := recurringScopeResolution{
-		TargetEventID: eventID,
-		ParentEventID: eventID,
+func resolveRecurringScopeResolution(ctx context.Context, svc *calendar.Service, calendarID, eventID, scope, originalStart string) (recurringScopeResolution, error) {
+	r := recurringScopeResolution{TargetEventID: eventID}
+	if scope != scopeFuture && scope != scopeSingle {
+		return r, nil
 	}
-	recurringEventID := eventID
-
-	if scope == scopeFuture {
-		parentID, recurrence, err := resolveRecurringParentEvent(ctx, svc, calendarID, eventID)
-		if err != nil {
-			return recurringScopeResolution{}, err
-		}
-		resolution.ParentEventID = parentID
-		resolution.ParentRecurrence = recurrence
-		recurringEventID = parentID
+	seriesID, err := resolveRecurringSeriesID(ctx, svc, calendarID, eventID)
+	if err != nil {
+		return r, err
 	}
-
-	if scope == scopeSingle || scope == scopeFuture {
-		if scope == scopeSingle {
-			var err error
-			recurringEventID, err = resolveRecurringSeriesID(ctx, svc, calendarID, eventID)
-			if err != nil {
-				return recurringScopeResolution{}, err
-			}
-		}
-		instanceID, err := resolveRecurringInstanceID(ctx, svc, calendarID, recurringEventID, originalStartTime)
-		if err != nil {
-			return recurringScopeResolution{}, err
-		}
-		resolution.TargetEventID = instanceID
+	if scope == scopeSingle {
+		r.TargetEventID, err = resolveRecurringInstanceID(ctx, svc, calendarID, seriesID, originalStart)
+		return r, err
 	}
-
-	return resolution, nil
+	r.Parent, err = svc.Events.Get(calendarID, seriesID).Context(ctx).Do()
+	if err != nil {
+		return r, err
+	}
+	r.Instance, err = recurringInstance(ctx, svc, calendarID, seriesID, originalStart, true)
+	if err == nil {
+		r.TargetEventID = r.Instance.Id
+	}
+	return r, err
 }

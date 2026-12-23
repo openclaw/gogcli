@@ -6,6 +6,7 @@
 - CLI: match both Gmail settings command spellings in runtime command lists.
 - Auth: preserve read-only and file-scoped grants during automatic reauthorization.
 - Gmail: require the push service account and audience with `watch serve --verify-oidc`.
+- Calendar: keep later occurrences when editing this and future events. Preserve the remaining count, timezone and exceptions, and shorten a series in one request when deleting.
 - Gmail: accept web view links and bare view identifiers for the corresponding thread or message. (#1327) Thanks @srnnkls.
 - Gmail: split `batch modify` into requests of at most 1,000 IDs and report partial progress if a later request fails. (#1209) Thanks @i098.
 - Sheets: import CSV and TSV as literal values into bounded ranges, optionally matching headers to preserve other columns. (#1229) Thanks @ryo-touch.
