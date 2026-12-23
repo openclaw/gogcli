@@ -291,7 +291,7 @@ func TestChatAttachmentPartialDownload(t *testing.T) {
 	}
 }
 
-func TestChatAttachmentPhysicalParent(t *testing.T) {
+func TestChatAttachmentNativeParent(t *testing.T) {
 	root := t.TempDir()
 	physical, logical := filepath.Join(root, "physical", "run"), filepath.Join(root, "logical")
 	for _, dir := range []string{physical, logical} {
@@ -314,9 +314,13 @@ func TestChatAttachmentPhysicalParent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := filepath.EvalSymlinks(filepath.Join(filepath.Dir(physical), "report"))
-	if err != nil || dest != want {
-		t.Fatalf("got %s, want %s: %v", dest, want, err)
+	want, err := os.Stat("../report")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.Stat(dest)
+	if err != nil || !os.SameFile(got, want) {
+		t.Fatalf("resolved %s to a different file than ../report: %v", dest, err)
 	}
 }
 
