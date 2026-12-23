@@ -494,6 +494,7 @@ func TestReauthServiceScopeModes(t *testing.T) {
 				checkStoredGrant(t, opts, true)
 
 				stored.Scopes = mergeScopes(full, selected)
+
 				checkStoredGrant(t, opts, false)
 			}
 

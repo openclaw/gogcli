@@ -257,8 +257,8 @@ func (c *GmailWatchServeCmd) Run(ctx context.Context, kctx *kong.Context, flags 
 		return usage("--verify-oidc or --token required when binding non-loopback")
 	}
 	if c.VerifyOIDC {
-		if err := gmailwatch.ValidateOIDC(c.OIDCEmail, c.OIDCAudience); err != nil {
-			return usage(err.Error())
+		if validationErr := gmailwatch.ValidateOIDC(c.OIDCEmail, c.OIDCAudience); validationErr != nil {
+			return usage(validationErr.Error())
 		}
 	}
 	if c.OIDCEmail != "" && !c.VerifyOIDC {
