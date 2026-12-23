@@ -2,6 +2,7 @@
 
 ## 0.50.2 - Unreleased
 
+- Gmail: accept web view links and bare view identifiers for the corresponding thread or message. (#1327) Thanks @srnnkls.
 - Gmail: split `batch modify` into requests of at most 1,000 IDs and report partial progress if a later request fails. (#1209) Thanks @i098.
 - Auth: `gog auth add` asks Google to show the account chooser for the requested email in browser, manual, and remote sign-ins, and explains how to retry if you choose a different account. (#1431)
 - Calendar: clear incompatible time fields when switching between timed and all-day events. (#1348, #1349) Thanks @finn-atlas.

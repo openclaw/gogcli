@@ -17,6 +17,13 @@ func TestNormalizeGmailThreadID(t *testing.T) {
 		{in: "https://mail.google.com/mail/u/0/#inbox/" + threadID, want: threadID},
 		{in: "mail.google.com/mail/u/0/#all/" + threadID, want: threadID},
 		{in: "https://mail.google.com/mail/u/0/?ui=2&th=" + threadID + "&view=pt", want: threadID},
+		{in: "FMfcgzGwHpVzSvQjBWlWNGBCZqCPPPMN", want: threadID},
+		{in: "https://mail.google.com/mail/u/0/#search/why%3F/FMfcgzGwHpVzSvQjBWlWNGBCZqCPPPMN?compose=new", want: threadID},
+		{in: "https://mail.google.com/mail/u/0/#inbox/FMfcgzGwHpVzSvQjBWlWNGBCZqCPPPMN", want: threadID},
+		{in: "https://mail.google.com/mail/u/0/#label/Work/FMfcgzGwHpVzSvQjBWlWNGBCZqCPPPMN?compose=new", want: threadID},
+		{in: "https://mail.google.com/mail/u/0/#inbox/NHgvNZFVxQXXXjLLhpJGtLNblRdNVlnCmwXMpqZCGBq", want: threadID},
+		{in: "https://mail.google.com/mail/u/0/#inbox/CXKnWZngLGgsFlmgWhRHbMZsQZlckVHtjxwfbCL", want: "https://mail.google.com/mail/u/0/#inbox/CXKnWZngLGgsFlmgWhRHbMZsQZlckVHtjxwfbCL"},
+		{in: "BCDFGHJKLMNPQRSTVWXZbcdf", want: "BCDFGHJKLMNPQRSTVWXZbcdf"},
 		{in: "https://example.com/not-gmail/" + threadID, want: "https://example.com/not-gmail/" + threadID},
 	}
 
@@ -38,6 +45,10 @@ func TestNormalizeGmailMessageID(t *testing.T) {
 		{in: msgID, want: msgID},
 		{in: "https://mail.google.com/mail/u/0/?ui=2&message_id=" + msgID + "&view=pt", want: msgID},
 		{in: "https://mail.google.com/mail/u/0/?ui=2&permmsgid=msg-f:" + msgID + "&view=pt", want: msgID},
+		{in: "CXKnWZngLGgsFlmgWhRHbMZsQZlckVHtjxwfbCL", want: msgID},
+		{in: "https://mail.google.com/mail/u/0/#search/why%3F/CXKnWZngLGgsFlmgWhRHbMZsQZlckVHtjxwfbCL?compose=new", want: msgID},
+		{in: "https://mail.google.com/mail/u/0/#inbox/CXKnWZngLGgsFlmgWhRHbMZsQZlckVHtjxwfbCL", want: msgID},
+		{in: "FMfcgzGwHpVzSvQjBWlWNGBCZqCPPPMP", want: "FMfcgzGwHpVzSvQjBWlWNGBCZqCPPPMP"},
 	}
 
 	for _, tt := range tests {
@@ -69,5 +80,14 @@ func TestNormalizeCalendarEventID(t *testing.T) {
 	in := "https://calendar.google.com/calendar/event?eid=" + eid
 	if got := normalizeCalendarEventID(in); got != "ev789" {
 		t.Fatalf("normalizeCalendarEventID(eid) = %q, want %q (decoded=%q)", got, "ev789", decoded)
+	}
+}
+
+func TestGmailViewTokenRejectsAliases(t *testing.T) {
+	const token = "FMfcgzGwHpVzSvQjBWlWNGBCZqCPPPMN"
+	for _, in := range []string{"B" + token, token + token, "https://example.com/#inbox/" + token} {
+		if got := normalizeGmailThreadID(in); got != in {
+			t.Fatalf("unexpected normalization: %q", got)
+		}
 	}
 }
