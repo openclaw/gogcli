@@ -21,6 +21,7 @@
 - Gmail: allow quoted draft creation and updates to replace missing inline images with visible placeholders and warnings. (#1342) Thanks @pedro-pscunha.
 - Chat: list attachment metadata and download uploads with collision checks and safe output names. (#1320) Thanks @voska.
 - Docs: propose plain-text insertions at a pinned revision and preview pending suggestions. (#1355) Thanks @MuncleUscles.
+- Gmail: preview batch label changes by query with a required message limit and verify the selected IDs before applying. (#1199) Thanks @carlosprados.
 
 ## 0.50.1 - 2026-12-22
 
