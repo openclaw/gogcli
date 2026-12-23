@@ -217,11 +217,6 @@ func chatMessageSpace(msg *chat.Message) string {
 	return ""
 }
 
-func sanitizeChatText(s string) string {
-	replacer := strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
-	return replacer.Replace(s)
-}
-
 // expandChatAttachmentPaths resolves user-supplied attachment paths beginning
 // with ~ without reading the files. Used for validation and dry-run.
 func expandChatAttachmentPaths(paths []string) ([]string, error) {

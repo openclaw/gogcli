@@ -461,10 +461,7 @@ func sanitizeMessageBody(body string, full bool) string {
 	if gmailcontent.LooksLikeHTML(body) {
 		body = gmailcontent.StripHTMLTags(body)
 	}
-	body = strings.ReplaceAll(body, "\t", " ")
-	body = strings.ReplaceAll(body, "\n", " ")
-	body = strings.ReplaceAll(body, "\r", " ")
-	body = strings.TrimSpace(body)
+	body = strings.TrimSpace(messageField(body))
 	if full {
 		return body
 	}

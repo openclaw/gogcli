@@ -48,6 +48,16 @@ func TestGmailPresentationSchemas(t *testing.T) {
 		)
 	})
 
+	t.Run("message fields", func(t *testing.T) {
+		t.Parallel()
+		for _, full := range []bool{true, false} {
+			got := renderPlainTable(t, []messageItem{{Body: "one\x07two\nthree\u2028four\u2029five"}}, gmailMessageColumns(true, false, full))
+			if !strings.HasSuffix(got, "\tone two three four five\n") {
+				t.Fatalf("message row = %q", got)
+			}
+		}
+	})
+
 	t.Run("messages with body", func(t *testing.T) {
 		t.Parallel()
 		body := strings.Repeat("x", gmailDefaultTextBodyLimit+1) + "\nmore"
@@ -101,14 +111,14 @@ func TestGmailPresentationSchemas(t *testing.T) {
 	t.Run("threads", func(t *testing.T) {
 		t.Parallel()
 		got := renderPlainTable(t, []threadItem{
-			{ID: "t1", Date: "2026-06-12", From: "sender@example.com", Subject: "One", Labels: []string{"INBOX"}, MessageCount: 1},
+			{ID: "t1", Date: "2026-06-12", From: "sender@example.com", Subject: "One\x07more", Labels: []string{"INBOX"}, MessageCount: 1},
 			{ID: "t2", Date: "2026-06-13", From: "sender@example.com", Subject: "Many", MessageCount: 3},
 		}, gmailThreadColumns())
 		assertTableOutput(
 			t,
 			got,
 			"ID\tDATE\tFROM\tSUBJECT\tLABELS\tTHREAD\n"+
-				"t1\t2026-06-12\tsender@example.com\tOne\tINBOX\t-\n"+
+				"t1\t2026-06-12\tsender@example.com\tOne more\tINBOX\t-\n"+
 				"t2\t2026-06-13\tsender@example.com\tMany\t\t[3 msgs]\n",
 		)
 	})

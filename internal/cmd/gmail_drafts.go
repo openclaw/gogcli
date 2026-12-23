@@ -164,6 +164,7 @@ func (c *GmailDraftsGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 		if decodeErr != nil {
 			return decodeErr
 		}
+		decoded = gmailRawOutput(ctx, decoded)
 		if opts, wrap := outfmt.UntrustedWrapperFromContext(ctx); wrap {
 			_, err = fmt.Fprint(stdoutWriter(ctx), outfmt.WrapUntrustedContent(string(decoded), opts))
 		} else {
@@ -198,15 +199,16 @@ func (c *GmailDraftsGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 
 	u.Out().Linef("Draft-ID: %s", draft.Id)
 	u.Out().Linef("Message-ID: %s", msg.Id)
-	u.Out().Linef("To: %s", headerValue(msg.Payload, "To"))
-	u.Out().Linef("Cc: %s", headerValue(msg.Payload, "Cc"))
-	u.Out().Linef("Bcc: %s", headerValue(msg.Payload, "Bcc"))
-	u.Out().Linef("Subject: %s", headerValue(msg.Payload, "Subject"))
+	header := gmailDisplayHeaders(msg.Payload, false)
+	u.Out().Linef("To: %s", header("To"))
+	u.Out().Linef("Cc: %s", header("Cc"))
+	u.Out().Linef("Bcc: %s", header("Bcc"))
+	u.Out().Linef("Subject: %s", header("Subject"))
 	u.Out().Println("")
 
 	body := gmailcontent.BestBodyText(msg.Payload)
 	if body != "" {
-		u.Out().Println(body)
+		u.Out().Println(formatMessageText(body, true))
 		u.Out().Println("")
 	}
 
@@ -219,9 +221,9 @@ func (c *GmailDraftsGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 		}
 		for _, a := range downloads {
 			if a.Cached {
-				u.Out().Linef("Cached: %s", a.Path)
+				u.Out().Linef("Cached: %s", messageField(a.Path))
 			} else {
-				u.Out().Successf("Saved: %s", a.Path)
+				u.Out().Successf("Saved: %s", messageField(a.Path))
 			}
 		}
 	}

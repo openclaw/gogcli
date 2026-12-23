@@ -158,7 +158,7 @@ func attachmentLine(a attachmentOutput) string {
 	if a.AttachmentIndex != nil {
 		ref = strconv.Itoa(*a.AttachmentIndex)
 	}
-	return fmt.Sprintf("attachment\t%s\t%s\t%s\t%s", a.Filename, a.SizeHuman, a.MimeType, ref)
+	return fmt.Sprintf("attachment\t%s\t%s\t%s\t%s", messageField(a.Filename), a.SizeHuman, messageField(a.MimeType), messageField(ref))
 }
 
 func printAttachmentLines(p *ui.Printer, attachments []attachmentOutput) {

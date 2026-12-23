@@ -1,5 +1,9 @@
 # Chat output
 
+Message and thread tables replace control characters in sender names and
+text with spaces, including in `--plain` output. Use `--json` for the original
+values.
+
 ## Sender identity
 
 JSON output from `gog chat messages list`, `gog chat messages search`, and

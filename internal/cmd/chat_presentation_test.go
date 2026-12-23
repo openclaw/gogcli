@@ -23,9 +23,9 @@ func TestChatPresentationSchemas(t *testing.T) {
 		t.Parallel()
 		got := renderPlainTable(t, []*chat.Message{{
 			Name:       "spaces/aaa/messages/m1",
-			Text:       "line one\nline\ttwo",
+			Text:       "line\x07one\nline\ttwo",
 			CreateTime: "2026-06-12T12:00:00Z",
-			Sender:     &chat.User{DisplayName: "Ada\tLovelace"},
+			Sender:     &chat.User{DisplayName: "Ada\u0085Lovelace"},
 		}}, chatMessageColumns())
 		assertTableOutput(
 			t,
@@ -35,13 +35,22 @@ func TestChatPresentationSchemas(t *testing.T) {
 		)
 	})
 
+	t.Run("search", func(t *testing.T) {
+		t.Parallel()
+		got := renderPlainTable(t, []*chatMessageSearchItem{{
+			Sender: "Team\x07member",
+			Text:   "first\u2028line",
+		}}, chatMessageSearchColumns(false))
+		assertTableOutput(t, got, "RESOURCE\tSPACE\tTHREAD\tSENDER\tTIME\tTEXT\n\t\t\tTeam member\t\tfirst line\n")
+	})
+
 	t.Run("threads", func(t *testing.T) {
 		t.Parallel()
 		got := renderPlainTable(t, []*chatMessageThreadItem{{
 			thread: "spaces/aaa/threads/t1",
 			message: &chat.Message{
 				Name:         "spaces/aaa/messages/m1",
-				ArgumentText: "thread\rsummary",
+				ArgumentText: "thread\x07summary",
 				CreateTime:   "2026-06-12T12:00:00Z",
 				Sender:       &chat.User{Name: "users/123"},
 			},
