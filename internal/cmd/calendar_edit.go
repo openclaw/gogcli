@@ -416,7 +416,7 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 		}
 	}
 
-	scoped, err := applyUpdateScope(ctx, mutation.svc, mutation.calendarID, plan.EventID, plan.Scope, plan.OriginalStartTime, patch)
+	scoped, err := resolveRecurringScopeResolution(ctx, mutation.svc, mutation.calendarID, plan.EventID, plan.Scope, plan.OriginalStartTime)
 	if err != nil {
 		return err
 	}
@@ -434,6 +434,13 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 			}
 		}
 	}
+	if plan.Scope == scopeFuture {
+		updated, splitErr := mutation.updateFuture(ctx, scoped, patch, plan.SendUpdates)
+		if splitErr != nil {
+			return splitErr
+		}
+		return mutation.writeEvent(ctx, updated)
+	}
 	if plan.RecurrenceProvided {
 		if enrichErr := ensureRecurringPatchDateTimes(ctx, mutation.svc, mutation.calendarID, targetEventID, patch); enrichErr != nil {
 			return enrichErr
@@ -448,11 +455,6 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 			}
 		}
 		return err
-	}
-	if plan.Scope == scopeFuture {
-		if err := truncateParentRecurrence(ctx, mutation.svc, mutation.calendarID, scoped.ParentEventID, scoped.ParentRecurrence, plan.OriginalStartTime, plan.SendUpdates); err != nil {
-			return err
-		}
 	}
 	return mutation.writeEvent(ctx, updated)
 }
@@ -495,6 +497,9 @@ func (c *CalendarUpdateCmd) prepareZoomConferencePatch(
 		return patch, changed, fmt.Errorf("failed to fetch current event for conference data: %w", err)
 	}
 
+	if scope == scopeFuture && !(fields.WithZoom && eventConferenceProvider(existing) == conferenceProviderZoom) {
+		return patch, changed, usage("change Zoom meetings separately from future edits; use --scope all on the master for the whole series")
+	}
 	switch {
 	case fields.WithZoom:
 		provider := eventConferenceProvider(existing)
@@ -561,47 +566,6 @@ func (c *CalendarUpdateCmd) prepareZoomConferencePatch(
 		return patch, true, nil
 	}
 	return patch, changed, nil
-}
-
-// applyUpdateScope resolves which event a scoped update patches and, for
-// scope=future, which series it truncates. eventID may be a series ID or an
-// instance ID from a listing; ParentEventID is the series either way.
-func applyUpdateScope(ctx context.Context, svc *calendar.Service, calendarID, eventID, scope, originalStartTime string, patch *calendar.Event) (recurringScopeResolution, error) {
-	resolution, err := resolveRecurringScopeResolution(ctx, svc, calendarID, eventID, scope, originalStartTime)
-	if err != nil {
-		return recurringScopeResolution{}, err
-	}
-
-	if scope == scopeFuture {
-		parentRecurrence := resolution.ParentRecurrence
-		recurrenceOverride := len(patch.Recurrence) > 0
-		if !recurrenceOverride {
-			for _, field := range patch.ForceSendFields {
-				if field == "Recurrence" {
-					recurrenceOverride = true
-					break
-				}
-			}
-		}
-		if !recurrenceOverride {
-			patch.Recurrence = parentRecurrence
-		}
-	}
-
-	return resolution, nil
-}
-
-func truncateParentRecurrence(ctx context.Context, svc *calendar.Service, calendarID, eventID string, parentRecurrence []string, originalStartTime, sendUpdates string) error {
-	truncated, err := truncateRecurrence(parentRecurrence, originalStartTime)
-	if err != nil {
-		return err
-	}
-	call := svc.Events.Patch(calendarID, eventID, &calendar.Event{Recurrence: truncated}).Context(ctx)
-	if sendUpdates != "" {
-		call = call.SendUpdates(sendUpdates)
-	}
-	_, err = call.Do()
-	return err
 }
 
 func resolveRecurringScope(scopeValue, originalStartTime string) (string, error) {
@@ -681,18 +645,13 @@ func (c *CalendarDeleteCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	if err := mutation.deleteEvent(ctx, resolution.TargetEventID, sendUpdates); err != nil {
-		return err
-	}
 	if scope == scopeFuture {
-		truncated, truncateErr := truncateRecurrence(resolution.ParentRecurrence, c.OriginalStartTime)
-		if truncateErr != nil {
-			return truncateErr
-		}
-		_, patchErr := mutation.patchEvent(ctx, resolution.ParentEventID, &calendar.Event{Recurrence: truncated}, sendUpdates)
-		if patchErr != nil {
-			return patchErr
-		}
+		err = mutation.endFuture(ctx, resolution, sendUpdates)
+	} else {
+		err = mutation.deleteEvent(ctx, resolution.TargetEventID, sendUpdates)
+	}
+	if err != nil {
+		return err
 	}
 	return writeResult(ctx, u,
 		kv("deleted", true),
