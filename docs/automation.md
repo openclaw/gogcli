@@ -101,6 +101,11 @@ values containing only commas and whitespace with usage exit code `2`. Empty
 values still clear that runtime list; omit a list or pass an empty value to leave
 it unset. Extra commas around actual command names are accepted.
 
+Runtime command lists treat Gmail settings shortcuts and their full paths
+as the same command. For example, `gmail.settings` covers `gmail watch`,
+and `gmail.watch.serve` also matches `gmail settings watch serve`. Exact
+lists still require the complete command path in either spelling.
+
 The top-level `automation` object has three parts:
 
 | Field | Meaning |

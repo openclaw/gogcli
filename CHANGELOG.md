@@ -2,6 +2,7 @@
 
 ## 0.50.2 - Unreleased
 
+- CLI: match both Gmail settings command spellings in runtime command lists.
 - Auth: preserve read-only and file-scoped grants during automatic reauthorization.
 - Gmail: require the push service account and audience with `watch serve --verify-oidc`.
 - Gmail: accept web view links and bare view identifiers for the corresponding thread or message. (#1327) Thanks @srnnkls.
