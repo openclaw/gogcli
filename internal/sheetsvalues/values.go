@@ -110,10 +110,12 @@ func RequireRows(values [][]interface{}) error {
 
 func CellNumber(n json.Number) (float64, error) {
 	value, err := n.Float64()
+
 	significand, _, _ := strings.Cut(strings.ToLower(n.String()), "e")
 	if err != nil || value == 0 && strings.ContainsAny(significand, "123456789") {
 		return 0, invalidf("number outside supported range; use a string to preserve exact digits")
 	}
+
 	return value, nil
 }
 
@@ -121,6 +123,7 @@ func DecodeRanges(data []byte) ([]*sheets.ValueRange, error) {
 	var ranges []*sheets.ValueRange
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
+
 	if err := decoder.Decode(&ranges); err != nil {
 		return nil, invalidf("invalid JSON data: %v", err)
 	}
@@ -128,6 +131,7 @@ func DecodeRanges(data []byte) ([]*sheets.ValueRange, error) {
 	if err := decoder.Decode(new(any)); err != io.EOF {
 		return nil, invalidf("invalid JSON data: trailing content")
 	}
+
 	if len(ranges) == 0 {
 		return nil, invalidf("--data-json must contain at least one value range")
 	}
@@ -153,6 +157,7 @@ func DecodeRanges(data []byte) ([]*sheets.ValueRange, error) {
 				}
 			}
 		}
+
 		if len(valueRange.Values) == 0 {
 			return nil, invalidf("--data-json range %d has empty values", i)
 		}

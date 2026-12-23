@@ -144,6 +144,7 @@ func TestDecodeRangesNumberLimits(t *testing.T) {
 			t.Fatal("accepted underflow or trailing data")
 		}
 	}
+
 	got, err := DecodeRanges([]byte(`[{"range":"Data!A1","values":[[0e-500,0.5]]}]`))
 	if err != nil || got[0].Values[0][0] != float64(0) || got[0].Values[0][1] != 0.5 {
 		t.Fatal("numeric conversion changed")
