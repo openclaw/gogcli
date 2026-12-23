@@ -576,8 +576,25 @@ segment. Contiguous runs for the same suggestion are combined, and structural
 suggestions on tables, rows, cells, and tables of contents are carried into
 their nested text. The current surface intentionally excludes style-only
 suggestions and accept/reject mutation. Google Docs API responses do not expose
-suggestion authors.
+suggestion authors in the text-only list.
 
-Command page:
+### Suggest a text insertion
 
-- [`gog docs suggestions list`](commands/gog-docs-suggestions-list.md)
+Read the inline view first. Use the revision ID and UTF-16 index from that
+same response, including any pending suggestions in the offset. The first
+editable position is 1. Specify the exact tab ID for a particular tab.
+
+```bash
+gog docs raw DOC_ID --all-tabs --suggestions-view=inline
+gog docs suggestions insert DOC_ID 'Proposed wording ' --index 1 --tab-id TAB_ID --revision REVISION
+gog docs raw DOC_ID --all-tabs --suggestions-view=without
+gog docs raw DOC_ID --all-tabs --suggestions-view=accepted
+```
+
+The two previews show the text without suggestions and as it would look if
+all suggestions were accepted. Neither preview changes the document.
+A stale revision requires a fresh read. If a write returns
+an uncertain result, inspect the document before trying again.
+
+- [List pending suggestions](commands/gog-docs-suggestions-list.md)
+- [Suggest an insertion](commands/gog-docs-suggestions-insert.md)
