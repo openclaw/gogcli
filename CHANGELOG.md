@@ -3,6 +3,7 @@
 ## 0.50.2 - Unreleased
 
 - Auth: `gog auth add` asks Google to show the account chooser for the requested email in browser, manual, and remote sign-ins, and explains how to retry if you choose a different account. (#1431)
+- Calendar: clear incompatible time fields when switching between timed and all-day events. (#1348, #1349) Thanks @finn-atlas.
 
 ## 0.50.1 - 2026-12-22
 

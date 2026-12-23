@@ -35,6 +35,10 @@ historical `--from` with no `--to` keeps the end at now + 90 days. If an explici
 start would meet or exceed that default end, the search instead ends 90 days
 after the start. Pass both bounds for an exact window.
 
+To turn a timed event into an all-day event, use `calendar update` with
+`--all-day --from 2027-01-05 --to 2027-01-06`. The end date is exclusive.
+To switch back, supply both timestamps with offsets and omit `--all-day`.
+
 ## Duration forms
 
 Tracking `--since` also accepts `time.ParseDuration` values such as:
