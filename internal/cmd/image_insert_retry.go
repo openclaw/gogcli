@@ -46,7 +46,7 @@ func isRetryableImageInsertError(err error) bool {
 	var apiErr *gapi.Error
 	if errors.As(err, &apiErr) {
 		if apiErr.Code >= 500 {
-			return true
+			return false
 		}
 		if apiErr.Code == 400 && strings.Contains(apiErr.Message, "retrieving the image") {
 			return true

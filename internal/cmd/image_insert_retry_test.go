@@ -13,16 +13,18 @@ func TestRetryImageInsert(t *testing.T) {
 	original := imageInsertRetryDelays
 	t.Cleanup(func() { imageInsertRetryDelays = original })
 	imageInsertRetryDelays = []time.Duration{0, 0}
-	transient := &gapi.Error{Code: 503}
+	loading := &gapi.Error{Code: 400, Message: "error retrieving the image"}
+	serverError := &gapi.Error{Code: 503, Message: "error retrieving the image"}
 	invalid := &gapi.Error{Code: 400, Message: "invalid request"}
 	for _, tc := range []struct {
 		name     string
 		failures []error
 		want     error
 	}{
-		{"image loading", []error{&gapi.Error{Code: 400, Message: "error retrieving the image"}, transient, nil}, nil},
+		{"image loading", []error{loading, nil}, nil},
+		{"server error stops", []error{serverError}, serverError},
+		{"loading then server error", []error{loading, serverError}, serverError},
 		{"permanent", []error{invalid}, invalid},
-		{"exhausted", []error{transient, transient, transient}, transient},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			attempts := 0
