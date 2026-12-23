@@ -40,6 +40,10 @@ func TestMatchesOriginalStart(t *testing.T) {
 	if !matchesOriginalStart(event, "2025-01-02T10:00:00Z") {
 		t.Fatalf("expected match for datetime")
 	}
+	if matchesOriginalStart(event, "2025-01-02") {
+		t.Fatal("moved start replaced the original slot")
+	}
+	event.OriginalStartTime = nil
 	if !matchesOriginalStart(event, "2025-01-02") {
 		t.Fatalf("expected match for date")
 	}
@@ -188,7 +192,7 @@ func TestResolveRecurringInstanceIDFindsMatchOnLaterPage(t *testing.T) {
 					{
 						"id": "ev_1",
 						"originalStartTime": map[string]any{
-							"dateTime": originalStart,
+							"dateTime": "2025-01-02T05:00:00-05:00",
 						},
 					},
 				},
@@ -217,5 +221,21 @@ func TestResolveRecurringInstanceIDFindsMatchOnLaterPage(t *testing.T) {
 	}
 	if listCalls.Load() != 2 {
 		t.Fatalf("list calls = %d, want 2", listCalls.Load())
+	}
+}
+
+func TestMatchesOriginalStartAcrossOffsets(t *testing.T) {
+	event := &calendar.Event{
+		OriginalStartTime: &calendar.EventDateTime{DateTime: "2026-01-05T10:00:00-08:00"},
+		Start:             &calendar.EventDateTime{DateTime: "2026-01-05T11:00:00-08:00"},
+	}
+	if !matchesOriginalStart(event, "2026-01-05T18:00:00Z") {
+		t.Fatalf("expected match for same instant in a different offset")
+	}
+	if !matchesOriginalStart(event, " 2026-01-05T13:00:00-05:00 ") {
+		t.Fatalf("expected match for same instant in another offset")
+	}
+	if matchesOriginalStart(event, "2026-01-05T19:00:00Z") {
+		t.Fatalf("unexpected match for a different instant")
 	}
 }
