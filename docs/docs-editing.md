@@ -531,6 +531,33 @@ Command pages:
 - [`gog docs rename-tab`](commands/gog-docs-rename-tab.md)
 - [`gog docs delete-tab`](commands/gog-docs-delete-tab.md)
 
+## Synchronize Markdown with managed Docs tabs
+
+Create a manifest with relative paths to regular files inside its directory. Replace both sample IDs with the persistent IDs of existing text tabs.
+
+```json
+{"tabs":[{"file":"overview.md","tab":"t.example"},{"file":"design.md","tab":"t.design"}]}
+```
+
+```sh
+gog docs sync DOC_ID --manifest manifest.json --json
+gog docs sync DOC_ID --manifest manifest.json --apply --json
+```
+
+Preview reads the document and shows each action. Apply reads the manifest and document again. Preview and `--dry-run` leave the document and local state unchanged.
+
+**Choose the target carefully.** Apply replaces the entire managed tab body, including links and formatting. Use the persistent tab ID from preview for the first write to an existing tab. Use exactly one selector per file. The `tab` field is an ID and never creates a tab. To create a missing tab, use `{"file":"new.md","title":"Release notes"}` with `--create-tabs`. The first write binds its title and ID. A missing ID or reused title stops sync, even with `--overwrite-remote`. After a rename, use the original ID. Sync rejects duplicate targets and ambiguous titles. It never renames, deletes or reorders tabs.
+
+Use nonempty Markdown and managed tabs containing only text paragraphs. The renderer keeps the document’s page settings. It checks for orphaned open comments, which requires Drive comment-read access. Pending suggestions, tables, named ranges, extra sections, embedded objects, page breaks and footnotes can block replacement. Source images, tables, internal heading or bookmark links and changes too large for one batch are unsupported.
+
+**Links can break.** Sync checks incoming native heading and bookmark links from other tab bodies. Externally shared links to headings or bookmarks can break when text is replaced. Adding a bookmark alone may be invisible to the Docs API and will not reliably trigger a conflict.
+
+Use a stored account and keep the manifest, sources and state in a trusted directory. State defaults to `manifest.json.state.json`. Override it with `--state` and keep it out of version control. It is bound to the document, account and OAuth client. Applies sharing that file take an exclusive lock in the adjacent `.lock` file.
+
+Sync compares the Markdown hash and the tab data exposed by the Docs API. It ignores temporary image delivery URLs. Matching source and tab hashes skip the write. Changes to tracked tab data stop the plan unless you accept them with `--overwrite-remote`. Inspect any conflict before using that option.
+
+Each tab replacement uses one revision-guarded batch. Creating a tab is a separate request. The first write saves a pending fingerprint before replacing content. Sync checks the returned revision on readback and saves each successful tab separately. A failure may leave an empty new tab, completed earlier writes or a pending entry. Inspect the affected tabs before retrying.
+
 ## Find and Replace
 
 ```bash

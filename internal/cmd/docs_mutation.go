@@ -336,15 +336,7 @@ func insertPreparedDocsMarkdownAtWithWriteControl(
 	// Body InsertText + per-element formatting in one batchUpdate. Tables
 	// follow via InsertNativeTable (one InsertTable + one cell batch per
 	// table — see #699 follow-up).
-	requests := make([]*docs.Request, 0, 1+len(formattingRequests))
-	requests = append(requests, &docs.Request{
-		InsertText: &docs.InsertTextRequest{
-			Location: &docs.Location{Index: insertIdx, TabId: tabID},
-			Text:     prefix + textToInsert,
-		},
-	})
-	requests = append(requests, formattingRequests...)
-
+	requests := docsMarkdownTextRequests(insertIdx, tabID, prefix+textToInsert, formattingRequests)
 	requestCount, err := submitBatchedDocsRequests(ctx, svc, docID, requests, writeControl)
 	if err != nil {
 		return docsMarkdownInsertResult{}, fmt.Errorf("append (markdown): %w", err)
@@ -617,4 +609,17 @@ func cleanupDocsImagePlaceholders(ctx context.Context, svc *docs.Service, docID 
 	_, _ = svc.Documents.BatchUpdate(docID, &docs.BatchUpdateDocumentRequest{
 		Requests: reqs,
 	}).Context(ctx).Do()
+}
+
+func docsMarkdownTextRequests(insertIdx int64, tabID, text string, formattingRequests []*docs.Request) []*docs.Request {
+	requests := make([]*docs.Request, 0, 1+len(formattingRequests))
+	requests = append(requests, &docs.Request{
+		InsertText: &docs.InsertTextRequest{
+			Location: &docs.Location{Index: insertIdx, TabId: tabID},
+			Text:     text,
+		},
+	})
+	requests = append(requests, formattingRequests...)
+
+	return requests
 }
