@@ -40,3 +40,20 @@ columns and API order stay unchanged.
 so Chat can render Markdown. Other files keep automatic content detection.
 Use [one attachment flag per file](gmail-workflows.md), including for names
 that contain commas.
+
+## Attachments
+
+`chat messages list --json` returns attachment metadata when available.
+Use `chat attachments download spaces/SPACE/messages/MESSAGE --out ./files/`
+to save uploads. For a single attachment, append `/attachments/ATTACHMENT`
+to the message resource name. Drive references are reported separately.
+The command works with runtime `--readonly`, subject to Workspace access.
+
+Directory downloads sanitize sender-provided filenames and reject collisions
+before downloading. Use a trusted directory with hard link support. Replacing
+an existing file requires an explicit output filename and `--overwrite`.
+Use `--wrap-untrusted` to mark filenames and other fetched content in JSON.
+Treat downloads as untrusted files.
+
+Coverage uses simulated Chat API responses. Consumer Google accounts cannot
+verify Workspace Chat attachment downloads.
