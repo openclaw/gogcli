@@ -80,6 +80,11 @@ Quoted operators such as `"is:unread"` are literal phrases and are passed to Gma
 ### Full payloads and raw MIME
 
 `gmail get --format full --json` exposes Gmail's parsed message under `message`;
+`gmail thread get` accepts Gmail links with `f:` or `thread-f:` view identifiers.
+`gmail get` accepts `msg-f:` links. You can also pass the encoded final fragment
+segment on its own. For other link formats (including `thread-a`), pass the
+corresponding Gmail API ID.
+
 `gmail thread get --json` exposes parsed messages under `thread.messages`.
 Nested `payload.parts[].body.data` and `body.size` values come from Gmail: gog
 does not rewrite the encoded data or recalculate its declared size. Base64url
