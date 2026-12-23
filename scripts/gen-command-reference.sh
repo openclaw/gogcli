@@ -192,8 +192,6 @@ def command_index():
         "",
         "Every `gog` command has a generated docs page. The source of truth is the live CLI schema; run `make docs-commands` after changing command names, flags, help text, aliases, or arguments.",
         "",
-        f"Generated pages: {len(commands)}.",
-        "",
         "## Top-level Commands",
         "",
     ]
