@@ -179,6 +179,7 @@ func Reauth(ctx context.Context, opts ReauthOptions) (secrets.Token, error) {
 		(hasLimitedGmailGrant(opts.StoredToken.Scopes) || hasLimitedCalendarGrant(opts.StoredToken.Scopes) || hasLimitedPhotosGrant(opts.StoredToken.Scopes)))
 
 	authorizeOpts := AuthorizeOptions{
+		LoginHint:                   opts.Email,
 		Services:                    services,
 		Scopes:                      reauthScopes,
 		ForceConsent:                true, // Ensure Google returns a new refresh token

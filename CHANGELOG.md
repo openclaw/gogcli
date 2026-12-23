@@ -2,6 +2,8 @@
 
 ## 0.50.2 - Unreleased
 
+- Auth: `gog auth add` asks Google to show the account chooser for the requested email in browser, manual, and remote sign-ins, and explains how to retry if you choose a different account. (#1431)
+
 ## 0.50.1 - 2026-12-22
 
 **Highlights:** An empty `--account` could permanently delete a Drive file under the default account with `--force --permanent`. This safety fix stops the command before account selection. `gmail search --newest` also rejects incomplete cursors and stops on repeated page tokens.

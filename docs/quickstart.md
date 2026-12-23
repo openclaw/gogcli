@@ -118,10 +118,18 @@ gog auth add you@gmail.com --services gmail,calendar,drive,docs,sheets,contacts
 
 `gog auth you@gmail.com` is shorthand for `gog auth add you@gmail.com`, with the same flags.
 
-A browser tab opens, you grant the requested scopes, and `gog` stores a
-refresh token in your OS keyring (Keychain on macOS, Secret Service on Linux,
-Credential Manager on Windows). Headless? Add `--manual` for a paste-the-URL
-flow, or `--remote --step 1`/`--step 2` for fully split server runs.
+A browser tab opens. Choose the account you named on the command line, or
+select **Use another account** if it isn't listed. Grant the requested access
+when prompted. `gog` checks the address Google returns before saving a refresh
+token in your OS keyring (Keychain on macOS, Secret Service on Linux,
+Credential Manager on Windows).
+
+For a headless machine, use `--manual` to paste the redirect URL or
+`--remote --step 1` and `--step 2` to split the flow across two commands.
+All three flows ask Google to show the account chooser. The authorization
+links printed by `--manual` and remote step 1 include your email address as
+a sign-in hint. Keep them private. If you chose the wrong account, restart
+`gog auth add` with the same services and scopes (from step 1 for `--remote`).
 
 The address must belong to a personal Google Account or a Google Workspace
 account; an ordinary mailbox outside Google cannot complete Google OAuth. Custom

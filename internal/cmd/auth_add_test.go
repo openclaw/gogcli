@@ -90,7 +90,7 @@ func TestAuthAddCmd_JSON(t *testing.T) {
 		})
 	})
 
-	if !gotOpts.Manual || !gotOpts.ForceConsent {
+	if !gotOpts.Manual || !gotOpts.ForceConsent || gotOpts.LoginHint != "user@example.com" {
 		t.Fatalf("expected options set, got %+v", gotOpts)
 	}
 	if len(gotOpts.Services) != 2 {
@@ -467,28 +467,30 @@ func TestAuthAddCmd_KeepRejected(t *testing.T) {
 }
 
 func TestAuthAddCmd_EmailMismatch(t *testing.T) {
-	openSecretsStore, authorizeGoogle, ensureKeychainAccess, fetchAuthorizedIdentity := defaultAuthTestOperations()
-	execute := func(args []string) error {
-		return executeWithRuntime(args, runtimeWithAuthTestOperations(
-			openSecretsStore, authorizeGoogle, ensureKeychainAccess, fetchAuthorizedIdentity,
-		))
+	runtime := runtimeWithAuthTestOperations(
+		func() (secrets.Store, error) {
+			t.Error("mismatched account must not reach token storage")
+			return newMemSecretsStore(), nil
+		},
+		func(_ context.Context, opts googleauth.AuthorizeOptions) (string, error) {
+			if opts.LoginHint != "expected+work@example.com" {
+				t.Fatal("missing requested account")
+			}
+			return "synthetic", nil
+		},
+		func(context.Context) error { return nil },
+		func(context.Context, string, string, []string, time.Duration) (googleauth.Identity, error) {
+			return googleauth.Identity{Email: "actual@example.com"}, nil
+		},
+	)
+	result := executeWithTestRuntime(t, []string{"auth", "add", "expected+work@example.com"}, runtime)
+	if code := ExitCode(result.err); code != 1 {
+		t.Fatalf("exit code = %d, want 1", code)
 	}
-
-	ensureKeychainAccess = func(context.Context) error { return nil }
-	openSecretsStore = func() (secrets.Store, error) { return newMemSecretsStore(), nil }
-	authorizeGoogle = func(context.Context, googleauth.AuthorizeOptions) (string, error) {
-		return "rt", nil
-	}
-	fetchAuthorizedIdentity = func(context.Context, string, string, []string, time.Duration) (googleauth.Identity, error) {
-		return googleauth.Identity{Email: "actual@example.com"}, nil
-	}
-
-	err := execute([]string{"auth", "add", "expected@example.com"})
-	if err == nil {
-		t.Fatalf("expected mismatch error")
-	}
-	if !strings.Contains(err.Error(), "authorized as actual@example.com") {
-		t.Fatalf("unexpected error: %v", err)
+	for _, want := range []string{"authorized as actual@example.com", "Restart gog auth add", "choose expected+work@example.com"} {
+		if !strings.Contains(result.stderr, want) {
+			t.Errorf("stderr = %q, want %q", result.stderr, want)
+		}
 	}
 }
 
@@ -908,7 +910,10 @@ func TestAuthAddCmd_RemoteStep1_PrintsAuthURL(t *testing.T) {
 		"--services", "gmail",
 		"--readonly",
 		"--remote", "--step", "1",
-	}, func(context.Context, googleauth.AuthorizeOptions) (googleauth.ManualAuthURLResult, error) {
+	}, func(_ context.Context, opts googleauth.AuthorizeOptions) (googleauth.ManualAuthURLResult, error) {
+		if opts.LoginHint != "user@example.com" {
+			t.Fatal("missing remote login hint")
+		}
 		manualCalled = true
 		return googleauth.ManualAuthURLResult{URL: "https://example.com/auth", StateReused: true}, nil
 	})

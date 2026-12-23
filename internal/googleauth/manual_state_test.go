@@ -27,6 +27,7 @@ func TestManualAuthURL_ReusesState(t *testing.T) {
 	}
 
 	res1, err := ManualAuthURL(context.Background(), AuthorizeOptions{
+		LoginHint:        "first@example.com",
 		Scopes:           []string{"s1"},
 		Manual:           true,
 		ManualStateStore: stateStore,
@@ -36,6 +37,7 @@ func TestManualAuthURL_ReusesState(t *testing.T) {
 	}
 
 	res2, err := ManualAuthURL(context.Background(), AuthorizeOptions{
+		LoginHint:        testLoginHint,
 		Scopes:           []string{"s1"},
 		Manual:           true,
 		ManualStateStore: stateStore,
@@ -43,6 +45,13 @@ func TestManualAuthURL_ReusesState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ManualAuthURL second: %v", err)
 	}
+
+	u, err := url.Parse(res2.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkAccountParams(t, u.Query(), testLoginHint, "select_account")
 
 	state1 := authURLState(t, res1.URL)
 
