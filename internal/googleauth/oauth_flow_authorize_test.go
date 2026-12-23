@@ -28,9 +28,65 @@ var (
 )
 
 const (
+	testLoginHint    = "Team+ops&qa%tag@example.com"
 	testRedirectURI  = "http://127.0.0.1:55555/oauth2/callback"
 	testCodeVerifier = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~"
 )
+
+func checkAccountParams(t *testing.T, q url.Values, hint, prompt string) {
+	t.Helper()
+
+	for key, want := range map[string]string{"login_hint": hint, "prompt": prompt} {
+		if want == "" {
+			if q.Has(key) {
+				t.Errorf("unexpected %s", key)
+			}
+		} else if got := q[key]; len(got) != 1 || got[0] != want {
+			t.Errorf("%s = %q, want one value %q", key, got, want)
+		}
+	}
+}
+
+func captureAuthorizationURL(t *testing.T) func() url.Values {
+	t.Helper()
+
+	f, err := os.CreateTemp(t.TempDir(), "stderr")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	original := os.Stderr
+	os.Stderr = f
+
+	t.Cleanup(func() {
+		os.Stderr = original
+		_ = f.Close()
+	})
+
+	return func() url.Values {
+		t.Helper()
+
+		data, err := os.ReadFile(f.Name())
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		for line := range strings.Lines(string(data)) {
+			if strings.HasPrefix(line, oauthEndpoint.AuthURL+"?") {
+				u, err := url.Parse(strings.TrimSpace(line))
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				return u.Query()
+			}
+		}
+
+		t.Fatal("missing authorization URL")
+
+		return nil
+	}
+}
 
 func pkceChallengeForTest() string {
 	sum := sha256.Sum256([]byte(testCodeVerifier))
@@ -176,6 +232,25 @@ func assertAuthorizeManualSuccess(t *testing.T, suffix string) {
 	if err != nil || rt != "rt" {
 		t.Fatalf("Authorize: token %q, error %v", rt, err)
 	}
+}
+
+func TestAuthorize_Manual_AccountSelection(t *testing.T) {
+	useTestOAuthClient(t)
+	printedURL := captureAuthorizationURL(t)
+
+	if err := useStdinPipe(t).Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := Authorize(t.Context(), AuthorizeOptions{
+		LoginHint: testLoginHint, ForceConsent: true, Manual: true, Scopes: []string{"s1"},
+		ManualStateStore: newTestManualStateStore(t),
+	})
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("expected cancellation after printing URL, got %v", err)
+	}
+
+	checkAccountParams(t, printedURL(), testLoginHint, "select_account consent")
 }
 
 func TestAuthorize_Manual_CancelEOF(t *testing.T) {
@@ -326,12 +401,14 @@ func TestAuthorize_ServerFlow_Success(t *testing.T) {
 
 	useTokenServer(t, map[string]string{"code_verifier": testCodeVerifier})
 
+	printedURL := captureAuthorizationURL(t)
 	openBrowserFn = func(authURL string) error {
 		u, err := url.Parse(authURL)
 		if err != nil {
 			return fmt.Errorf("parse auth url: %w", err)
 		}
 		q := u.Query()
+		checkAccountParams(t, q, testLoginHint, "select_account")
 
 		if got := q.Get("code_challenge_method"); got != "S256" {
 			return fmt.Errorf("%w: got %q", errUnexpectedCodeChallengeMethod, got)
@@ -349,12 +426,15 @@ func TestAuthorize_ServerFlow_Success(t *testing.T) {
 	}
 
 	rt, err := Authorize(context.Background(), AuthorizeOptions{
-		Scopes:  []string{"s1"},
-		Timeout: 2 * time.Second,
+		LoginHint: testLoginHint,
+		Scopes:    []string{"s1"},
+		Timeout:   2 * time.Second,
 	})
 	if err != nil {
 		t.Fatalf("Authorize: %v", err)
 	}
+
+	checkAccountParams(t, printedURL(), "", "select_account")
 
 	if rt != "rt" {
 		t.Fatalf("unexpected refresh token: %q", rt)

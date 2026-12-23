@@ -35,6 +35,10 @@ func TestReauthSuccess(t *testing.T) {
 		AuthorizeFunc: func(ctx context.Context, authOpts AuthorizeOptions) (string, error) {
 			authorizeCalled = true
 
+			if authOpts.LoginHint != "user@example.com" {
+				t.Fatal("missing reauthorization login hint")
+			}
+
 			if !authOpts.ForceConsent {
 				t.Fatalf("expected ForceConsent=true")
 			}
@@ -409,7 +413,7 @@ func checkStoredGrant(t *testing.T, opts ReauthOptions, exact bool) {
 
 		cfg := oauth2.Config{Endpoint: oauth2.Endpoint{AuthURL: "https://example.invalid/auth"}, Scopes: authOpts.Scopes}
 
-		authURL, err := url.Parse(cfg.AuthCodeURL("state", authURLParams(authOpts.ForceConsent, !authOpts.DisableIncludeGrantedScopes)...))
+		authURL, err := url.Parse(cfg.AuthCodeURL("state", authOpts.authURLParams(testCodeVerifier)...))
 		if err != nil {
 			t.Fatal(err)
 		}

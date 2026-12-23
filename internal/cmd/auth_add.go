@@ -249,17 +249,25 @@ func (c *AuthAddCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return dryRunErr
 	}
 
+	opts := googleauth.AuthorizeOptions{
+		LoginHint:                   strings.TrimSpace(c.Email),
+		Services:                    services,
+		Scopes:                      scopes,
+		Manual:                      manual,
+		ForceConsent:                c.ForceConsent,
+		DisableIncludeGrantedScopes: disableIncludeGrantedScopes,
+		Timeout:                     timeout,
+		Client:                      client,
+		AuthURL:                     authURL,
+		AuthCode:                    authCode,
+		ListenAddr:                  strings.TrimSpace(c.ListenAddr),
+		RedirectURI:                 redirectURI,
+		RequireState:                c.Remote,
+	}
+
 	if c.Remote && remoteStep == 1 {
 		u.Err().Println(googleAccountAuthorizationHint)
-		result, manualErr := buildManualAuthURL(ctx, googleauth.AuthorizeOptions{
-			Services:                    services,
-			Scopes:                      scopes,
-			Manual:                      true,
-			ForceConsent:                c.ForceConsent,
-			DisableIncludeGrantedScopes: disableIncludeGrantedScopes,
-			Client:                      client,
-			RedirectURI:                 redirectURI,
-		})
+		result, manualErr := buildManualAuthURL(ctx, opts)
 		if manualErr != nil {
 			return manualErr
 		}
@@ -280,20 +288,7 @@ func (c *AuthAddCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 
 	u.Err().Println(googleAccountAuthorizationHint)
-	refreshToken, err := authorizeGoogleAccount(ctx, googleauth.AuthorizeOptions{
-		Services:                    services,
-		Scopes:                      scopes,
-		Manual:                      manual,
-		ForceConsent:                c.ForceConsent,
-		DisableIncludeGrantedScopes: disableIncludeGrantedScopes,
-		Timeout:                     timeout,
-		Client:                      client,
-		AuthURL:                     authURL,
-		AuthCode:                    authCode,
-		ListenAddr:                  strings.TrimSpace(c.ListenAddr),
-		RedirectURI:                 redirectURI,
-		RequireState:                c.Remote,
-	})
+	refreshToken, err := authorizeGoogleAccount(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -304,7 +299,7 @@ func (c *AuthAddCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 	authorizedEmail := identity.Email
 	if normalizeEmail(authorizedEmail) != normalizeEmail(c.Email) {
-		return fmt.Errorf("authorized as %s, expected %s", authorizedEmail, c.Email)
+		return fmt.Errorf("authorized as %s. Restart gog auth add (step 1 for --remote) and choose %s in Google's account picker", authorizedEmail, opts.LoginHint)
 	}
 
 	store, err := openAuthSecretsStore(ctx)

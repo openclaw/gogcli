@@ -43,51 +43,47 @@ func TestAuthURLParams(t *testing.T) {
 		Scopes:      []string{"s1"},
 	}
 
-	u1 := cfg.AuthCodeURL("state", authURLParams(false, true)...)
-	var parsed1 *url.URL
+	for _, tc := range []struct {
+		name       string
+		opts       AuthorizeOptions
+		wantHint   string
+		wantPrompt string
+	}{
+		{name: "no account"},
+		{name: "blank", opts: AuthorizeOptions{LoginHint: "  ", DisableIncludeGrantedScopes: true}},
+		{name: "consent only", opts: AuthorizeOptions{ForceConsent: true}, wantPrompt: "consent"},
+		{
+			name: "select account", opts: AuthorizeOptions{LoginHint: " " + testLoginHint + " "},
+			wantHint: testLoginHint, wantPrompt: "select_account",
+		},
+		{
+			name: "select and consent", opts: AuthorizeOptions{LoginHint: testLoginHint, ForceConsent: true},
+			wantHint: testLoginHint, wantPrompt: "select_account consent",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 
-	if p, err := url.Parse(u1); err != nil {
-		t.Fatalf("parse: %v", err)
-	} else {
-		parsed1 = p
-	}
+			u, err := url.Parse(cfg.AuthCodeURL("state", tc.opts.authURLParams(testCodeVerifier)...))
+			if err != nil {
+				t.Fatal(err)
+			}
 
-	if accessType := parsed1.Query().Get("access_type"); accessType != "offline" {
-		t.Fatalf("expected offline, got: %q", accessType)
-	}
+			q := u.Query()
+			if q.Get("access_type") != "offline" {
+				t.Fatal("missing offline access")
+			}
 
-	if includeScopes := parsed1.Query().Get("include_granted_scopes"); includeScopes != "true" {
-		t.Fatalf("expected include_granted_scopes=true, got: %q", includeScopes)
-	}
+			if tc.opts.DisableIncludeGrantedScopes {
+				if q.Has("include_granted_scopes") {
+					t.Fatal("unexpected incremental grants")
+				}
+			} else if q.Get("include_granted_scopes") != "true" {
+				t.Fatal("missing incremental grants")
+			}
 
-	if prompt := parsed1.Query().Get("prompt"); prompt != "" {
-		t.Fatalf("expected no prompt, got: %q", prompt)
-	}
-
-	u2 := cfg.AuthCodeURL("state", authURLParams(true, true)...)
-	var parsed2 *url.URL
-
-	if p, err := url.Parse(u2); err != nil {
-		t.Fatalf("parse: %v", err)
-	} else {
-		parsed2 = p
-	}
-
-	if parsed2.Query().Get("prompt") != "consent" {
-		t.Fatalf("expected consent prompt, got: %q", parsed2.Query().Get("prompt"))
-	}
-
-	u3 := cfg.AuthCodeURL("state", authURLParams(false, false)...)
-	var parsed3 *url.URL
-
-	if p, err := url.Parse(u3); err != nil {
-		t.Fatalf("parse: %v", err)
-	} else {
-		parsed3 = p
-	}
-
-	if includeScopes := parsed3.Query().Get("include_granted_scopes"); includeScopes != "" {
-		t.Fatalf("expected no include_granted_scopes, got: %q", includeScopes)
+			checkAccountParams(t, q, tc.wantHint, tc.wantPrompt)
+		})
 	}
 }
 
@@ -105,7 +101,9 @@ func TestLimitedGmailOAuthURLPreservesExactScopes(t *testing.T) {
 
 			cfg := oauth2.Config{ClientID: "synthetic-client", Endpoint: google.Endpoint, Scopes: scopes}
 
-			authURL, err := url.Parse(cfg.AuthCodeURL("synthetic-state", pkceAuthURLParams(true, false, strings.Repeat("a", 43))...))
+			opts := AuthorizeOptions{ForceConsent: true, DisableIncludeGrantedScopes: true}
+
+			authURL, err := url.Parse(cfg.AuthCodeURL("synthetic-state", opts.authURLParams(testCodeVerifier)...))
 			if err != nil {
 				t.Fatalf("parse OAuth URL: %v", err)
 			}
