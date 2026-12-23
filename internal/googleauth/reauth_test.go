@@ -467,6 +467,55 @@ func TestReauthPreservesLimitedGmailGrants(t *testing.T) {
 	}
 }
 
+func TestReauthServiceScopeModes(t *testing.T) {
+	for _, service := range []Service{
+		ServiceDrive, ServiceDocs, ServiceSlides, ServiceSheets, ServiceSites,
+		ServiceContacts, ServiceTasks, ServiceMeet, ServiceChat, ServiceClassroom,
+		ServiceForms, ServiceAppScript, ServiceSearchConsole,
+	} {
+		t.Run(string(service), func(t *testing.T) {
+			full, err := Scopes(service)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			for _, mode := range []ScopeOptions{{Readonly: true}, {DriveScope: DriveScopeFile}, {DriveScope: DriveScopeReadonly}} {
+				selected, err := scopesForServiceWithOptions(service, mode)
+				if err != nil {
+					t.Fatal(err)
+				}
+
+				if slices.Equal(selected, full) {
+					continue
+				}
+
+				stored := &secrets.Token{Services: []string{string(service)}, Scopes: selected}
+				opts := ReauthOptions{Scopes: full, StoredToken: stored}
+				checkStoredGrant(t, opts, true)
+
+				stored.Scopes = mergeScopes(full, selected)
+				checkStoredGrant(t, opts, false)
+			}
+
+			checkStoredGrant(t, ReauthOptions{
+				Scopes:      full,
+				StoredToken: &secrets.Token{Scopes: full},
+			}, false)
+		})
+	}
+}
+
+func TestReauthMixedServiceScopes(t *testing.T) {
+	const prefix = "https://www.googleapis.com/auth/"
+	scopes := []string{prefix + "calendar", prefix + "drive.file", prefix + "documents"}
+
+	checkStoredGrant(t, ReauthOptions{
+		Services:    []string{"calendar"},
+		Scopes:      scopes[:1],
+		StoredToken: &secrets.Token{Scopes: scopes},
+	}, true)
+}
+
 func TestReauthPreservesLimitedCalendarGrants(t *testing.T) {
 	const calendar = "https://www.googleapis.com/auth/calendar"
 	for _, tc := range []struct {

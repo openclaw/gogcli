@@ -50,11 +50,11 @@ Command errors, per-item results, backup diagnostics, `auth list --check`, `auth
 
 Automatic reauthorization keeps the command runtime and OAuth client dependencies
 when recovering from an expired or revoked token, so it can open the authorization
-flow and retry the original request. It preserves stored scope selections. Limited Gmail,
-Calendar read-only, and Photos read-only grants omit incremental authorization
-so Google does not add permissions from an earlier, broader grant. A Calendar
-read-only grant remains narrowed when combined with extra event-write scopes;
-a stored full Calendar grant retains incremental authorization.
+flow and retry the original request. It keeps the stored scope selection. For read-only service
+presets, Drive file or read-only access, and limited Gmail or Photos access,
+gog requests only the saved scopes. This also applies when other services have
+write access. A complete grant for the same service takes precedence over
+a read-only scope included alongside it.
 
 ## Listing stored credentials
 

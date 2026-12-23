@@ -2,6 +2,7 @@
 
 ## 0.50.2 - Unreleased
 
+- Auth: preserve read-only and file-scoped grants during automatic reauthorization.
 - Gmail: require the push service account and audience with `watch serve --verify-oidc`.
 - Gmail: accept web view links and bare view identifiers for the corresponding thread or message. (#1327) Thanks @srnnkls.
 - Gmail: split `batch modify` into requests of at most 1,000 IDs and report partial progress if a later request fails. (#1209) Thanks @i098.

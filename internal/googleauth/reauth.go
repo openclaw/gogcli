@@ -173,10 +173,7 @@ func Reauth(ctx context.Context, opts ReauthOptions) (secrets.Token, error) {
 		fmt.Fprintf(stderr, "Skipping the Google Ads scope because Google may require a passkey for it; run `gog auth add %s --services user,ads --force-consent` if you need Ads access.\n", opts.Email)
 	}
 
-	// A narrowed Gmail, Calendar, or Photos grant, or a dropped Ads grant, must
-	// not ask Google to include previously granted scopes, or wider access returns.
-	narrowed := droppedAds || (opts.StoredToken != nil &&
-		(hasLimitedGmailGrant(opts.StoredToken.Scopes) || hasLimitedCalendarGrant(opts.StoredToken.Scopes) || hasLimitedPhotosGrant(opts.StoredToken.Scopes)))
+	narrowed := droppedAds || (opts.StoredToken != nil && hasLimitedGrant(opts.StoredToken.Scopes))
 
 	authorizeOpts := AuthorizeOptions{
 		LoginHint:                   opts.Email,
@@ -249,20 +246,35 @@ func hasLimitedPhotosGrant(scopes []string) bool {
 	return readonly
 }
 
-func hasLimitedCalendarGrant(scopes []string) bool {
-	const calendarScope = "https://www.googleapis.com/auth/calendar"
-	limited := false
+func hasLimitedGrant(scopes []string) bool {
+	if hasLimitedGmailGrant(scopes) || hasLimitedPhotosGrant(scopes) {
+		return true
+	}
 
-	for _, scope := range scopes {
-		switch scope {
-		case calendarScope:
-			return false
-		case calendarScope + ".readonly":
-			limited = true
+	for _, service := range serviceOrder {
+		if service == ServiceGmail || containsScopes(scopes, serviceInfoByService[service].scopes) {
+			continue
+		}
+
+		for _, mode := range []ScopeOptions{{Readonly: true}, {DriveScope: DriveScopeFile}, {DriveScope: DriveScopeReadonly}} {
+			selected, err := scopesForServiceWithOptions(service, mode)
+			if err == nil && containsScopes(scopes, selected) {
+				return true
+			}
 		}
 	}
 
-	return limited
+	return false
+}
+
+func containsScopes(granted, required []string) bool {
+	for _, scope := range required {
+		if !slices.Contains(granted, scope) {
+			return false
+		}
+	}
+
+	return len(required) != 0
 }
 
 func hasLimitedGmailGrant(scopes []string) bool {
