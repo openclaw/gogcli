@@ -14,6 +14,7 @@ import (
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/sheetsa1"
+	"github.com/openclaw/gogcli/internal/sheetsvalues"
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
@@ -98,6 +99,7 @@ type sheetsUpsertRow map[string]any
 
 func (row *sheetsUpsertRow) UnmarshalJSON(data []byte) error {
 	d := json.NewDecoder(bytes.NewReader(data))
+	d.UseNumber()
 	if token, err := d.Token(); err != nil || token != json.Delim('{') {
 		return fmt.Errorf("each row must be an object")
 	}
@@ -123,8 +125,13 @@ func (row *sheetsUpsertRow) UnmarshalJSON(data []byte) error {
 			if strings.ContainsRune(x, utf8.RuneError) {
 				return fmt.Errorf("invalid Unicode or replacement character in field %q", name)
 			}
-		case float64:
-			if math.Abs(x) >= 1<<53 {
+		case json.Number:
+			number, numberErr := sheetsvalues.CellNumber(x)
+			if numberErr != nil {
+				return numberErr
+			}
+			value = number
+			if math.Abs(number) >= 1<<53 {
 				return fmt.Errorf("number in %q exceeds safe precision; supply large identifiers as strings", name)
 			}
 		}

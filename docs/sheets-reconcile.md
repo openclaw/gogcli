@@ -1,0 +1,12 @@
+# Preview and verify Sheets values
+
+```sh
+gog sheets reconcile SHEET_ID --data-json @ranges.json --json
+gog sheets reconcile SHEET_ID --data-json @ranges.json --apply --json
+```
+
+The default is a live read-only preview. Input is a ValueRange array, such as `[{"range":"Data!A1:C2","values":[["001",null,""]]}]`. Each range must be a bounded A1 rectangle with the exact sheet name and capitalization. Each read spans the smallest rectangle covering supplied values in that range. Avoid merged cells in these rectangles. Split widely separated values into separate ranges. Only row-major data is supported. Quote exact identifiers. Numbers of magnitude 2^53 or larger, nonzero numbers that round to zero and Unicode replacement characters are rejected. The same underflow check applies to upsert and batch-update. JSON null skips a cell, an empty string clears it and readback checks that no entered value remains, and omitted cells receive no direct writes. Replacing a formula can change dependent cells and remove its array results, including cells skipped with null. Pass null for the source and the entire spill range, including apparently empty cells. Sheets can omit a truly blank array result from grid reads. Writing there can break the array even if the requested literal verifies. Readback covers only requested cells. Overlapping explicit cells are rejected.
+
+The preview returns each changed cell's address, current effective value, and desired value. Apply rereads the target ranges, refuses detected drift, writes only changed cells using typed literal values or a stored-value clear in one batch, and reads back every explicitly supplied value. A mismatch produces a nonzero exit status with structured mismatch details. API errors after submission can leave completion unknown; preview again before retrying.
+
+Comparison uses unformatted effective values and numeric date serials, so existing formulas that already evaluate to the desired value are retained. Literal strings beginning with equals are written as text. Clearing removes a formula even when its current result is empty. The drift check compares entered and effective values on requested cells, so changing a formula without changing its result stops the write. Use null to skip generated array results, chips and rich text. Formatting and unmentioned cells are outside the comparison. There is no atomic Sheets compare-and-swap; pause concurrent editing when it matters. `--dry-run` overrides `--apply` and never writes.

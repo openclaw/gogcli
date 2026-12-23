@@ -53,7 +53,7 @@ gog slides create-from-markdown "Weekly update" --content-file slides.md
 ### Docs, Sheets, Slides and Forms
 
 - Docs: [Document snapshots](docs-fetch.md), [editing](docs-editing.md) and [atomic batches](docs-batch.md)
-- Sheets: [CSV and TSV import](sheets-import.md), [keyed upserts](sheets-upsert.md), [tables](sheets-tables.md), [formatting](sheets-formatting.md), [batches](sheets-batch-update.md) and [BigQuery-backed Connected Sheets](sheets-connected.md)
+- Sheets: [CSV and TSV import](sheets-import.md), [keyed upserts](sheets-upsert.md), [tables](sheets-tables.md), [preview and verify values](sheets-reconcile.md), [formatting](sheets-formatting.md), [batches](sheets-batch-update.md) and [BigQuery-backed Connected Sheets](sheets-connected.md)
 - Slides: [from Markdown](slides-markdown.md), [templates](slides-template-replacement.md) and [batches](slides-batch.md)
 - [Forms batches](forms-batch.md) with a revision guard
 

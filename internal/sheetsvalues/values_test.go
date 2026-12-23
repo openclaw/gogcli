@@ -137,3 +137,16 @@ func TestDecodeRanges(t *testing.T) {
 		})
 	}
 }
+
+func TestDecodeRangesNumberLimits(t *testing.T) {
+	for _, data := range []string{`[{"range":"Data!A1","values":[[1e-324]]}]`, `[{"range":"Data!A1","values":[[-1E-500]]}]`, `[{"range":"Data!A1","values":[[0]]}] {}`} {
+		if _, err := DecodeRanges([]byte(data)); err == nil {
+			t.Fatal("accepted underflow or trailing data")
+		}
+	}
+
+	got, err := DecodeRanges([]byte(`[{"range":"Data!A1","values":[[0e-500,0.5]]}]`))
+	if err != nil || got[0].Values[0][0] != float64(0) || got[0].Values[0][1] != 0.5 {
+		t.Fatal("numeric conversion changed")
+	}
+}
