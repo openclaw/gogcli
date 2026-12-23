@@ -32,6 +32,7 @@ func cleanRange(r string) string {
 }
 
 type SheetsCmd struct {
+	Import        SheetsImportCmd          `cmd:"" name:"import" help:"Import CSV or TSV into an existing sheet (literal text by default)"`
 	Get           SheetsGetCmd             `cmd:"" name:"get" aliases:"read,show" help:"Get values from a range"`
 	Update        SheetsUpdateCmd          `cmd:"" name:"update" aliases:"edit,set" help:"Update values in a range"`
 	BatchUpdate   SheetsBatchUpdateCmd     `cmd:"" name:"batch-update" aliases:"batch" help:"Update values in multiple ranges with one API request"`
@@ -449,8 +450,6 @@ type SheetsBatchUpdateCmd struct {
 }
 
 func (c *SheetsBatchUpdateCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
-
 	spreadsheetID := normalizeGoogleID(strings.TrimSpace(c.SpreadsheetID))
 	if spreadsheetID == "" {
 		return usage("empty spreadsheetId")
@@ -461,6 +460,11 @@ func (c *SheetsBatchUpdateCmd) Run(ctx context.Context, flags *RootFlags) error 
 		return err
 	}
 
+	return c.writeRanges(ctx, flags, spreadsheetID, data, "sheets.batch-update")
+}
+
+func (c *SheetsBatchUpdateCmd) writeRanges(ctx context.Context, flags *RootFlags, spreadsheetID string, data []*sheets.ValueRange, action string) error {
+	u := ui.FromContext(ctx)
 	valueInputOption := strings.TrimSpace(c.ValueInput)
 	if valueInputOption == "" {
 		valueInputOption = sheetsDefaultValueInputOption
@@ -477,7 +481,7 @@ func (c *SheetsBatchUpdateCmd) Run(ctx context.Context, flags *RootFlags) error 
 		req.ResponseDateTimeRenderOption = strings.TrimSpace(c.ResponseDateTimeRenderOption)
 	}
 
-	if dryRunErr := dryRunExit(ctx, flags, "sheets.batch-update", map[string]any{
+	if dryRunErr := dryRunExit(ctx, flags, action, map[string]any{
 		"spreadsheet_id":                   spreadsheetID,
 		"value_input_option":               req.ValueInputOption,
 		"include_values_in_response":       req.IncludeValuesInResponse,
@@ -498,7 +502,7 @@ func (c *SheetsBatchUpdateCmd) Run(ctx context.Context, flags *RootFlags) error 
 		return err
 	}
 
-	resp, err := svc.Spreadsheets.Values.BatchUpdate(spreadsheetID, req).Do()
+	resp, err := svc.Spreadsheets.Values.BatchUpdate(spreadsheetID, req).Context(ctx).Do()
 	if err != nil {
 		return err
 	}
