@@ -71,17 +71,25 @@ func matchesOriginalStart(event *calendar.Event, originalStart string) bool {
 		return false
 	}
 	originalStart = strings.TrimSpace(originalStart)
-	if event.OriginalStartTime != nil {
-		if event.OriginalStartTime.DateTime == originalStart || event.OriginalStartTime.Date == originalStart {
-			return true
-		}
+	slot := event.OriginalStartTime
+	if slot == nil || slot.DateTime == "" && slot.Date == "" {
+		slot = event.Start
 	}
-	if event.Start != nil {
-		if event.Start.DateTime == originalStart || event.Start.Date == originalStart {
-			return true
-		}
+	if slot == nil || originalStart == "" {
+		return false
 	}
-	return false
+	if slot.Date != "" {
+		return slot.Date == originalStart
+	}
+	if slot.DateTime == originalStart {
+		return true
+	}
+	want, err := time.Parse(time.RFC3339Nano, originalStart)
+	if err != nil {
+		return false
+	}
+	got, err := time.Parse(time.RFC3339Nano, slot.DateTime)
+	return err == nil && got.Equal(want)
 }
 
 func originalStartRange(originalStart string) (string, string, error) {

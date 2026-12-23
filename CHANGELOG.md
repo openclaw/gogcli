@@ -14,6 +14,7 @@
 - Auth: `gog auth add` asks Google to show the account chooser for the requested email in browser, manual, and remote sign-ins, and explains how to retry if you choose a different account. (#1431)
 - Drive: return available revision and checksum fields from the guarded upload response with `--include-committed-revision`. (#1345, #1346) Thanks @nomadonwheels196.
 - Calendar: clear incompatible time fields when switching between timed and all-day events. (#1348, #1349) Thanks @finn-atlas.
+- Calendar: match recurring updates and deletions by the original instant across different UTC offsets. (#1391) Thanks @kvnloo.
 - Gmail: allow quoted draft creation and updates to replace missing inline images with visible placeholders and warnings. (#1342) Thanks @pedro-pscunha.
 - Docs: propose plain-text insertions at a pinned revision and preview pending suggestions. (#1355) Thanks @MuncleUscles.
 

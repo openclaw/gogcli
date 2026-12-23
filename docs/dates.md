@@ -43,7 +43,7 @@ To switch back, supply both timestamps with offsets and omit `--all-day`.
 
 Use `calendar update` or `calendar delete` with `--scope future` and
 `--original-start` to include that occurrence and everything after it.
-For a moved occurrence use its original slot. Use a date for an all-day
+For both `single` and `future`, timestamps in different UTC offsets match the same instant. For a moved occurrence use its original slot. Use a date for an all-day
 series. At the first occurrence, update edits the whole series. Future delete refuses
 to delete the master at that boundary because Google may also delete linked
 series. Inspect them before explicitly using `--scope all`.
