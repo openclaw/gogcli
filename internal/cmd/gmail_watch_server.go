@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -94,14 +93,19 @@ func verifyOIDCToken(ctx context.Context, validator *idtoken.Validator, token, a
 	if err != nil {
 		return false, err
 	}
-	if expectedEmail == "" {
-		return true, nil
-	}
-	email, _ := payload.Claims["email"].(string)
-	if !strings.EqualFold(email, expectedEmail) {
-		return false, fmt.Errorf("oidc email mismatch: %s", email)
+	if !matchesPushIdentity(payload, expectedEmail) {
+		return false, errors.New("unexpected OIDC identity")
 	}
 	return true, nil
+}
+
+func matchesPushIdentity(payload *idtoken.Payload, expectedEmail string) bool {
+	if payload.Issuer != "https://accounts.google.com" && payload.Issuer != "accounts.google.com" {
+		return false
+	}
+	email, _ := payload.Claims["email"].(string)
+	verified, _ := payload.Claims["email_verified"].(bool)
+	return verified && email != "" && strings.EqualFold(email, expectedEmail)
 }
 
 func (s *gmailWatchServer) currentTime() time.Time {

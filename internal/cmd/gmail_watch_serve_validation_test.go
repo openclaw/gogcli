@@ -129,6 +129,24 @@ func TestGmailWatchServeCmd_EnvTokenValidation(t *testing.T) {
 	}
 }
 
+func TestGmailWatchServeCmd_SubscriptionSettings(t *testing.T) {
+	setWatchTestConfigHome(t)
+	ctx := newCmdRuntimeOutputContext(t, io.Discard, io.Discard)
+	flags := &RootFlags{Account: "user@example.com", DryRun: true}
+	for _, bind := range []string{"127.0.0.1", "0.0.0.0"} {
+		for _, tc := range []struct{ setting, missing string }{
+			{"--oidc-email=push@example.com", "--oidc-audience"},
+			{"--oidc-audience=push", "--oidc-email"},
+		} {
+			args := []string{"--bind", bind, "--verify-oidc", tc.setting}
+			err := runKong(t, &GmailWatchServeCmd{}, args, ctx, flags)
+			if ExitCode(err) != 2 || !strings.Contains(err.Error(), tc.missing) {
+				t.Fatalf("%s: expected usage error for %s, got %v", bind, tc.missing, err)
+			}
+		}
+	}
+}
+
 func TestGmailWatchServeCmd_ValidationErrors(t *testing.T) {
 	flags := &RootFlags{Account: "a@b.com"}
 

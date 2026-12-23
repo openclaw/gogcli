@@ -75,6 +75,25 @@ func oneLine(s string) string {
 	return s
 }
 
+func messageField(value string) string {
+	return formatMessageText(value, false)
+}
+
+func formatMessageText(value string, multiline bool) string {
+	var out strings.Builder
+	out.Grow(len(value))
+	for i, r := range value {
+		if unicode.IsControl(r) || (!multiline && (r == '\u2028' || r == '\u2029')) {
+			lineBreak := r == '\n' || (r == '\r' && i+1 < len(value) && value[i+1] == '\n')
+			if !multiline || (!lineBreak && r != '\t') {
+				r = ' '
+			}
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}
+
 func escapeTerminalControls(value string) string {
 	var output strings.Builder
 	output.Grow(len(value))

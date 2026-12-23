@@ -91,6 +91,10 @@ does not rewrite the encoded data or recalculate its declared size. Base64url
 decoding `body.data` is distinct from reading gog's top-level `body`, which
 selects a text part and applies transfer-encoding and charset handling.
 
+Gmail message, thread, and draft displays replace control characters with
+spaces. Body text keeps line breaks and tabs. Table cells and headers stay on
+one line. Use `--json` to read the original values.
+
 For the RFC822 representation stored by Gmail, retrieve raw MIME:
 
 ```bash
@@ -100,7 +104,8 @@ gog --readonly gmail get <messageId> --format raw --json
 Base64url-decode `message.raw`, parse the MIME structure, and apply each part's
 `Content-Transfer-Encoding` once. Use that representation when checking the
 stored MIME, rather than rebuilding it from the parsed full payload. The normal
-text output of `gmail get --format raw` includes headings, so use JSON for byte
+text output of `gmail get --format raw` includes headings. It formats control
+characters only when writing directly to a terminal. Use JSON for byte
 comparisons. Omit `--sanitize-content` and `--wrap-untrusted` when comparing
 source representations.
 
@@ -369,8 +374,9 @@ gog --account you@example.com --readonly gmail drafts get DRAFT_ID --format raw 
 gog --account you@example.com --readonly gmail drafts get DRAFT_ID --format raw --json
 ```
 
-Raw text output contains only the decoded RFC822 bytes, without a heading or
-added newline. JSON retains the `draft` envelope with `draft.message.raw` in
+Redirected raw draft output contains only the decoded RFC822 bytes, without a
+heading or added newline. When writing directly to a terminal, gog formats
+control characters as it does in message bodies. JSON retains the `draft` envelope with `draft.message.raw` in
 base64url form. The default `--format full` is unchanged. Raw retrieval cannot
 be combined with `--download` or `--use-indexed-attachment-ids`. Omit
 `--wrap-untrusted` when comparing bytes, since text wrapping changes output.

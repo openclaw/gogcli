@@ -218,7 +218,7 @@ type GmailWatchServeCmd struct {
 	FetchDelay    string   `name:"fetch-delay" help:"Delay before fetching Gmail history (seconds or duration)" default:"3s"`
 	Timezone      string   `name:"timezone" short:"z" help:"Output timezone (IANA name, e.g. America/New_York, UTC). Default: GOG_TIMEZONE, config, then local"`
 	Local         bool     `name:"local" help:"Use local timezone (default behavior, useful to override --timezone)"`
-	VerifyOIDC    bool     `name:"verify-oidc" help:"Verify Pub/Sub OIDC tokens"`
+	VerifyOIDC    bool     `name:"verify-oidc" help:"Verify Pub/Sub OIDC tokens (requires --oidc-email and --oidc-audience)"`
 	OIDCEmail     string   `name:"oidc-email" help:"Expected service account email"`
 	OIDCAudience  string   `name:"oidc-audience" help:"Expected OIDC audience"`
 	SharedToken   string   `name:"token" help:"Shared token for x-gog-token or ?token="`
@@ -255,6 +255,11 @@ func (c *GmailWatchServeCmd) Run(ctx context.Context, kctx *kong.Context, flags 
 	}
 	if !c.VerifyOIDC && sharedToken == "" && !isLoopbackHost(c.Bind) {
 		return usage("--verify-oidc or --token required when binding non-loopback")
+	}
+	if c.VerifyOIDC {
+		if validationErr := gmailwatch.ValidateOIDC(c.OIDCEmail, c.OIDCAudience); validationErr != nil {
+			return usage(validationErr.Error())
+		}
 	}
 	if c.OIDCEmail != "" && !c.VerifyOIDC {
 		return usage("--oidc-email requires --verify-oidc")

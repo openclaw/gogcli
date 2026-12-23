@@ -13,6 +13,7 @@ import (
 
 	"golang.org/x/oauth2"
 	"google.golang.org/api/gmail/v1"
+	"google.golang.org/api/idtoken"
 
 	"github.com/openclaw/gogcli/internal/gmailwatch"
 )
@@ -496,10 +497,25 @@ func TestParsePubSubPush_ReadError(t *testing.T) {
 	}
 }
 
-func TestGmailWatchServer_OIDCAudience_Explicit(t *testing.T) {
-	s := &gmailWatchServer{cfg: gmailWatchServeConfig{OIDCAudience: "https://example.com/hook"}}
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "http://ignored/hook", nil)
-	if got := gmailwatch.Audience(r, s.cfg.OIDCAudience); got != "https://example.com/hook" {
-		t.Fatalf("unexpected audience: %q", got)
+func TestMatchesPushIdentity(t *testing.T) {
+	const email = "push@example.com"
+	const issuer = "https://accounts.google.com"
+	for _, tc := range []struct {
+		issuer, email string
+		verified      any
+		want          bool
+	}{
+		{issuer, email, true, true},
+		{"accounts.google.com", "Push@example.com", true, true},
+		{issuer, "other@example.com", true, false},
+		{issuer, email, false, false},
+		{issuer, email, nil, false},
+		{issuer, "", true, false},
+		{"example.com", email, true, false},
+	} {
+		payload := &idtoken.Payload{Issuer: tc.issuer, Claims: map[string]any{"email": tc.email, "email_verified": tc.verified}}
+		if got := matchesPushIdentity(payload, email); got != tc.want {
+			t.Errorf("identity %+v: got %t", tc, got)
+		}
 	}
 }

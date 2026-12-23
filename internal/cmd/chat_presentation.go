@@ -11,8 +11,8 @@ import (
 func chatSpaceColumns() []outfmt.Column[*chat.Space] {
 	return []outfmt.Column[*chat.Space]{
 		{Header: "RESOURCE", Value: func(space *chat.Space) string { return space.Name }},
-		{Header: "NAME", Value: func(space *chat.Space) string { return sanitizeTab(space.DisplayName) }},
-		{Header: "TYPE", Value: func(space *chat.Space) string { return sanitizeTab(chatSpaceType(space)) }},
+		{Header: "NAME", Value: func(space *chat.Space) string { return messageField(space.DisplayName) }},
+		{Header: "TYPE", Value: func(space *chat.Space) string { return messageField(chatSpaceType(space)) }},
 	}
 }
 
@@ -20,13 +20,13 @@ func chatMessageColumns() []outfmt.Column[*chat.Message] {
 	return []outfmt.Column[*chat.Message]{
 		{Header: "RESOURCE", Value: func(message *chat.Message) string { return message.Name }},
 		{Header: "SENDER", Value: func(message *chat.Message) string {
-			return sanitizeTab(chatMessageSender(message))
+			return messageField(chatMessageSender(message))
 		}},
 		{Header: "TIME", Value: func(message *chat.Message) string {
-			return sanitizeTab(message.CreateTime)
+			return messageField(message.CreateTime)
 		}},
 		{Header: "TEXT", Value: func(message *chat.Message) string {
-			return sanitizeChatText(chatMessageText(message))
+			return messageField(chatMessageText(message))
 		}},
 	}
 }
@@ -36,9 +36,9 @@ func chatMessageSearchColumns(includeRead bool) []outfmt.Column[*chatMessageSear
 		{Header: "RESOURCE", Value: func(item *chatMessageSearchItem) string { return item.Resource }},
 		{Header: "SPACE", Value: func(item *chatMessageSearchItem) string { return item.Space }},
 		{Header: "THREAD", Value: func(item *chatMessageSearchItem) string { return item.Thread }},
-		{Header: "SENDER", Value: func(item *chatMessageSearchItem) string { return sanitizeTab(item.Sender) }},
-		{Header: "TIME", Value: func(item *chatMessageSearchItem) string { return sanitizeTab(item.CreateTime) }},
-		{Header: "TEXT", Value: func(item *chatMessageSearchItem) string { return sanitizeChatText(item.Text) }},
+		{Header: "SENDER", Value: func(item *chatMessageSearchItem) string { return messageField(item.Sender) }},
+		{Header: "TIME", Value: func(item *chatMessageSearchItem) string { return messageField(item.CreateTime) }},
+		{Header: "TEXT", Value: func(item *chatMessageSearchItem) string { return messageField(item.Text) }},
 	}
 	if includeRead {
 		columns = append(columns, outfmt.Column[*chatMessageSearchItem]{
@@ -59,13 +59,13 @@ func chatThreadColumns() []outfmt.Column[*chatMessageThreadItem] {
 		{Header: "THREAD", Value: func(item *chatMessageThreadItem) string { return item.thread }},
 		{Header: "MESSAGE", Value: func(item *chatMessageThreadItem) string { return item.message.Name }},
 		{Header: "SENDER", Value: func(item *chatMessageThreadItem) string {
-			return sanitizeTab(chatMessageSender(item.message))
+			return messageField(chatMessageSender(item.message))
 		}},
 		{Header: "TIME", Value: func(item *chatMessageThreadItem) string {
-			return sanitizeTab(item.message.CreateTime)
+			return messageField(item.message.CreateTime)
 		}},
 		{Header: "TEXT", Value: func(item *chatMessageThreadItem) string {
-			return sanitizeChatText(chatMessageText(item.message))
+			return messageField(chatMessageText(item.message))
 		}},
 	}
 }
@@ -73,8 +73,8 @@ func chatThreadColumns() []outfmt.Column[*chatMessageThreadItem] {
 func chatReactionColumns() []outfmt.Column[*chat.Reaction] {
 	return []outfmt.Column[*chat.Reaction]{
 		{Header: "RESOURCE", Value: func(reaction *chat.Reaction) string { return reaction.Name }},
-		{Header: "EMOJI", Value: reactionEmoji},
-		{Header: "USER", Value: reactionUser},
+		{Header: "EMOJI", Value: func(r *chat.Reaction) string { return messageField(reactionEmoji(r)) }},
+		{Header: "USER", Value: func(r *chat.Reaction) string { return messageField(reactionUser(r)) }},
 	}
 }
 

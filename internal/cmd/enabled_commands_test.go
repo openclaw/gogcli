@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"reflect"
 	"strings"
 	"testing"
 
@@ -53,6 +54,36 @@ func TestCommandPathMatchesExact(t *testing.T) {
 				t.Fatalf("commandPathMatchesExact(%v) = %v, want %v", tt.path, got, tt.want)
 			}
 		})
+	}
+}
+
+func TestCommandPathGmailSettings(t *testing.T) {
+	gmail := reflect.TypeFor[GmailCmd]()
+	for field := range gmail.Fields() {
+		if _, hidden := field.Tag.Lookup("hidden"); !hidden {
+			continue
+		}
+		name := field.Tag.Get("name")
+		t.Run(name, func(t *testing.T) {
+			short := []string{"gmail", name, "action"}
+			long := []string{"gmail", "settings", name, "action"}
+			if !commandPathMatches(parseEnabledCommands("gmail.settings"), short) {
+				t.Fatal("settings prefix should include the shortcut")
+			}
+			for _, pair := range [][2][]string{{short, long}, {long, short}} {
+				rule, path := pair[0], pair[1]
+				parent := parseEnabledCommands(strings.Join(rule[:len(rule)-1], "."))
+				if !commandPathMatches(parent, path) || commandPathMatchesExact(parent, path) {
+					t.Fatalf("parent match for %v", path)
+				}
+				if !commandPathMatchesExact(parseEnabledCommands(strings.Join(rule, ".")), path) {
+					t.Fatalf("exact match for %v", path)
+				}
+			}
+		})
+	}
+	if commandPathMatches(parseEnabledCommands("gmail.settings"), []string{"gmail", "search"}) {
+		t.Fatal("unrelated command matched settings")
 	}
 }
 

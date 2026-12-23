@@ -121,13 +121,7 @@ func (c *GmailThreadGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 			continue
 		}
 		u.Out().Linef("=== Message %d/%d: %s%s ===", i+1, len(thread.Messages), msg.Id, gmailHumanMessageStatusMarker(ctx, msg.LabelIds))
-		header := func(name string) string {
-			value := headerValue(msg.Payload, name)
-			if c.SanitizeContent {
-				return sanitizeGmailText(value)
-			}
-			return value
-		}
+		header := gmailDisplayHeaders(msg.Payload, c.SanitizeContent)
 		u.Out().Linef("From: %s", header("From"))
 		u.Out().Linef("To: %s", header("To"))
 		for _, name := range []string{"Cc", "Bcc"} {
@@ -151,7 +145,7 @@ func (c *GmailThreadGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 			if !c.Full {
 				cleanBody = truncateRunes(cleanBody, gmailDefaultTextBodyLimit)
 			}
-			u.Out().Println(cleanBody)
+			u.Out().Println(formatMessageText(cleanBody, true))
 			u.Out().Println("")
 		}
 
@@ -165,9 +159,9 @@ func (c *GmailThreadGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 			}
 			for _, a := range downloads {
 				if a.Cached {
-					u.Out().Linef("Cached: %s", a.Path)
+					u.Out().Linef("Cached: %s", messageField(a.Path))
 				} else {
-					u.Out().Successf("Saved: %s", a.Path)
+					u.Out().Successf("Saved: %s", messageField(a.Path))
 				}
 			}
 			u.Out().Println("")
@@ -333,7 +327,7 @@ func (c *GmailThreadAttachmentsCmd) Run(ctx context.Context, flags *RootFlags) e
 			if a.Cached {
 				status = "Cached"
 			}
-			u.Out().Linef("  %s: %s (%s) - %s", status, a.Filename, a.SizeHuman, a.Path)
+			u.Out().Linef("  %s: %s (%s) - %s", status, messageField(a.Filename), a.SizeHuman, messageField(a.Path))
 		}
 		return nil
 	}
