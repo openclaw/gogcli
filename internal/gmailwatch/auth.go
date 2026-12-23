@@ -3,7 +3,7 @@ package gmailwatch
 import (
 	"context"
 	"crypto/subtle"
-	"fmt"
+	"errors"
 	"net/http"
 	"strings"
 )
@@ -26,8 +26,8 @@ type Authorizer struct {
 func (a *Authorizer) Authorize(request *http.Request) bool {
 	if a.Config.VerifyOIDC {
 		bearer := BearerToken(request)
-		if bearer != "" && a.Verify != nil {
-			if ok, err := a.Verify(request.Context(), bearer, Audience(request, a.Config.OIDCAudience), a.Config.OIDCEmail); ok {
+		if bearer != "" && a.Verify != nil && ValidateOIDC(a.Config.OIDCEmail, a.Config.OIDCAudience) == nil {
+			if ok, err := a.Verify(request.Context(), bearer, a.Config.OIDCAudience, a.Config.OIDCEmail); ok {
 				return true
 			} else if err != nil {
 				a.warnf("watch: oidc verify failed: %v", err)
@@ -48,26 +48,21 @@ func (a *Authorizer) Authorize(request *http.Request) bool {
 	return SharedTokenMatches(request, a.Config.SharedToken)
 }
 
-func Audience(request *http.Request, explicit string) string {
-	if explicit != "" {
-		return explicit
+var (
+	errMissingEmail    = errors.New("--verify-oidc requires --oidc-email")
+	errMissingAudience = errors.New("--verify-oidc requires --oidc-audience")
+)
+
+func ValidateOIDC(email, audience string) error {
+	if strings.TrimSpace(email) == "" {
+		return errMissingEmail
 	}
 
-	scheme := "http"
-	if request.TLS != nil {
-		scheme = "https"
+	if strings.TrimSpace(audience) == "" {
+		return errMissingAudience
 	}
 
-	if forwarded := firstForwardedValue(request.Header.Get("X-Forwarded-Proto")); forwarded != "" {
-		scheme = forwarded
-	}
-
-	host := request.Host
-	if forwarded := firstForwardedValue(request.Header.Get("X-Forwarded-Host")); forwarded != "" {
-		host = forwarded
-	}
-
-	return fmt.Sprintf("%s://%s%s", scheme, host, request.URL.Path)
+	return nil
 }
 
 func BearerToken(request *http.Request) string {
@@ -99,15 +94,6 @@ func SharedTokenMatches(request *http.Request, expected string) bool {
 	}
 
 	return subtle.ConstantTimeCompare([]byte(token), []byte(expected)) == 1
-}
-
-func firstForwardedValue(raw string) string {
-	parts := strings.Split(raw, ",")
-	if len(parts) == 0 {
-		return ""
-	}
-
-	return strings.TrimSpace(parts[0])
 }
 
 func (a *Authorizer) warnf(format string, args ...any) {

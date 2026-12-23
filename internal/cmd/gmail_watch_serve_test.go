@@ -409,6 +409,8 @@ func TestGmailWatchServeCmd_SaveHookAndOIDC(t *testing.T) {
 		"--port", "9999",
 		"--path", "/hook",
 		"--verify-oidc",
+		"--oidc-email", "push@example.com",
+		"--oidc-audience", "push",
 		"--hook-url", "http://example.com/hook",
 		"--hook-token", "tok",
 		"--include-body",
@@ -417,7 +419,7 @@ func TestGmailWatchServeCmd_SaveHookAndOIDC(t *testing.T) {
 	}, ctx, flags); execErr != nil {
 		t.Fatalf("execute: %v", execErr)
 	}
-	if got == nil || got.validator == nil || !got.cfg.VerifyOIDC {
+	if got == nil || got.validator == nil || !got.cfg.VerifyOIDC || got.cfg.OIDCEmail != "push@example.com" || got.cfg.OIDCAudience != "push" {
 		t.Fatalf("expected oidc validator")
 	}
 

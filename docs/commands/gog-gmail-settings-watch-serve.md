@@ -56,7 +56,7 @@ gog gmail (mail,email) settings watch serve [flags]
 | `--token` | `string` |  | Shared token for x-gog-token or ?token= |
 | `--token-env` | `string` |  | Read shared token from the named environment variable |
 | `-v`<br>`--verbose` | `bool` |  | Enable verbose logging |
-| `--verify-oidc` | `bool` |  | Verify Pub/Sub OIDC tokens |
+| `--verify-oidc` | `bool` |  | Verify Pub/Sub OIDC tokens (requires --oidc-email and --oidc-audience) |
 | `--version` | `kong.VersionFlag` |  | Print version and exit |
 | `--wrap-untrusted` | `bool` | false | In JSON/raw output, wrap fetched text fields in external untrusted-content markers |
 

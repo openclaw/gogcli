@@ -81,7 +81,7 @@ gog gmail watch stop
 
 gog gmail watch serve \
   --bind 127.0.0.1 --port 8788 --path /gmail-pubsub \
-  [--verify-oidc] [--oidc-email <svc@...>] [--oidc-audience <aud>] \
+  [--verify-oidc --oidc-email <svc@...> --oidc-audience <aud>] \
   [--token <shared> | --token-env <var>] \
   [--hook-url <url>] [--hook-token <token> | --hook-token-env <var>] \
   [--fetch-delay <sec|duration>] \
@@ -213,9 +213,19 @@ below.
 
 ## Auth (push)
 
-Preferred:
-- Pub/Sub push with OIDC JWT.
-- Verify JWT audience + email (service account).
+For Pub/Sub push with OIDC, supply both values from the push subscription,
+including when a reverse proxy forwards to a local listener.
+
+```bash
+gog gmail watch serve --verify-oidc \
+  --oidc-email push@project.iam.gserviceaccount.com \
+  --oidc-audience https://mail.example.com/gmail-pubsub
+```
+
+Use the verified service-account email and the exact configured audience.
+If the subscription has no custom audience, use its public push URL.
+Check the settings with `--dry-run` before restarting. If you also configure
+a shared token, either method can authorize a push.
 
 Fallback (dev only):
 - Shared token via `x-gog-token` header or `?token=`.

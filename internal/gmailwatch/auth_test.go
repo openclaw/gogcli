@@ -14,14 +14,15 @@ func TestAuthorizerOIDCAndSharedTokenFallback(t *testing.T) {
 	verified := false
 	authorizer := &Authorizer{
 		Config: AuthConfig{
-			VerifyOIDC:  true,
-			OIDCEmail:   "service@example.com",
-			SharedToken: "shared",
+			VerifyOIDC:   true,
+			OIDCEmail:    "service@example.com",
+			OIDCAudience: "push",
+			SharedToken:  "shared",
 		},
 		Verify: func(_ context.Context, token, audience, email string) (bool, error) {
 			verified = true
 
-			if token != "oidc" || audience != "https://example.com/hook" || email != "service@example.com" {
+			if token != "oidc" || audience != "push" || email != "service@example.com" {
 				t.Fatalf("verify args = %q %q %q", token, audience, email)
 			}
 
@@ -46,19 +47,30 @@ func TestAuthorizerOIDCAndSharedTokenFallback(t *testing.T) {
 	}
 }
 
-func TestAudienceUsesForwardedHeaders(t *testing.T) {
+func TestAuthorizerRequiresSubscriptionSettings(t *testing.T) {
 	t.Parallel()
 
-	request := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "http://example.com/hook", nil)
-	request.Header.Set("X-Forwarded-Proto", "https, http")
-	request.Header.Set("X-Forwarded-Host", "proxy.example.com, example.com")
+	request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "https://example.com/hook", nil)
+	request.Header.Set("Authorization", "Bearer sample")
 
-	if got := Audience(request, ""); got != "https://proxy.example.com/hook" {
-		t.Fatalf("audience = %q", got)
-	}
+	for _, config := range []AuthConfig{
+		{VerifyOIDC: true, OIDCEmail: "push@example.com"},
+		{VerifyOIDC: true, OIDCAudience: "push"},
+		{VerifyOIDC: true, OIDCAudience: "push", OIDCEmail: " "},
+		{VerifyOIDC: true, OIDCAudience: " ", OIDCEmail: "push@example.com"},
+	} {
+		auth := Authorizer{
+			Config: config,
+			Verify: func(context.Context, string, string, string) (bool, error) {
+				t.Fatal("unexpected verification with incomplete settings")
 
-	if got := Audience(request, "https://explicit.example/hook"); got != "https://explicit.example/hook" {
-		t.Fatalf("explicit audience = %q", got)
+				return false, nil
+			},
+		}
+
+		if auth.Authorize(request) {
+			t.Fatal("expected both subscription settings")
+		}
 	}
 }
 

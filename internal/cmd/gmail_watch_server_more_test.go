@@ -423,19 +423,6 @@ func TestGmailWatchServer_HandlePush_FetchDelayCanceledContext(t *testing.T) {
 	}
 }
 
-func TestGmailWatchServer_OIDCAudience(t *testing.T) {
-	s := &gmailWatchServer{
-		cfg: gmailWatchServeConfig{OIDCAudience: ""},
-	}
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "https://example.com/x", nil)
-	r.Host = "example.com"
-	r.Header.Set("X-Forwarded-Proto", "https")
-	r.Header.Set("X-Forwarded-Host", "proxy.example.com")
-	if got := gmailwatch.Audience(r, s.cfg.OIDCAudience); got != "https://proxy.example.com/x" {
-		t.Fatalf("unexpected audience: %q", got)
-	}
-}
-
 func TestGmailWatchServer_ResyncHistory_OnStaleError(t *testing.T) {
 	setWatchTestConfigHome(t)
 

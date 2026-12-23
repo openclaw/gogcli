@@ -379,7 +379,7 @@ func TestVerifyOIDCToken_InvalidToken(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewValidator: %v", err)
 	}
-	ok, err := verifyOIDCToken(context.Background(), validator, "not-a-token", "aud", "")
+	ok, err := verifyOIDCToken(context.Background(), validator, "not-a-token", "aud", "push@example.com")
 	if ok || err == nil {
 		t.Fatalf("expected error, got ok=%v err=%v", ok, err)
 	}
