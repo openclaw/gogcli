@@ -1,27 +1,45 @@
 # Changelog
 
-## 0.50.2 - Unreleased
+## 0.51.0 - 2026-12-23
 
-- Gmail and Chat: keep message headers and table cells on one line and preserve body layout in text output.
-- CLI: match both Gmail settings command spellings in runtime command lists.
-- Auth: preserve read-only and file-scoped grants during automatic reauthorization.
-- Gmail: require the push service account and audience with `watch serve --verify-oidc`.
-- Calendar: keep later occurrences when editing this and future events. Preserve the remaining count, timezone and exceptions, and shorten a series in one request when deleting.
-- Gmail: accept web view links and bare view identifiers for the corresponding thread or message. (#1327) Thanks @srnnkls.
-- Gmail: split `batch modify` into requests of at most 1,000 IDs and report partial progress if a later request fails. (#1209) Thanks @i098.
+**Highlights:** In v0.5.0 through v0.50.1, editing “this and future events” in a recurring Calendar series (`gog calendar update --scope future`) could delete the edited event and every later event. This release fixes the bug. Updating won’t restore events already lost. Automatic reauthorization now preserves read-only and file-scoped access.
+
+**Before you update:** `gog gmail watch serve --verify-oidc` now requires both `--oidc-email` and `--oidc-audience`. Without both flags, the server won’t start.
+
+```bash
+gog gmail watch serve --verify-oidc \
+  --oidc-email push@project.iam.gserviceaccount.com \
+  --oidc-audience https://mail.example.com/gmail-pubsub
+```
+
+### New in Sheets: `import`, `upsert` and `reconcile`
+
 - Sheets: import CSV and TSV as literal values into bounded ranges, optionally matching headers to preserve other columns. (#1229) Thanks @ryo-touch.
 - Sheets: preview keyed upserts and apply only selected columns after checking for changes and generated results. (#1230) Thanks @ryo-touch.
 - Sheets: preview, apply and verify value differences with formula-aware conflict and clear checks. (#1231) Thanks @ryo-touch.
+
+### More new features
+
 - Docs: save resumable, private JSON snapshots of document lists, including nested tabs. (#1232) Thanks @ryo-touch.
 - Docs: preview and sync Markdown into managed tabs with persistent ID bindings and remote-edit checks. (#1233) Thanks @ryo-touch.
-- Auth: `gog auth add` asks Google to show the account chooser for the requested email in browser, manual, and remote sign-ins, and explains how to retry if you choose a different account. (#1431)
-- Drive: return available revision and checksum fields from the guarded upload response with `--include-committed-revision`. (#1345, #1346) Thanks @nomadonwheels196.
-- Calendar: clear incompatible time fields when switching between timed and all-day events. (#1348, #1349) Thanks @finn-atlas.
-- Calendar: match recurring updates and deletions by the original instant across different UTC offsets. (#1391) Thanks @kvnloo.
-- Gmail: allow quoted draft creation and updates to replace missing inline images with visible placeholders and warnings. (#1342) Thanks @pedro-pscunha.
-- Chat: list attachment metadata and download uploads with collision checks and safe output names. (#1320) Thanks @voska.
 - Docs: propose plain-text insertions at a pinned revision and preview pending suggestions. (#1355) Thanks @MuncleUscles.
+- Chat: list attachment metadata and download uploads with collision checks and safe output names. (#1320) Thanks @voska.
 - Gmail: preview batch label changes by query with a required message limit and verify the selected IDs before applying. (#1199) Thanks @carlosprados.
+- Drive: return available revision and checksum fields from the guarded upload response with `--include-committed-revision`. (#1345, #1346) Thanks @nomadonwheels196.
+
+### Fixes
+
+- Calendar: keep later occurrences when editing this and future events. Preserve the remaining count, timezone and exceptions, and shorten a series in one request when deleting.
+- Calendar: match recurring updates and deletions by the original instant across different UTC offsets. (#1391) Thanks @kvnloo.
+- Calendar: clear incompatible time fields when switching between timed and all-day events. (#1348, #1349) Thanks @finn-atlas.
+- Auth: preserve read-only and file-scoped grants during automatic reauthorization.
+- Gmail: require the push service account and audience with `watch serve --verify-oidc`.
+- Auth: `gog auth add` asks Google to show the account chooser for the requested email in browser, manual, and remote sign-ins, and explains how to retry if you choose a different account. (#1431)
+- Gmail: split `batch modify` into requests of at most 1,000 IDs and report partial progress if a later request fails. (#1209) Thanks @i098.
+- Gmail: accept web view links and bare view identifiers for the corresponding thread or message. (#1327) Thanks @srnnkls.
+- Gmail: allow quoted draft creation and updates to replace missing inline images with visible placeholders and warnings. (#1342) Thanks @pedro-pscunha.
+- Gmail and Chat: keep message headers and table cells on one line and preserve body layout in text output.
+- CLI: match both Gmail settings command spellings in runtime command lists.
 
 ## 0.50.1 - 2026-12-22
 
