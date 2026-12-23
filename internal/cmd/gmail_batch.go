@@ -2,12 +2,36 @@ package cmd
 
 import (
 	"context"
+	"fmt"
+	"slices"
 
 	"google.golang.org/api/gmail/v1"
 
+	"github.com/openclaw/gogcli/internal/errfmt"
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
 )
+
+const gmailBatchMaxIDs = 1000
+
+func batchModifyInChunks(ctx context.Context, svc *gmail.Service, ids, addIDs, removeIDs []string) error {
+	offset := 0
+	for chunk := range slices.Chunk(ids, gmailBatchMaxIDs) {
+		err := svc.Users.Messages.BatchModify("me", &gmail.BatchModifyMessagesRequest{
+			Ids:            chunk,
+			AddLabelIds:    addIDs,
+			RemoveLabelIds: removeIDs,
+		}).Context(ctx).Do()
+		if err != nil {
+			if offset == 0 {
+				return err
+			}
+			return errfmt.NewUserFacingError(fmt.Sprintf("batch modify failed at offset %d: first %d IDs already applied; resolve the error and retry only the remaining IDs: %s", offset, offset, errfmt.Format(err)), err)
+		}
+		offset += len(chunk)
+	}
+	return nil
+}
 
 type GmailBatchCmd struct {
 	Delete GmailBatchDeleteCmd `cmd:"" name:"delete" aliases:"rm,del,remove" help:"Permanently delete messages; requires https://mail.google.com/ OAuth scope (use 'gmail trash' with the default scope)"`
@@ -117,12 +141,7 @@ func (c *GmailBatchModifyCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	err = svc.Users.Messages.BatchModify("me", &gmail.BatchModifyMessagesRequest{
-		Ids:            ids,
-		AddLabelIds:    addIDs,
-		RemoveLabelIds: removeIDs,
-	}).Do()
-	if err != nil {
+	if err := batchModifyInChunks(ctx, svc, ids, addIDs, removeIDs); err != nil {
 		return err
 	}
 

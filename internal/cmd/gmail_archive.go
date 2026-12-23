@@ -205,30 +205,10 @@ func gmailBulkLabelOp(ctx context.Context, flags *RootFlags, messageIDs []string
 	addIDs := resolveLabelIDs(addLabels, idMap)
 	removeIDs := resolveLabelIDs(removeLabels, idMap)
 
-	// Batch modify in chunks of 1000 (API limit)
-	total := 0
-	for i := 0; i < len(ids); i += 1000 {
-		end := i + 1000
-		if end > len(ids) {
-			end = len(ids)
-		}
-		chunk := ids[i:end]
-
-		req := &gmail.BatchModifyMessagesRequest{
-			Ids: chunk,
-		}
-		if len(addIDs) > 0 {
-			req.AddLabelIds = addIDs
-		}
-		if len(removeIDs) > 0 {
-			req.RemoveLabelIds = removeIDs
-		}
-
-		if err := svc.Users.Messages.BatchModify("me", req).Do(); err != nil {
-			return fmt.Errorf("batch modify failed at offset %d: %w", i, err)
-		}
-		total += len(chunk)
+	if err := batchModifyInChunks(ctx, svc, ids, addIDs, removeIDs); err != nil {
+		return err
 	}
+	total := len(ids)
 
 	if outfmt.IsJSON(ctx) {
 		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
