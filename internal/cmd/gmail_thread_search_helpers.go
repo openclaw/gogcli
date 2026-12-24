@@ -216,19 +216,16 @@ func threadLabelNames(t *gmail.Thread, idToName map[string]string) []string {
 		return nil
 	}
 	var names []string
-	var seen map[string]struct{}
+	seen := make(map[string]bool)
 	for _, msg := range t.Messages {
 		if msg == nil {
 			continue
 		}
 		for _, lid := range msg.LabelIds {
-			if seen == nil {
-				seen = make(map[string]struct{}, len(msg.LabelIds))
-			}
-			if _, ok := seen[lid]; ok {
+			if seen[lid] {
 				continue
 			}
-			seen[lid] = struct{}{}
+			seen[lid] = true
 			if n, ok := idToName[lid]; ok {
 				names = append(names, n)
 			} else {

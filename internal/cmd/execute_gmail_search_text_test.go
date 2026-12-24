@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/openclaw/gogcli/internal/app"
 )
 
 func TestExecute_GmailSearch_Text(t *testing.T) {
@@ -134,77 +137,57 @@ func TestExecute_GmailSearch_LeavesNegatedSystemLabelsToGmail(t *testing.T) {
 }
 
 func TestExecute_GmailSearch_ThreadLabels(t *testing.T) {
-	runSearch := func(t *testing.T, handler http.HandlerFunc, args ...string) string {
+	setTestConfigHome(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/gmail/v1/users/me/labels":
+			_, _ = w.Write([]byte(`{"labels":[{"id":"Label_a","name":"FollowUp"},{"id":"Label_A","name":"Escalated"}]}`))
+		case "/gmail/v1/users/me/threads":
+			_, _ = w.Write([]byte(`{"threads":[{"id":"t1"},{"id":"t2"}]}`))
+		case "/gmail/v1/users/me/messages":
+			_, _ = w.Write([]byte(`{"messages":[{"id":"m2","threadId":"t1"},{"id":"m4","threadId":"t2"}]}`))
+		case "/gmail/v1/users/me/threads/t1":
+			_, _ = w.Write([]byte(`{"id":"t1","messages":[
+				{"id":"m1","threadId":"t1","labelIds":["SENT","Label_a"]},
+				{"id":"m2","threadId":"t1","labelIds":["SENT","INBOX","UNREAD","Label_A"]}
+			]}`))
+		case "/gmail/v1/users/me/threads/t2":
+			_, _ = w.Write([]byte(`{"id":"t2","messages":[
+				{"id":"m3","threadId":"t2"},
+				{"id":"m4","threadId":"t2","labelIds":["INBOX","UNREAD"]}
+			]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("GOG_GOOGLE_API_BASE_URL", srv.URL)
+	run := func(flags ...string) string {
 		t.Helper()
-		srv := httptest.NewServer(handler)
-		defer srv.Close()
-		res := executeWithGmailTestService(t, args, newGmailServiceFromServer(t, srv))
+		args := append([]string{"--account", "fixture@example.invalid", "gmail", "search", "is:unread"}, flags...)
+		res := executeWithTestRuntime(t, args, &app.Runtime{ServicesManaged: true})
 		if res.err != nil {
 			t.Fatalf("Execute %v: %v\nstderr=%q", args, res.err, res.stderr)
 		}
 		return res.stdout
 	}
 
-	t.Run("merges later message labels in first-seen order", func(t *testing.T) {
-		handler := func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			switch r.URL.Path {
-			case "/gmail/v1/users/me/labels":
-				_, _ = w.Write([]byte(`{"labels":[{"id":"SENT","name":"SENT"},{"id":"INBOX","name":"INBOX"},{"id":"UNREAD","name":"UNREAD"},{"id":"Label_a","name":"FollowUp"},{"id":"Label_A","name":"Escalated"}]}`))
-			case "/gmail/v1/users/me/threads":
-				_, _ = w.Write([]byte(`{"threads":[{"id":"t1"}]}`))
-			case "/gmail/v1/users/me/threads/t1":
-				_, _ = w.Write([]byte(`{"id":"t1","messages":[{"id":"m1","internalDate":"1704103200000","labelIds":["SENT","Label_a"],"payload":{"headers":[{"name":"From","value":"me@example.com"},{"name":"Subject","value":"Hello"},{"name":"Date","value":"Mon, 01 Jan 2024 10:00:00 +0000"}]}},{"id":"m2","internalDate":"1704189600000","labelIds":["SENT","INBOX","UNREAD","Label_A"],"payload":{"headers":[{"name":"From","value":"reply@example.com"},{"name":"Subject","value":"Re: Hello"},{"name":"Date","value":"Tue, 02 Jan 2024 10:00:00 +0000"}]}}]}`))
-			default:
-				http.NotFound(w, r)
-			}
-		}
-
-		want := []string{"SENT", "FollowUp", "INBOX", "UNREAD", "Escalated"}
-
-		jsonOut := runSearch(t, handler, "--json", "--account", "a@b.com", "gmail", "search", "is:unread", "--timezone", "UTC")
-		var parsed struct {
-			Threads []threadItem `json:"threads"`
-		}
-		if err := json.Unmarshal([]byte(jsonOut), &parsed); err != nil {
-			t.Fatalf("json parse: %v\nout=%q", err, jsonOut)
-		}
-		if len(parsed.Threads) != 1 {
-			t.Fatalf("expected 1 thread, got %#v", parsed.Threads)
-		}
-		assertSameStrings(t, parsed.Threads[0].Labels, want)
-
-		plainOut := runSearch(t, handler, "--plain", "--account", "a@b.com", "gmail", "search", "is:unread", "--timezone", "UTC")
-		if !strings.Contains(plainOut, strings.Join(want, ",")) {
-			t.Fatalf("plain output missing merged labels %q:\n%s", strings.Join(want, ","), plainOut)
-		}
-	})
-
-	t.Run("includes reply labels when first message has none", func(t *testing.T) {
-		handler := func(w http.ResponseWriter, r *http.Request) {
-			w.Header().Set("Content-Type", "application/json")
-			switch r.URL.Path {
-			case "/gmail/v1/users/me/labels":
-				_, _ = w.Write([]byte(`{"labels":[]}`))
-			case "/gmail/v1/users/me/threads":
-				_, _ = w.Write([]byte(`{"threads":[{"id":"t2"}]}`))
-			case "/gmail/v1/users/me/threads/t2":
-				_, _ = w.Write([]byte(`{"id":"t2","messages":[{"id":"m1","internalDate":"1704103200000"},{"id":"m2","internalDate":"1704189600000","labelIds":["INBOX","UNREAD"]}]}`))
-			default:
-				http.NotFound(w, r)
-			}
-		}
-
-		out := runSearch(t, handler, "--json", "--account", "a@b.com", "gmail", "search", "is:unread", "--timezone", "UTC")
+	want := []string{"SENT", "FollowUp", "INBOX", "UNREAD", "Escalated"}
+	for _, flags := range [][]string{{"--json"}, {"--json", "--compact"}, {"--json", "--newest"}, {"--json", "--oldest"}} {
+		out := run(flags...)
 		var parsed struct {
 			Threads []threadItem `json:"threads"`
 		}
 		if err := json.Unmarshal([]byte(out), &parsed); err != nil {
 			t.Fatalf("json parse: %v\nout=%q", err, out)
 		}
-		if len(parsed.Threads) != 1 {
-			t.Fatalf("expected 1 thread, got %#v", parsed.Threads)
+		if len(parsed.Threads) != 2 || !slices.Equal(parsed.Threads[0].Labels, want) ||
+			!slices.Equal(parsed.Threads[1].Labels, []string{"INBOX", "UNREAD"}) {
+			t.Errorf("%v: unexpected thread labels: %s", flags, out)
 		}
-		assertSameStrings(t, parsed.Threads[0].Labels, []string{"INBOX", "UNREAD"})
-	})
+	}
+	if out := run("--plain"); !strings.Contains(out, strings.Join(want, ",")) {
+		t.Fatalf("plain output missing merged labels %q:\n%s", want, out)
+	}
 }
