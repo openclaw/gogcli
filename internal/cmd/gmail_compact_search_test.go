@@ -6,6 +6,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -47,6 +49,27 @@ func TestMCPCompactSearchProviderBounds(t *testing.T) {
 		if len(item.From) > 256 || len(item.TruncatedFields) == 0 || item.InternalDateISO == "" {
 			t.Fatal(item)
 		}
+	}
+}
+
+func TestMCPCompactSearchBoundsCombinedLabels(t *testing.T) {
+	labels := make([]string, 101)
+	for i := range labels {
+		labels[i] = strconv.Itoa(i)
+	}
+	svc, stop := newGoogleTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(&gmail.Thread{Id: "t1", Messages: []*gmail.Message{
+			{Id: "m1", ThreadId: "t1", LabelIds: labels[:50]},
+			{Id: "m2", ThreadId: "t1", LabelIds: labels[49:]},
+		}})
+	}), gmail.NewService)
+	defer stop()
+	items, err := fetchThreadDetails(withGmailCompactSearch(t.Context()), svc, []*gmail.Thread{{Id: "t1"}}, nil, false, time.UTC)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(items) != 1 || !slices.Equal(items[0].Labels, labels[:100]) || !slices.Contains(items[0].TruncatedFields, "labels") {
+		t.Fatalf("expected the first 100 distinct labels and a truncation marker, got %+v", items)
 	}
 }
 

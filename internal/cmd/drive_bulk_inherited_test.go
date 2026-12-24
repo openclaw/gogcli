@@ -6,263 +6,94 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
-
-	"github.com/openclaw/gogcli/internal/outfmt"
 )
 
-func TestDriveBulkRemovePublicReportsInheritedAsSkipped(t *testing.T) {
-	var mu sync.Mutex
-	deleted := make([]string, 0)
-	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1"):
-			_, _ = io.WriteString(w, `{"id":"file1","name":"Shared notes","mimeType":"application/vnd.google-apps.document"}`)
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1/permissions"):
-			_, _ = io.WriteString(w, `{
-				"permissions": [
-					{"id":"anyone-direct","type":"anyone","role":"reader","permissionDetails":[{"permissionType":"anyone","role":"reader","inherited":false}]},
-					{"id":"anyone-inherited","type":"anyone","role":"reader","permissionDetails":[{"permissionType":"anyone","role":"reader","inherited":true,"inheritedFrom":"folder1"}]}
-				]
-			}`)
-		case r.Method == http.MethodDelete && strings.Contains(r.URL.Path, "/permissions/"):
-			id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-			mu.Lock()
-			deleted = append(deleted, id)
-			mu.Unlock()
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer closeDrive()
-
-	var stdout, stderr strings.Builder
-	ctx := withDriveTestService(newCmdRuntimeJSONOutputContext(t, &stdout, &stderr), svc)
-	err := runKong(t, &DriveBulkRemovePublicCmd{}, []string{"--file", "file1"}, ctx, &RootFlags{Account: "a@b.com", Force: true, NoInput: true})
-	if err != nil {
-		t.Fatalf("remove-public: %v\nstderr: %s", err, stderr.String())
-	}
-
-	var got struct {
-		Count        int `json:"count"`
-		AppliedCount int `json:"appliedCount"`
-		Items        []struct {
-			PermissionID string `json:"permissionId"`
-			Action       string `json:"action"`
-			Inherited    bool   `json:"inherited"`
-		} `json:"items"`
-	}
-	if unmarshalErr := json.Unmarshal([]byte(stdout.String()), &got); unmarshalErr != nil {
-		t.Fatalf("json: %v\nout=%s", unmarshalErr, stdout.String())
-	}
-	if got.Count != len(got.Items) || got.AppliedCount != 1 {
-		t.Fatalf("count = %d appliedCount = %d, want count equal to rows and 1 applied\nout=%s", got.Count, got.AppliedCount, stdout.String())
-	}
-	if len(got.Items) != 2 {
-		t.Fatalf("items = %d, want both the applied and skipped rows\nout=%s", len(got.Items), stdout.String())
-	}
-	actions := map[string]string{}
-	for _, item := range got.Items {
-		actions[item.PermissionID] = item.Action
-		if item.PermissionID == "anyone-inherited" && !item.Inherited {
-			t.Fatalf("inherited permission lost its inherited flag: %+v", item)
-		}
-	}
-	if actions["anyone-direct"] != "remove" || actions["anyone-inherited"] != "skipped" {
-		t.Fatalf("actions = %#v, want direct remove and inherited skipped", actions)
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(deleted) != 1 || deleted[0] != "anyone-direct" {
-		t.Fatalf("deleted = %#v, want only anyone-direct", deleted)
-	}
-}
-
-func TestDriveBulkUpdateRoleConfirmCountsDirectPermissionsOnly(t *testing.T) {
-	var mutations int
-	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1"):
-			_, _ = io.WriteString(w, `{"id":"file1","name":"Shared notes","mimeType":"application/vnd.google-apps.document"}`)
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1/permissions"):
-			_, _ = io.WriteString(w, `{
-				"permissions": [
-					{"id":"user-direct","type":"user","role":"reader","emailAddress":"a@example.com","permissionDetails":[{"inherited":false}]},
-					{"id":"user-inherited","type":"user","role":"reader","emailAddress":"b@example.com","permissionDetails":[{"inherited":true,"inheritedFrom":"folder1"}]}
-				]
-			}`)
-		default:
-			if r.Method != http.MethodGet {
-				mutations++
+func TestDriveBulkInheritedPermissions(t *testing.T) {
+	const inherited = `{"id":"inherited","type":"anyone","role":"reader","permissionDetails":[{"inherited":true}]}`
+	const direct = `{"id":"direct","type":"anyone","role":"reader","permissionDetails":[{"inherited":false}]}`
+	for _, tc := range []struct {
+		name, method, action, role string
+		args                       []string
+	}{
+		{"remove-public", http.MethodDelete, "remove", "", nil},
+		{"update-role", http.MethodPatch, "updateRole", "writer", []string{"--from", "reader", "--to", "writer"}},
+	} {
+		for _, mixed := range []bool{false, true} {
+			name, permissions := tc.name+"/inherited", inherited
+			if mixed {
+				name, permissions = tc.name+"/mixed", inherited+","+direct
 			}
-			http.NotFound(w, r)
+			t.Run(name, func(t *testing.T) {
+				var changes atomic.Int32
+				svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "application/json")
+					switch {
+					case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1"):
+						_, _ = io.WriteString(w, `{"id":"file1","name":"Shared notes"}`)
+					case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1/permissions"):
+						if !strings.Contains(r.URL.Query().Get("fields"), "inherited") {
+							t.Error("permission listing must request inheritance details")
+						}
+						_, _ = io.WriteString(w, `{"permissions":[`+permissions+`]}`)
+					case r.Method == tc.method && strings.HasSuffix(r.URL.Path, "/files/file1/permissions/direct"):
+						changes.Add(1)
+						if r.Method == http.MethodDelete {
+							w.WriteHeader(http.StatusNoContent)
+							return
+						}
+						_, _ = io.WriteString(w, `{"id":"direct","role":"writer"}`)
+					default:
+						t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+						http.NotFound(w, r)
+					}
+				}))
+				defer closeDrive()
+
+				args := append([]string{"--account", "test@example.invalid", "--no-input", "drive", "bulk", tc.name, "--file", "file1"}, tc.args...)
+				preview := executeWithDriveTestService(t, append(args, "--plain"), svc)
+				if mixed {
+					if preview.err == nil || !strings.Contains(preview.err.Error(), "without --force") {
+						t.Fatalf("expected confirmation, got %v", preview.err)
+					}
+					if tc.role != "" && !strings.Contains(preview.err.Error(), "update 1 Drive permission") {
+						t.Fatalf("confirmation should count only direct changes: %v", preview.err)
+					}
+					args = append(args, "--force")
+				} else if preview.err != nil || !strings.Contains(preview.stdout, "skipped") {
+					t.Fatalf("expected skipped without confirmation, got %v and %q", preview.err, preview.stdout)
+				}
+				if changes.Load() != 0 {
+					t.Fatal("changed permissions without confirmation")
+				}
+
+				res := executeWithDriveTestService(t, append(args, "--json"), svc)
+				if res.err != nil {
+					t.Fatal(res.err)
+				}
+				var got struct {
+					Items     []driveBulkPermissionPlan `json:"items"`
+					Count     int                       `json:"count"`
+					Truncated *bool                     `json:"truncated"`
+				}
+				decoder := json.NewDecoder(strings.NewReader(res.stdout))
+				decoder.DisallowUnknownFields()
+				if err := decoder.Decode(&got); err != nil || got.Count != len(got.Items) || got.Truncated == nil || *got.Truncated {
+					t.Fatalf("unexpected result: %v, %s", err, res.stdout)
+				}
+				if mixed {
+					if got.Count != 2 || changes.Load() != 1 || got.Items[1].Action != tc.action || got.Items[1].NewRole != tc.role {
+						t.Fatalf("expected one direct change and one skipped row: %s", res.stdout)
+					}
+				} else if got.Count != 1 || changes.Load() != 0 {
+					t.Fatalf("expected only a skipped row: %s", res.stdout)
+				}
+				if row := got.Items[0]; !row.Inherited || row.Action != "skipped" || row.NewRole != "" {
+					t.Fatalf("unexpected inherited row: %+v", row)
+				}
+			})
 		}
-	}))
-	defer closeDrive()
-
-	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
-	err := runKong(t, &DriveBulkUpdateRoleCmd{}, []string{"--file", "file1", "--from", "reader", "--to", "writer"}, ctx, &RootFlags{Account: "a@b.com", NoInput: true})
-	if err == nil {
-		t.Fatal("expected non-interactive refusal")
-	}
-	const want = "refusing to update 1 Drive permission roles from reader to writer without --force (non-interactive)"
-	if err.Error() != want {
-		t.Fatalf("confirm count = %q, want %q", err.Error(), want)
-	}
-	if mutations != 0 {
-		t.Fatalf("mutations = %d, want 0 before confirmation", mutations)
-	}
-}
-
-func TestDriveBulkRemovePublicAllInheritedSkipsConfirmation(t *testing.T) {
-	var deleted int
-	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1"):
-			_, _ = io.WriteString(w, `{"id":"file1","name":"Shared notes"}`)
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1/permissions"):
-			_, _ = io.WriteString(w, `{"permissions":[{"id":"anyone-inherited","type":"anyone","role":"reader","permissionDetails":[{"inherited":true}]}]}`)
-		case r.Method == http.MethodDelete:
-			deleted++
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer closeDrive()
-
-	var stdout strings.Builder
-	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, &stdout, io.Discard), svc)
-	err := runKong(t, &DriveBulkRemovePublicCmd{}, []string{"--file", "file1"}, ctx, &RootFlags{Account: "a@b.com", NoInput: true})
-	if err != nil {
-		t.Fatalf("all-inherited remove-public: %v", err)
-	}
-	if deleted != 0 {
-		t.Fatalf("deleted = %d, want 0", deleted)
-	}
-	if !strings.Contains(stdout.String(), "skipped") {
-		t.Fatalf("text output = %q, want skipped", stdout.String())
-	}
-
-	var jsonOut strings.Builder
-	jsonCtx := withDriveTestService(newCmdRuntimeJSONOutputContext(t, &jsonOut, io.Discard), svc)
-	if err := runKong(t, &DriveBulkRemovePublicCmd{}, []string{"--file", "file1"}, jsonCtx, &RootFlags{Account: "a@b.com", NoInput: true}); err != nil {
-		t.Fatalf("all-inherited json: %v\nout=%s", err, jsonOut.String())
-	}
-	var got struct {
-		Count        int `json:"count"`
-		AppliedCount int `json:"appliedCount"`
-		Items        []struct {
-			Action string `json:"action"`
-		} `json:"items"`
-	}
-	if unmarshalErr := json.Unmarshal([]byte(jsonOut.String()), &got); unmarshalErr != nil {
-		t.Fatalf("json: %v\nout=%s", unmarshalErr, jsonOut.String())
-	}
-	if got.Count != 1 || got.AppliedCount != 0 || len(got.Items) != 1 || got.Items[0].Action != "skipped" {
-		t.Fatalf("inherited-only json = %+v, want one skipped row, count 1, appliedCount 0\nout=%s", got, jsonOut.String())
-	}
-	if deleted != 0 {
-		t.Fatalf("deleted = %d, want 0", deleted)
-	}
-}
-
-func TestDriveBulkRemovePublicTextLabelsInheritedSkipped(t *testing.T) {
-	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1"):
-			_, _ = io.WriteString(w, `{"id":"file1","name":"Shared notes"}`)
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1/permissions"):
-			_, _ = io.WriteString(w, `{"permissions":[{"id":"anyone-inherited","type":"anyone","role":"reader","permissionDetails":[{"inherited":true}]}]}`)
-		case r.Method == http.MethodDelete:
-			t.Errorf("deleted inherited permission: %s", r.URL.Path)
-			w.WriteHeader(http.StatusNoContent)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer closeDrive()
-
-	var stdout strings.Builder
-	ctx := outfmt.WithMode(withDriveTestService(newCmdRuntimeOutputContext(t, &stdout, io.Discard), svc), outfmt.Mode{})
-	err := runKong(t, &DriveBulkRemovePublicCmd{}, []string{"--file", "file1"}, ctx, &RootFlags{Account: "a@b.com", Force: true, NoInput: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(stdout.String(), "anyone-inherited") || !strings.Contains(stdout.String(), "skipped") {
-		t.Fatalf("text output = %q, want skipped inherited row", stdout.String())
-	}
-	if strings.Contains(stdout.String(), "remove") {
-		t.Fatalf("text output reported a removal: %q", stdout.String())
-	}
-}
-
-func TestDriveBulkUpdateRoleSkipsInheritedWithoutNewRole(t *testing.T) {
-	var mu sync.Mutex
-	updated := make([]string, 0)
-	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		switch {
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1"):
-			_, _ = io.WriteString(w, `{"id":"file1","name":"Shared notes"}`)
-		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/files/file1/permissions"):
-			_, _ = io.WriteString(w, `{
-				"permissions": [
-					{"id":"user-direct","type":"user","role":"reader","emailAddress":"a@example.com","permissionDetails":[{"inherited":false}]},
-					{"id":"user-inherited","type":"user","role":"reader","emailAddress":"b@example.com","permissionDetails":[{"inherited":true,"inheritedFrom":"folder1"}]}
-				]
-			}`)
-		case r.Method == http.MethodPatch || r.Method == http.MethodPut:
-			id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
-			mu.Lock()
-			updated = append(updated, id)
-			mu.Unlock()
-			_, _ = io.WriteString(w, `{"id":"`+id+`","role":"writer"}`)
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer closeDrive()
-
-	var stdout strings.Builder
-	ctx := withDriveTestService(newCmdRuntimeJSONOutputContext(t, &stdout, io.Discard), svc)
-	err := runKong(t, &DriveBulkUpdateRoleCmd{}, []string{"--file", "file1", "--from", "reader", "--to", "writer"}, ctx, &RootFlags{Account: "a@b.com", Force: true, NoInput: true})
-	if err != nil {
-		t.Fatalf("update-role: %v\nout=%s", err, stdout.String())
-	}
-
-	var got struct {
-		Count        int `json:"count"`
-		AppliedCount int `json:"appliedCount"`
-		Items        []struct {
-			PermissionID string `json:"permissionId"`
-			Action       string `json:"action"`
-			NewRole      string `json:"newRole"`
-		} `json:"items"`
-	}
-	if unmarshalErr := json.Unmarshal([]byte(stdout.String()), &got); unmarshalErr != nil {
-		t.Fatalf("json: %v\nout=%s", unmarshalErr, stdout.String())
-	}
-	if got.Count != 2 || got.AppliedCount != 1 || len(got.Items) != 2 {
-		t.Fatalf("count=%d appliedCount=%d items=%d, want 2 rows and 1 applied\nout=%s", got.Count, got.AppliedCount, len(got.Items), stdout.String())
-	}
-	for _, item := range got.Items {
-		if item.PermissionID == "user-inherited" && (item.Action != "skipped" || item.NewRole != "") {
-			t.Fatalf("inherited row = %+v, want skipped with empty newRole", item)
-		}
-		if item.PermissionID == "user-direct" && (item.Action != "updateRole" || item.NewRole != "writer") {
-			t.Fatalf("direct row = %+v, want updateRole writer", item)
-		}
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if len(updated) != 1 || updated[0] != "user-direct" {
-		t.Fatalf("updated = %#v, want only user-direct", updated)
 	}
 }
 
@@ -312,9 +143,8 @@ func TestDriveBulkRemovePublicCountsRepeatedPlacementOnce(t *testing.T) {
 		t.Fatalf("remove-public: %v\nout=%s", err, stdout.String())
 	}
 	var got struct {
-		Count        int `json:"count"`
-		AppliedCount int `json:"appliedCount"`
-		Items        []struct {
+		Count int `json:"count"`
+		Items []struct {
 			FileID       string `json:"fileId"`
 			Path         string `json:"path"`
 			PermissionID string `json:"permissionId"`
@@ -324,8 +154,8 @@ func TestDriveBulkRemovePublicCountsRepeatedPlacementOnce(t *testing.T) {
 	if unmarshalErr := json.Unmarshal([]byte(stdout.String()), &got); unmarshalErr != nil {
 		t.Fatalf("json: %v\nout=%s", unmarshalErr, stdout.String())
 	}
-	if got.Count != 2 || got.AppliedCount != 1 || len(got.Items) != 2 {
-		t.Fatalf("count=%d appliedCount=%d items=%d, want both paths and one applied write\nout=%s", got.Count, got.AppliedCount, len(got.Items), stdout.String())
+	if got.Count != 2 || len(got.Items) != 2 {
+		t.Fatalf("count=%d items=%d, want both paths and one applied write\nout=%s", got.Count, len(got.Items), stdout.String())
 	}
 	paths := map[string]string{}
 	for _, item := range got.Items {

@@ -550,7 +550,7 @@ gog --account you@example.com --readonly mcp \
 
 | Tool | Inputs and result |
 | --- | --- |
-| `gmail_search_threads` | Supply `query` and optional `max` (20 by default, up to 100). Follow `nextPageToken` using `page`. A page can shrink to fit. A single large row keeps its ID and marks omitted metadata in `truncated_fields`. Search results can change between calls. |
+| `gmail_search_threads` | Supply `query` and optional `max` (20 by default, up to 100). Follow `nextPageToken` using `page`. Labels come from [all messages in each thread](gmail-workflows.md#search-and-read), as in compact CLI search. A page can shrink to fit. A single large row keeps its ID and marks omitted metadata in `truncated_fields`. Search results can change between calls. |
 | `gmail_thread_message_ids` | Supply `thread_id` and optional `max` (up to 128). Pass `next_cursor` as `cursor` for the next page. The ordered snapshot contains IDs, dates, selected headers and snippets. Oversized fields are marked in `truncated_fields`. |
 | `gmail_get_raw` | Read the original RFC 822 bytes by `message_id`. |
 | `gmail_get_attachment` | Read the attachment bytes by `message_id` and `attachment_id`. |
