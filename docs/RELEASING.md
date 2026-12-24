@@ -4,7 +4,7 @@ summary: "Unified GitHub Actions release process for GogCLI"
 
 # Releasing `gogcli`
 
-Official releases run only through `.github/workflows/release-unified.yml`, which calls the fleet-standard `openclaw/release-workflows` Go CLI pipeline at `@v1`. Binary signing, notarization, and publication stay in Actions. After a successful dry run, create and verify the release tag with an SSH key listed in `.github/release-allowed-signers` before dispatching publication.
+Official releases run only through `.github/workflows/release-unified.yml`, which calls the fleet-standard `openclaw/release-workflows` Go CLI pipeline at a reviewed commit SHA. Binary signing, notarization, and publication stay in Actions. After a successful dry run, create and verify the release tag with an SSH key listed in `.github/release-allowed-signers` before dispatching publication.
 
 Release authorization is repository Actions write access combined with a protected, required-check-green `main` commit and the organization-scoped signing, notarization, and tap credentials. The caller enables `require-signed-tag`, so the shared workflow requires an existing SSH-signed annotated tag and verifies its target and signature before building and again before publication. The committed `.github/release-allowed-signers` policy authorizes the listed keys for Peter and Vincent; a local default signing key is eligible only if it is listed there. Create the tag manually at the frozen release commit and verify it against that committed policy before pushing. Never move or replace a release tag, and do not substitute a local allowlist.
 

@@ -2,7 +2,7 @@
 # shellcheck disable=SC2016 # Literal source-text contract assertions.
 set -euo pipefail
 
-echo "legacy local release driver tests retired; release orchestration lives in openclaw/release-workflows@v1"
+echo "legacy local release driver tests retired; release orchestration lives in the pinned openclaw/release-workflows commit"
 exit 0
 
 root=$(cd "$(dirname "$0")/.." && pwd)
