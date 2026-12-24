@@ -1,5 +1,7 @@
 # Changelog
 
+## Unreleased
+
 ## 0.51.0 - 2026-12-23
 
 **Highlights:** In v0.5.0 through v0.50.1, editing “this and future events” in a recurring Calendar series (`gog calendar update --scope future`) could delete the edited event and every later event. This release fixes the bug. Updating won’t restore events already lost. Automatic reauthorization now preserves read-only and file-scoped access.
