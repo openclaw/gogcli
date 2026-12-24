@@ -105,8 +105,6 @@ func (c *CalendarRespondCmd) Run(ctx context.Context, flags *RootFlags) error {
 	patch := &calendar.Event{
 		Attendees: event.Attendees,
 	}
-	// RSVP must not replace another guest's entry, even if the event read
-	// contained only a subset of the attendees.
 	if mcpMutationFromContext(ctx) != nil || event.AttendeesOmitted {
 		self := event.Attendees[*selfAttendee]
 		if self.Email == "" {

@@ -6,8 +6,6 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
-// Keep discovery and argument admission consistent. The child still enforces
-// the native policy against the complete set of parsed and defaulted flags.
 func mcpRestrictActionSchema(name string, path []string) mcp.ToolOption {
 	return func(tool *mcp.Tool) {
 		props := tool.InputSchema.Properties
@@ -33,12 +31,9 @@ func mcpRestrictActionSchema(name string, path []string) mcp.ToolOption {
 			}
 		}
 		if name == "calendar_update_event" {
-			// Native updates require both times when all-day is explicitly set or locked.
 			if _, locked := bakedSafetyLockedFlag("all-day"); locked {
 				tool.InputSchema.Required = append(tool.InputSchema.Required, "start", "end")
 			}
-			// A false input resets defaults via --reminder=, which cannot be
-			// combined with a profile-supplied --no-reminders, even when false.
 			if value, locked := bakedSafetyLockedFlag("no-reminders"); locked && value != boolTrue {
 				delete(props, "no_reminders")
 			} else if mcpDeniedActionInput(name, path, "reminder", "") {

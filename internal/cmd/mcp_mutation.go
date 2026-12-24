@@ -65,8 +65,6 @@ func (r *mcpMutationRecorder) receipt(err error) mcpMutationReceipt {
 		return receipt
 	}
 	receipt.AttemptedSteps = 1
-	// Only definitive rejections are failures. A timeout or cancellation
-	// (including a relay's 499) may arrive after the provider committed.
 	switch code {
 	case http.StatusBadRequest, http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound, http.StatusMethodNotAllowed, http.StatusConflict, http.StatusGone, http.StatusPreconditionFailed, http.StatusRequestEntityTooLarge, http.StatusUnsupportedMediaType, http.StatusUnprocessableEntity, http.StatusTooManyRequests:
 		receipt.Outcome = "failed"
@@ -88,8 +86,6 @@ func (r *mcpMutationRecorder) receipt(err error) mcpMutationReceipt {
 	return receipt
 }
 
-// Keep the normal CLI parser, profile and dry-run checks. Only the receipt
-// crosses stdout, even if parsing fails before a service is constructed.
 func executeMCPMutation(args []string, runtime *app.Runtime) error {
 	runtime = normalizedRuntime(runtime)
 	output := runtime.IO.Out

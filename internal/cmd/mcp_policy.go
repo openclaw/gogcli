@@ -210,8 +210,6 @@ func containsExactMCPTool(selectors []string, name string) bool {
 	return false
 }
 
-// Locks and config defaults can restrict a grant, but cannot stand in for
-// the operator explicitly giving it on this invocation.
 func (c McpCmd) granted(name string, enabled bool) bool {
 	return enabled && (c.supplied == nil || c.supplied(name))
 }
@@ -250,9 +248,6 @@ func (c McpCmd) canNotify(policy config.MCPPolicy, saved bool) bool {
 	return c.granted("allow-calendar-notify", c.AllowCalendarNotify) && (!saved || policy.AllowCalendarNotify)
 }
 
-// A profile can add effective flags the caller never supplied. Do not
-// register a single-write action that would also manage a conference or
-// add a destructive filter action outside the tool schema.
 func mcpActionHasExtraWrites(name string) bool {
 	var keys []string
 	switch name {
@@ -264,7 +259,6 @@ func mcpActionHasExtraWrites(name string) bool {
 		keys = []string{"trash", "never-spam"}
 	}
 	for _, key := range keys {
-		// Calendar updates treat conference flags as present even when locked false.
 		if value, locked := bakedSafetyLockedFlag(key); locked && (name == "calendar_update_event" || value == boolTrue) {
 			return true
 		}

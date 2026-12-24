@@ -116,8 +116,6 @@ func queryCalendarFreeBusy(ctx context.Context, svc *calendar.Service, ids []str
 			return nil, nil, err
 		}
 	}
-	// If identity resolution fails, leave "primary" in the request list.
-	// The missing entry will mark the result partial without losing other reads.
 	matchPrimaryCalendar(ctx, svc, req, resp, ids)
 	issues := checkCalendarAvailability(resp, ids)
 	for _, item := range issues {
@@ -126,8 +124,6 @@ func queryCalendarFreeBusy(ctx context.Context, svc *calendar.Service, ids []str
 	return resp, issues, nil
 }
 
-// Group members must have their own calendar entries. A group entry alone
-// cannot stand in for a member, even when the IDs coincide.
 func checkCalendarAvailability(resp *calendar.FreeBusyResponse, ids []string) calendarReadErrors {
 	var issues calendarReadErrors
 	seen := make(map[string]bool)

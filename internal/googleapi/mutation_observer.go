@@ -7,8 +7,6 @@ import (
 	"sync/atomic"
 )
 
-// SingleMutation records the response at the network boundary, before
-// decompression, response limits or JSON parsing can discard it.
 type SingleMutation struct {
 	attempted atomic.Bool
 	status    atomic.Int32
@@ -49,7 +47,6 @@ func (t mutationTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	resp, err := t.base.RoundTrip(req)
 	if err == nil && resp != nil {
 		t.attempt.status.Store(int32(resp.StatusCode)) //nolint:gosec // HTTP status codes are three digits
-		// Never follow a write redirect, including redirects that change POST to GET.
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 			if resp.Body != nil {
 				_ = resp.Body.Close()
