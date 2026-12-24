@@ -53,11 +53,21 @@ func (c *CalendarFreeBusyCmd) Run(ctx context.Context, flags *RootFlags) error {
 		result := map[string]any{"calendars": resp.Calendars}
 		if bounded {
 			result["timeMin"], result["timeMax"] = resp.TimeMin, resp.TimeMax
+			for id, cal := range resp.Calendars {
+				if cal.Busy != nil && len(cal.Busy) == 0 && len(cal.Errors) == 0 {
+					cal.ForceSendFields = []string{"Busy"}
+					resp.Calendars[id] = cal
+				}
+			}
 			if len(resp.Groups) > 0 {
 				result["groups"] = resp.Groups
 			}
 		}
 		return issues.writeJSON(ctx, result)
+	}
+	if len(resp.Calendars) == 0 && len(issues) == 0 {
+		ui.FromContext(ctx).Err().Println("No free/busy data")
+		return nil
 	}
 	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), calendarFreeBusyRows(resp.Calendars, calendarIDs), calendarFreeBusyColumns()); err != nil {
 		return err
@@ -106,9 +116,9 @@ func queryCalendarFreeBusy(ctx context.Context, svc *calendar.Service, ids []str
 			return nil, nil, err
 		}
 	}
-	if err = matchPrimaryCalendar(ctx, svc, req, resp, ids); err != nil {
-		return nil, nil, err
-	}
+	// If identity resolution fails, leave "primary" in the request list.
+	// The missing entry will mark the result partial without losing other reads.
+	matchPrimaryCalendar(ctx, svc, req, resp, ids)
 	issues := checkCalendarAvailability(resp, ids)
 	for _, item := range issues {
 		ui.FromContext(ctx).Err().Linef("Warning: no reliable free/busy data for %s (%s); its busy times are unknown, not free. %s", item.Calendar, strings.Join(item.Reasons, ", "), calendarFreeBusyErrorHint(item.Reasons))
@@ -183,8 +193,6 @@ func checkBusyIntervals(cal *calendar.FreeBusyCalendar) []string {
 	if len(valid) != len(cal.Busy) {
 		reasons = append(reasons, "invalid busy interval")
 		cal.Busy = valid
-	} else if len(valid) == 0 && len(reasons) == 0 {
-		cal.ForceSendFields = []string{"Busy"}
 	}
 	return reasons
 }
@@ -196,7 +204,9 @@ func calendarFreeBusyErrorHint(reasons []string) string {
 		switch reason {
 		case "notFound":
 			return "Check the calendar ID and that the calendar is shared with this account."
-		case "tooManyCalendarsRequested", "groupTooBig":
+		case "groupTooBig":
+			return "Choose a smaller group or query member calendars directly in batches."
+		case "tooManyCalendarsRequested":
 			return "Query fewer calendars at a time."
 		}
 	}
@@ -255,31 +265,30 @@ func checkFreeBusyWindow(resp *calendar.FreeBusyResponse, from, to string) error
 	return nil
 }
 
-func matchPrimaryCalendar(ctx context.Context, svc *calendar.Service, req *calendar.FreeBusyRequest, resp *calendar.FreeBusyResponse, ids []string) error {
+func matchPrimaryCalendar(ctx context.Context, svc *calendar.Service, req *calendar.FreeBusyRequest, resp *calendar.FreeBusyResponse, ids []string) {
 	for i, id := range ids {
 		if !strings.EqualFold(id, primaryCalendarID) {
 			continue
 		}
 		if _, ok := resp.Calendars[id]; ok {
-			return nil
+			return
 		}
 		primary := resp
 		if len(ids) > 1 {
 			var err error
 			primary, err = svc.Freebusy.Query(&calendar.FreeBusyRequest{TimeMin: req.TimeMin, TimeMax: req.TimeMax, Items: []*calendar.FreeBusyRequestItem{{Id: primaryCalendarID}}}).Context(ctx).Do()
 			if err != nil {
-				return err
+				return
 			}
 		}
 		if primary == nil || len(primary.Calendars) != 1 || len(primary.Groups) != 0 {
-			return fmt.Errorf("cannot identify primary free/busy result")
+			return
 		}
 		for key := range primary.Calendars {
 			if key == "" {
-				return fmt.Errorf("invalid primary calendar identity")
+				return
 			}
 			ids[i] = key
 		}
 	}
-	return nil
 }

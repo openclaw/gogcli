@@ -2,7 +2,7 @@
 
 > Generated from `gog schema --json`. Do not edit this page by hand; run `make docs-commands`.
 
-Find busy-time overlaps across calendars. A nonzero exit still prints overlaps that were read.
+Find busy-time overlaps across calendars. Partial reads print known overlaps and exit nonzero.
 
 ## Usage
 

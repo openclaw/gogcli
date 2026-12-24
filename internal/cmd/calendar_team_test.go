@@ -208,3 +208,17 @@ func TestCalendarTeamRetainsPagesOnError(t *testing.T) {
 		t.Fatal(err, stdout.String())
 	}
 }
+
+func TestCalendarTeamEmptyEventsKeepsNull(t *testing.T) {
+	svc, stop := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{"items":[]}`)) }))
+	defer stop()
+	tr := &TimeRange{From: time.Date(2027, 1, 2, 9, 0, 0, 0, time.UTC), To: time.Date(2027, 1, 2, 18, 0, 0, 0, time.UTC), Location: time.UTC}
+	for _, noDedup := range []bool{true, false} {
+		var stdout, stderr bytes.Buffer
+		ctx := outfmt.WithMode(newCmdRuntimeOutputContext(t, &stdout, &stderr), outfmt.Mode{JSON: true})
+		cmd := CalendarTeamCmd{GroupEmail: "team@example.invalid", Max: 10, NoDedup: noDedup}
+		if err := cmd.runEvents(ctx, svc, ui.FromContext(ctx), []string{"one@example.invalid"}, tr); err != nil || !strings.Contains(stdout.String(), `"events": null`) {
+			t.Fatal(err, stdout.String())
+		}
+	}
+}

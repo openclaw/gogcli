@@ -118,3 +118,34 @@ func TestFreeBusyResultsOnlyKeepsCalendarMap(t *testing.T) {
 		t.Fatal(err, stdout)
 	}
 }
+
+func TestFreeBusyKeepsResultsWhenPrimaryLookupFails(t *testing.T) {
+	svc, stop := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = w.Write([]byte(`{"id":"primary","timeZone":"UTC"}`))
+			return
+		}
+		var req calendar.FreeBusyRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Items) == 1 {
+			http.Error(w, "no lookup", 400)
+			return
+		}
+		_, _ = w.Write([]byte(`{"calendars":{"one@example.invalid":{"busy":[{"start":"2027-01-03T01:00:00Z","end":"2027-01-03T02:00:00Z"}]},"two@example.invalid":{"busy":[{"start":"2027-01-03T01:00:00Z","end":"2027-01-03T02:00:00Z"}]}}}`))
+	}))
+	defer stop()
+	got := executeWithCalendarTestService(t, []string{"--account=fixture@example.invalid", "--json", "calendar", "conflicts", "--cal=primary", "--cal=one@example.invalid", "--cal=two@example.invalid", "--from=2027-01-03T00:00:00Z", "--to=2027-01-04T00:00:00Z"}, svc)
+	if got.err == nil || !strings.Contains(got.stdout, `"count": 1`) || !strings.Contains(got.stdout, `"incomplete": true`) || !strings.Contains(got.stdout, `"calendar": "primary"`) {
+		t.Fatal(got.err, got.stdout)
+	}
+}
+
+func TestFreeBusySuccessfulEmptyGroup(t *testing.T) {
+	svc, stop := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(`{"calendars":{},"groups":{"group@example.invalid":{"calendars":[]}}}`))
+	}))
+	defer stop()
+	got := executeWithCalendarTestService(t, []string{"--account=fixture@example.invalid", "calendar", "freebusy", "--cal=group@example.invalid", "--from=2027-01-03T00:00:00Z", "--to=2027-01-04T00:00:00Z"}, svc)
+	if got.err != nil || got.stdout != "" || !strings.Contains(got.stderr, "No free/busy data") {
+		t.Fatal(got.err, got.stdout, got.stderr)
+	}
+}

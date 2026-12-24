@@ -146,7 +146,7 @@ func (c *CalendarTeamCmd) runFreeBusy(ctx context.Context, svc *calendar.Service
 
 func (c *CalendarTeamCmd) runEvents(ctx context.Context, svc *calendar.Service, u *ui.UI, emails []string, tr *TimeRange) error {
 	from, to := tr.FormatRFC3339()
-	events := make([]teamEvent, 0)
+	var events []teamEvent
 	var (
 		mu     sync.Mutex
 		issues calendarReadErrors
@@ -314,7 +314,7 @@ func parseEventStart(ev *calendar.Event, loc *time.Location) time.Time {
 
 func dedupeTeamEvents(events []teamEvent) []teamEvent {
 	seen := make(map[string]int) // event ID -> index in result
-	result := make([]teamEvent, 0, len(events))
+	var result []teamEvent
 
 	for _, ev := range events {
 		key := ev.dedupeKey

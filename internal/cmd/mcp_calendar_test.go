@@ -344,4 +344,9 @@ func TestMCPFreeBusyPartialSubprocess(t *testing.T) {
 	if err != nil || !result.IsError || !strings.Contains(string(data), `"incomplete":true`) || !strings.Contains(string(data), "two@example.invalid") || !strings.Contains(string(data), "01:00:00Z") {
 		t.Fatal(err, string(data))
 	}
+	rt.budget = 80
+	_, err = rt.runBoundedRead(t.Context(), mcpCalendarFreeBusyTool(), []string{"calendar", "freebusy", "--cal=one@example.invalid", "--cal=two@example.invalid", "--from=2027-01-03T00:00:00Z", "--to=2027-01-04T00:00:00Z"})
+	if mcpReadErrorCode(err) != "response_too_large" {
+		t.Fatal("wrong partial error", err)
+	}
 }

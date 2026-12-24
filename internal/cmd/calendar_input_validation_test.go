@@ -74,6 +74,9 @@ func TestCalendarFreeBusyResolvesNameContainingAt(t *testing.T) {
 	if res.err != nil {
 		t.Fatal(res.err)
 	}
+	if strings.Contains(res.stdout, `"busy"`) {
+		t.Fatal("changed empty calendar representation", res.stdout)
+	}
 	if len(ids) != 1 || ids[0] != "work@group.calendar.google.com" {
 		t.Fatalf("calendar IDs=%v", ids)
 	}
