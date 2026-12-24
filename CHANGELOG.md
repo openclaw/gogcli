@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.52.1 - Unreleased
+
 ## 0.52.0 - 2026-12-24
 
 **Highlights:** AI clients can now read calendars and export mail. If you allow each action by its exact name, they can also change events, answer invitations and manage Gmail labels and filters. `gog` no longer shows you as free when it can’t read a calendar. You can anchor Docs comments to text.
