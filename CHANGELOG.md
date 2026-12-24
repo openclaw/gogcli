@@ -2,6 +2,7 @@
 
 ## 0.51.1 - Unreleased
 
+- Tasks: keep monthly and yearly repeats on the original due day or the last day of a shorter month, including February in common years. (#1309) Thanks @saariuslystoned.
 - Google API: stop replaying sends, creates, image inserts and other non-idempotent writes after server errors. Docs and Slides still retry image retrieval rejections. (#1435) Thanks @SebTardif.
 
 ## 0.51.0 - 2026-12-23
