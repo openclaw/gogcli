@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strings"
 	"time"
 
@@ -44,15 +45,7 @@ func waitImageInsertRetry(ctx context.Context, delay time.Duration) error {
 
 func isRetryableImageInsertError(err error) bool {
 	var apiErr *gapi.Error
-	if errors.As(err, &apiErr) {
-		if apiErr.Code >= 500 {
-			return true
-		}
-		if apiErr.Code == 400 && strings.Contains(apiErr.Message, "retrieving the image") {
-			return true
-		}
-	}
-	errStr := err.Error()
-	return strings.Contains(errStr, "retrieving the image") ||
-		strings.Contains(errStr, "provided image should be publicly accessible")
+	return errors.As(err, &apiErr) && apiErr.Code == http.StatusBadRequest &&
+		(strings.Contains(apiErr.Message, "retrieving the image") ||
+			strings.Contains(apiErr.Message, "provided image should be publicly accessible"))
 }
