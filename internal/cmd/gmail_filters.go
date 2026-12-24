@@ -97,6 +97,30 @@ func (c *GmailFiltersCreateCmd) Run(ctx context.Context, flags *RootFlags) error
 		return err
 	}
 
+	if mcpMutationFromContext(ctx) != nil {
+		if filter.Action.Forward != "" || c.Trash || c.NeverSpam {
+			return usage("unsupported filter action")
+		}
+		// Verify the resolved ID, since a name can resolve to a system label.
+		if c.AddLabel != "" {
+			if len(splitCSV(c.AddLabel)) != 1 || len(filter.Action.AddLabelIds) == 0 {
+				return usage("select one user label")
+			}
+			id := filter.Action.AddLabelIds[0]
+			label, getErr := svc.Users.Labels.Get("me", id).Context(ctx).Do()
+			if getErr != nil {
+				return getErr
+			}
+			if label == nil || label.Id != id || label.Type != "user" {
+				return usage("a user label is required")
+			}
+		}
+		created, createErr := svc.Users.Settings.Filters.Create("me", filter).Context(ctx).Do()
+		if createErr != nil {
+			return createErr
+		}
+		return recordMCPMutationID(ctx, created.Id)
+	}
 	created, err := createGmailFilterWithRetry(ctx, svc, filter)
 	if err != nil {
 		return err
@@ -125,7 +149,7 @@ func (c *GmailFiltersDeleteCmd) Run(ctx context.Context, flags *RootFlags) error
 		return err
 	}
 
-	err = svc.Users.Settings.Filters.Delete("me", filterID).Do()
+	err = svc.Users.Settings.Filters.Delete("me", filterID).Context(ctx).Do()
 	if err != nil {
 		return err
 	}

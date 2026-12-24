@@ -528,13 +528,13 @@ func TestMCPAdditionalReadsRequireExactNames(t *testing.T) {
 		for _, broad := range []string{"read", "all", "*", tool.Service, tool.Service + ".*"} {
 			wide := []string{broad}
 			for _, pair := range [][2][]string{{nil, wide}, {wide, nil}, {wide, exact}, {exact, wide}} {
-				if hasMCPTool(mcpFilterTools(config.MCPPolicy{AllowTools: pair[0], AllowWrite: true}, pair[0] != nil, pair[1], nil), name) {
+				if hasMCPTool(mcpFilterTools(config.MCPPolicy{AllowTools: pair[0], AllowWrite: true}, pair[0] != nil, McpCmd{AllowTool: pair[1]}, nil), name) {
 					t.Errorf("%v enabled %s", pair, name)
 				}
 			}
 		}
 		for _, pair := range [][2][]string{{nil, exact}, {exact, nil}, {exact, exact}} {
-			got := mcpFilterTools(config.MCPPolicy{AllowTools: pair[0]}, pair[0] != nil, pair[1], &RootFlags{ReadOnly: true})
+			got := mcpFilterTools(config.MCPPolicy{AllowTools: pair[0]}, pair[0] != nil, McpCmd{AllowTool: pair[1]}, &RootFlags{ReadOnly: true})
 			if len(got) != 1 || got[0].Name != name {
 				t.Errorf("wanted %s, got %v", name, toolNames(got))
 			}

@@ -88,7 +88,7 @@ func (rt *mcpToolRuntime) runSpecial(ctx context.Context, tool mcpToolSpec, req 
 	if err := ctx.Err(); err != nil {
 		return mcpBoundedError(tool, mcpSnapshotErrorCode(err), rt.budget)
 	}
-	if tool.Risk != mcpRiskRead || len(tool.CommandPath) == 0 {
+	if (tool.Risk != mcpRiskRead && !tool.NamedAction) || len(tool.CommandPath) == 0 {
 		return mcpBoundedError(tool, "command_denied", rt.budget)
 	}
 	if rt.flags.ResultsOnly || strings.TrimSpace(rt.flags.Select) != "" {
@@ -120,6 +120,9 @@ func (rt *mcpToolRuntime) runSpecial(ctx context.Context, tool mcpToolSpec, req 
 		var cancel context.CancelFunc
 		ctx, cancel = context.WithTimeout(ctx, rt.timeout)
 		defer cancel()
+	}
+	if tool.NamedAction && tool.Risk == mcpRiskWrite {
+		return rt.runMutation(ctx, tool, req)
 	}
 	if tool.Handle != nil {
 		return tool.Handle(ctx, req, rt)

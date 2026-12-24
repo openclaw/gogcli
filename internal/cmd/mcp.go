@@ -19,13 +19,17 @@ import (
 )
 
 type McpCmd struct {
-	AllowTool        []string `name:"allow-tool" aliases:"tool" sep:"none" help:"Tool or service allowlist (default: standard reads, name additional tools explicitly). Examples: gmail.*,docs_get,sheets"`
-	AllowWrite       bool     `name:"allow-write" help:"Expose write tools. Write tools must also match --allow-tool when that flag is set."`
-	AllowGmailSend   bool     `name:"allow-gmail-send" help:"Allow Gmail sending in addition to write authorization and tool selection"`
-	AllowGmailDelete bool     `name:"allow-gmail-delete" help:"Allow permanent Gmail deletion in addition to write authorization and tool selection; execution also requires --force"`
-	ListTools        bool     `name:"list-tools" help:"Print enabled MCP tools as JSON and exit"`
-	TimeoutSeconds   int      `name:"timeout-seconds" help:"Per-tool subprocess timeout" default:"60"`
-	MaxOutputBytes   int      `name:"max-output-bytes" help:"Max stdout/stderr bytes captured per tool call" default:"102400"`
+	supplied                 func(string) bool
+	AllowCalendarNotify      bool     `name:"allow-calendar-notify" help:"Permit guest notifications and RSVP on explicitly selected Calendar tools"`
+	AllowCalendarDelete      bool     `name:"allow-calendar-delete" help:"Permit calendar_cancel_event with --force and explicit tool selection"`
+	AllowGmailSettingsDelete bool     `name:"allow-gmail-settings-delete" help:"Permit explicitly selected label or filter deletion with --force"`
+	AllowTool                []string `name:"allow-tool" aliases:"tool" sep:"none" help:"Tool or service allowlist (default: standard reads, name additional tools explicitly). Examples: gmail.*,docs_get,sheets"`
+	AllowWrite               bool     `name:"allow-write" help:"Expose write tools. Write tools must also match --allow-tool when that flag is set."`
+	AllowGmailSend           bool     `name:"allow-gmail-send" help:"Allow Gmail sending in addition to write authorization and tool selection"`
+	AllowGmailDelete         bool     `name:"allow-gmail-delete" help:"Allow permanent Gmail deletion in addition to write authorization and tool selection; execution also requires --force"`
+	ListTools                bool     `name:"list-tools" help:"Print enabled MCP tools as JSON and exit"`
+	TimeoutSeconds           int      `name:"timeout-seconds" help:"Per-tool subprocess timeout" default:"60"`
+	MaxOutputBytes           int      `name:"max-output-bytes" help:"Max stdout/stderr bytes captured per tool call" default:"102400"`
 }
 
 type mcpToolRisk string
@@ -33,16 +37,20 @@ type mcpToolRisk string
 type mcpToolCapability string
 
 const (
-	mcpRiskRead              mcpToolRisk       = "read"
-	mcpRiskWrite             mcpToolRisk       = "write"
-	mcpCapabilityGmailSend   mcpToolCapability = "gmail_send"
-	mcpCapabilityGmailDelete mcpToolCapability = "gmail_delete"
+	mcpCapabilityCalendarNotify      mcpToolCapability = "calendar_notify"
+	mcpCapabilityCalendarDelete      mcpToolCapability = "calendar_delete"
+	mcpCapabilityGmailSettingsDelete mcpToolCapability = "gmail_settings_delete"
+	mcpRiskRead                      mcpToolRisk       = "read"
+	mcpRiskWrite                     mcpToolRisk       = "write"
+	mcpCapabilityGmailSend           mcpToolCapability = "gmail_send"
+	mcpCapabilityGmailDelete         mcpToolCapability = "gmail_delete"
 )
 
 type mcpToolSpec struct {
 	Handle                 func(context.Context, mcp.CallToolRequest, *mcpToolRuntime) *mcp.CallToolResult
 	CommandPath            []string
 	NeedsSnapshot, Bounded bool
+	NamedAction, CanNotify bool
 	Name                   string
 	Service                string
 	Risk                   mcpToolRisk
@@ -86,7 +94,7 @@ func (c *McpCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 	bounded := slices.ContainsFunc(tools, func(t mcpToolSpec) bool { return t.Bounded })
 	if bounded && c.MaxOutputBytes < mcpMinimumOutputBytes {
-		return usage("bounded reads require --max-output-bytes of at least 4096")
+		return usage("bounded tools require --max-output-bytes of at least 4096")
 	}
 	if c.ListTools {
 		return mcpPrintTools(stdoutWriter(ctx), tools)

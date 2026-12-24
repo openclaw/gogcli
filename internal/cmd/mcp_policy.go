@@ -10,6 +10,9 @@ import (
 )
 
 func mcpEnabledToolsForRun(ctx context.Context, cmd McpCmd, flags *RootFlags) ([]mcpToolSpec, string, error) {
+	if (cmd.AllowCalendarNotify || cmd.AllowCalendarDelete || cmd.AllowGmailSettingsDelete) && !cmd.AllowWrite {
+		return nil, "", usage("Calendar and Gmail settings grants require --allow-write")
+	}
 	if cmd.AllowTool != nil && len(splitCommaValues(cmd.AllowTool)) == 0 {
 		return nil, "", usage("--allow-tool must contain at least one selector")
 	}
@@ -81,6 +84,9 @@ func selectMCPPolicy(cfg config.MCPConfig, account string) (config.MCPPolicy, er
 }
 
 func normalizeMCPPolicy(policy config.MCPPolicy) (config.MCPPolicy, error) {
+	if (policy.AllowNamedActions || policy.AllowCalendarNotify || policy.AllowCalendarDelete || policy.AllowGmailSettingsDelete) && !policy.AllowWrite {
+		return config.MCPPolicy{}, usage("MCP named actions require allow_write")
+	}
 	explicitSelectors := splitCommaValues(policy.AllowTools)
 	selectorsProvided := policy.AllowTools != nil
 	if selectorsProvided && len(explicitSelectors) == 0 {
@@ -105,6 +111,9 @@ func normalizeMCPPolicy(policy config.MCPPolicy) (config.MCPPolicy, error) {
 }
 
 func mcpEnabledToolsWithPolicy(cmd McpCmd, flags *RootFlags, policy config.MCPPolicy) ([]mcpToolSpec, error) {
+	if cmd.AllowCalendarNotify && !policy.AllowCalendarNotify || cmd.AllowCalendarDelete && !policy.AllowCalendarDelete || cmd.AllowGmailSettingsDelete && !policy.AllowGmailSettingsDelete {
+		return nil, usage("Calendar and Gmail settings grants cannot widen the configured MCP policy")
+	}
 	if cmd.AllowWrite && !policy.AllowWrite {
 		return nil, usage("--allow-write cannot widen the configured MCP policy")
 	}
@@ -114,7 +123,7 @@ func mcpEnabledToolsWithPolicy(cmd McpCmd, flags *RootFlags, policy config.MCPPo
 	if cmd.AllowGmailDelete && !policy.AllowGmailDelete {
 		return nil, usage("--allow-gmail-delete cannot widen the configured MCP policy")
 	}
-	return mcpFilterTools(policy, true, splitCommaValues(cmd.AllowTool), flags), nil
+	return mcpFilterTools(policy, true, cmd, flags), nil
 }
 
 func mcpEnabledTools(cmd McpCmd, flags *RootFlags) []mcpToolSpec {
@@ -122,15 +131,25 @@ func mcpEnabledTools(cmd McpCmd, flags *RootFlags) []mcpToolSpec {
 		AllowWrite:       cmd.AllowWrite,
 		AllowGmailSend:   cmd.AllowGmailSend,
 		AllowGmailDelete: cmd.AllowGmailDelete,
-	}, false, splitCommaValues(cmd.AllowTool), flags)
+	}, false, cmd, flags)
 }
 
-func mcpFilterTools(policy config.MCPPolicy, saved bool, runtimeAllow []string, flags *RootFlags) []mcpToolSpec {
+func mcpFilterTools(policy config.MCPPolicy, saved bool, cmd McpCmd, flags *RootFlags) []mcpToolSpec {
+	runtimeAllow := splitCommaValues(cmd.AllowTool)
 	if flags != nil && flags.ReadOnly {
 		policy.AllowWrite = false
 	}
 	tools := make([]mcpToolSpec, 0, len(mcpAllTools()))
 	for _, tool := range mcpAllTools() {
+		if tool.NamedAction {
+			if cmd.permitsAction(tool, policy, saved, runtimeAllow, flags) {
+				configured := cmd.configureAction(tool, policy, saved, flags)
+				if mcpRequiredInputsAvailable(configured) {
+					tools = append(tools, configured)
+				}
+			}
+			continue
+		}
 		if tool.Bounded {
 			if !saved && len(runtimeAllow) == 0 ||
 				saved && !containsExactMCPTool(policy.AllowTools, tool.Name) ||
@@ -185,6 +204,68 @@ func normalizeMCPAccount(account string) string {
 func containsExactMCPTool(selectors []string, name string) bool {
 	for _, selector := range selectors {
 		if selector == name {
+			return true
+		}
+	}
+	return false
+}
+
+// Locks and config defaults can restrict a grant, but cannot stand in for
+// the operator explicitly giving it on this invocation.
+func (c McpCmd) granted(name string, enabled bool) bool {
+	return enabled && (c.supplied == nil || c.supplied(name))
+}
+
+func (c McpCmd) permitsAction(tool mcpToolSpec, policy config.MCPPolicy, saved bool, runtimeAllow []string, flags *RootFlags) bool {
+	if !policy.AllowWrite || !c.granted("allow-write", c.AllowWrite) || !c.granted("allow-tool", containsExactMCPTool(runtimeAllow, tool.Name)) {
+		return false
+	}
+	if saved && (!policy.AllowNamedActions || !containsExactMCPTool(policy.AllowTools, tool.Name)) {
+		return false
+	}
+	if flags == nil {
+		flags = &RootFlags{}
+	}
+	if flags.ReadOnly || flags.ResultsOnly || flags.Select != "" || checkCommandPathPolicy(flags, tool.CommandPath) != nil {
+		return false
+	}
+	if mcpActionHasExtraWrites(tool.Name) || tool.Service == "calendar" && mcpNotificationDenied(tool, "none") {
+		return false
+	}
+	switch tool.Capability {
+	case "":
+		return true
+	case mcpCapabilityCalendarNotify:
+		return c.canNotify(policy, saved)
+	case mcpCapabilityCalendarDelete:
+		return c.granted("force", flags.Force) && c.granted("allow-calendar-delete", c.AllowCalendarDelete) && (!saved || policy.AllowCalendarDelete)
+	case mcpCapabilityGmailSettingsDelete:
+		return c.granted("force", flags.Force) && c.granted("allow-gmail-settings-delete", c.AllowGmailSettingsDelete) && (!saved || policy.AllowGmailSettingsDelete)
+	default:
+		return false
+	}
+}
+
+func (c McpCmd) canNotify(policy config.MCPPolicy, saved bool) bool {
+	return c.granted("allow-calendar-notify", c.AllowCalendarNotify) && (!saved || policy.AllowCalendarNotify)
+}
+
+// A profile can add effective flags the caller never supplied. Do not
+// register a single-write action that would also manage a conference or
+// add a destructive filter action outside the tool schema.
+func mcpActionHasExtraWrites(name string) bool {
+	var keys []string
+	switch name {
+	case "calendar_create_event":
+		keys = []string{"with-zoom", "with-meet"}
+	case "calendar_update_event":
+		keys = []string{"with-zoom", "regenerate-zoom", "remove-zoom", "with-meet", "regenerate-meet"}
+	case "gmail_create_filter":
+		keys = []string{"trash", "never-spam"}
+	}
+	for _, key := range keys {
+		// Calendar updates treat conference flags as present even when locked false.
+		if value, locked := bakedSafetyLockedFlag(key); locked && (name == "calendar_update_event" || value == boolTrue) {
 			return true
 		}
 	}

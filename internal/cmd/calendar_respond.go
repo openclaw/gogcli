@@ -11,10 +11,11 @@ import (
 )
 
 type CalendarRespondCmd struct {
-	CalendarID string `arg:"" name:"calendarId" help:"Calendar ID"`
-	EventID    string `arg:"" name:"eventId" help:"Event ID"`
-	Status     string `name:"status" help:"Response status (accepted, declined, tentative, needsAction)"`
-	Comment    string `name:"comment" help:"Optional comment/note to include with response"`
+	CalendarID  string `arg:"" name:"calendarId" help:"Calendar ID"`
+	EventID     string `arg:"" name:"eventId" help:"Event ID"`
+	Status      string `name:"status" help:"Response status (accepted, declined, tentative, needsAction)"`
+	SendUpdates string `name:"send-updates" help:"Notification mode: all, externalOnly, none"`
+	Comment     string `name:"comment" help:"Optional comment/note to include with response"`
 }
 
 func (c *CalendarRespondCmd) Run(ctx context.Context, flags *RootFlags) error {
@@ -26,6 +27,9 @@ func (c *CalendarRespondCmd) Run(ctx context.Context, flags *RootFlags) error {
 	calendarID, err := prepareCalendarID(store, c.CalendarID, false)
 	if err != nil {
 		return err
+	}
+	if mcpMutationFromContext(ctx) != nil && calendarID != primaryCalendarID {
+		return usage("MCP RSVP requires the primary calendar")
 	}
 	eventID := normalizeCalendarEventID(c.EventID)
 	if eventID == "" {
@@ -48,11 +52,16 @@ func (c *CalendarRespondCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return usagef("invalid status %q; must be one of: %s", status, strings.Join(validStatuses, ", "))
 	}
 
+	sendUpdates, err := validateSendUpdates(c.SendUpdates)
+	if err != nil {
+		return err
+	}
 	if dryRunErr := dryRunExit(ctx, flags, "calendar.respond", map[string]any{
-		"calendar_id": calendarID,
-		"event_id":    eventID,
-		"status":      status,
-		"comment":     strings.TrimSpace(c.Comment),
+		"calendar_id":  calendarID,
+		"event_id":     eventID,
+		"status":       status,
+		"comment":      strings.TrimSpace(c.Comment),
+		"send_updates": sendUpdates,
 	}); dryRunErr != nil {
 		return dryRunErr
 	}
@@ -73,7 +82,7 @@ func (c *CalendarRespondCmd) Run(ctx context.Context, flags *RootFlags) error {
 
 	var selfAttendee *int
 	for i, a := range event.Attendees {
-		if a.Self {
+		if a != nil && a.Self {
 			selfAttendee = &i
 			break
 		}
@@ -96,7 +105,17 @@ func (c *CalendarRespondCmd) Run(ctx context.Context, flags *RootFlags) error {
 	patch := &calendar.Event{
 		Attendees: event.Attendees,
 	}
-	updated, err := mutation.patchEvent(ctx, eventID, patch, "")
+	// RSVP must not replace another guest's entry, even if the event read
+	// contained only a subset of the attendees.
+	if mcpMutationFromContext(ctx) != nil || event.AttendeesOmitted {
+		self := event.Attendees[*selfAttendee]
+		if self.Email == "" {
+			return usage("missing attendee email")
+		}
+		patch.AttendeesOmitted = true
+		patch.Attendees = []*calendar.EventAttendee{{Email: self.Email, ResponseStatus: status, Comment: self.Comment}}
+	}
+	updated, err := mutation.patchEvent(ctx, eventID, patch, sendUpdates)
 	if err != nil {
 		return err
 	}

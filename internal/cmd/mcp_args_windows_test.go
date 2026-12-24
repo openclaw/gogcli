@@ -26,3 +26,11 @@ func TestMCPWindowsCommandLineLimit(t *testing.T) {
 		t.Fatal(result)
 	}
 }
+
+func TestMCPWindowsOversizedMutationIsNotAttempted(t *testing.T) {
+	rt := &mcpToolRuntime{self: "missing.exe"}
+	receipt, code := rt.dispatchMutation(t.Context(), []string{"--description=" + strings.Repeat("x", 40000)})
+	if code != "input_too_large" || receipt.Outcome != "not_attempted" || receipt.AttemptedSteps != 0 {
+		t.Fatal(code, receipt)
+	}
+}
