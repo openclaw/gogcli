@@ -148,14 +148,14 @@ func calendarTeamBusyColumns() []outfmt.Column[calendarTeamBusyResult] {
 			return sanitizeTab(result.Email)
 		}},
 		{Header: "BUSY BLOCKS", Value: func(result calendarTeamBusyResult) string {
-			value := strings.Join(result.Busy, ", ")
-			if value == "" {
-				value = "(free)"
-			}
+			blocks := result.Busy
 			if len(result.Errors) > 0 {
-				value = "error: " + strings.Join(result.Errors, ", ")
+				blocks = append(blocks, "error: "+strings.Join(result.Errors, ", "))
 			}
-			return sanitizeTab(value)
+			if len(blocks) == 0 {
+				return "(free)"
+			}
+			return sanitizeTab(strings.Join(blocks, ", "))
 		}},
 	}
 }

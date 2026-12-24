@@ -70,32 +70,19 @@ func (c *CalendarConflictsCmd) Run(ctx context.Context, flags *RootFlags) error 
 
 	from, to := timeRange.FormatRFC3339()
 
-	items := make([]*calendar.FreeBusyRequestItem, 0, len(calendarIDs))
-	for _, id := range calendarIDs {
-		items = append(items, &calendar.FreeBusyRequestItem{Id: id})
-	}
-
-	resp, err := svc.Freebusy.Query(&calendar.FreeBusyRequest{
-		TimeMin: from,
-		TimeMax: to,
-		Items:   items,
-	}).Do()
+	resp, issues, err := queryCalendarFreeBusy(ctx, svc, calendarIDs, from, to, false)
 	if err != nil {
 		return err
 	}
-
 	conflicts := detectConflicts(resp.Calendars)
-
 	if outfmt.IsJSON(ctx) {
-		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"conflicts": conflicts,
-			"count":     len(conflicts),
-		})
+		return issues.writeJSON(ctx, map[string]any{"conflicts": conflicts, "count": len(conflicts)})
 	}
-
 	if len(conflicts) == 0 {
-		u.Out().Println("No conflicts found")
-		return nil
+		if len(issues) == 0 {
+			u.Out().Println("No conflicts found")
+		}
+		return issues.err()
 	}
 
 	stdout := stdoutWriter(ctx)
@@ -106,7 +93,7 @@ func (c *CalendarConflictsCmd) Run(ctx context.Context, flags *RootFlags) error 
 		fmt.Fprintf(tw, "%s\t%s\t%s\n", c.Start, c.End, strings.Join(c.Calendars, ", "))
 	}
 	_ = tw.Flush()
-	return nil
+	return issues.err()
 }
 
 // detectConflicts finds overlapping busy periods across calendars

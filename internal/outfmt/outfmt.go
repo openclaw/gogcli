@@ -178,17 +178,18 @@ func unwrapPrimary(v any) any {
 
 	// Exclude known envelope/meta keys.
 	meta := map[string]struct{}{
-		"nextPageToken": {},
-		"next_cursor":   {},
-		"has_more":      {},
-		"count":         {},
-		"query":         {},
-		"dry_run":       {},
-		"dryRun":        {},
-		"op":            {},
-		"action":        {},
-		"note":          {},
-		"notes":         {},
+		"nextPageToken":  {},
+		"next_cursor":    {},
+		"has_more":       {},
+		"count":          {},
+		"query":          {},
+		"dry_run":        {},
+		"dryRun":         {},
+		"op":             {},
+		"action":         {},
+		"note":           {},
+		"notes":          {},
+		"calendarErrors": {},
 	}
 
 	candidates := make([]string, 0, len(m))
@@ -212,6 +213,8 @@ func unwrapPrimary(v any) any {
 		"messages",
 		"labels",
 		"events",
+		"conflicts",
+		"freebusy",
 		"calendars",
 		"courses",
 		"topics",

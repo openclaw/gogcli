@@ -16,7 +16,7 @@ func listCalendarEventsUpTo(ctx context.Context, newCall func() *calendar.Events
 	pageToken := ""
 	for {
 		if err := guard.check(pageToken); err != nil {
-			return nil, false, err
+			return events, false, err
 		}
 		call := newCall().MaxResults(min(limit-int64(len(events)), 2500)).Context(ctx)
 		if pageToken != "" {
@@ -24,7 +24,7 @@ func listCalendarEventsUpTo(ctx context.Context, newCall func() *calendar.Events
 		}
 		resp, err := call.Do()
 		if err != nil {
-			return nil, false, err
+			return events, false, err
 		}
 		events = append(events, resp.Items...)
 		next := strings.TrimSpace(resp.NextPageToken)

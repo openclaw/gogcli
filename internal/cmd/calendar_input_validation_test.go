@@ -64,7 +64,7 @@ func TestCalendarFreeBusyResolvesNameContainingAt(t *testing.T) {
 			for _, item := range req.Items {
 				ids = append(ids, item.ID)
 			}
-			_, _ = io.WriteString(w, `{"calendars":{}}`)
+			_, _ = io.WriteString(w, `{"calendars":{"work@group.calendar.google.com":{"busy":[]}}}`)
 			return
 		}
 		http.NotFound(w, r)
@@ -73,6 +73,9 @@ func TestCalendarFreeBusyResolvesNameContainingAt(t *testing.T) {
 	res := executeWithCalendarTestService(t, []string{"--home=" + t.TempDir(), "--account=synthetic@example.invalid", "--json", "calendar", "freebusy", "--cal=Work @ Home", "--from=2027-01-01T00:00:00Z", "--to=2027-01-02T00:00:00Z"}, newCalendarServiceFromServer(t, srv))
 	if res.err != nil {
 		t.Fatal(res.err)
+	}
+	if strings.Contains(res.stdout, `"busy"`) {
+		t.Fatal("changed empty calendar representation", res.stdout)
 	}
 	if len(ids) != 1 || ids[0] != "work@group.calendar.google.com" {
 		t.Fatalf("calendar IDs=%v", ids)

@@ -2,6 +2,7 @@
 
 ## 0.51.1 - Unreleased
 
+- Calendar: report unreadable calendars as incomplete in conflicts, free/busy, team scheduling and MCP. Keep known overlaps and return a nonzero status. (#1440) Thanks @SebTardif.
 - MCP: opt in by exact name to bounded Gmail raw and attachment exports, compact thread search, message ID paging and typed Calendar reads. Existing tool grants stay unchanged. (#1181) Thanks @salmonumbrella.
 - Docs: anchor comments to body text or a UTF-16 range with `docs comments add --at` or `--range`, optionally targeting a tab or assigning the comment. (#1159) Thanks @ignacioreyna.
 - Auth: compare seven Docs, Sheets and Drive operations with local command rules and recorded OAuth scopes offline using `auth check-operation`. (#1234) Thanks @ryo-touch.

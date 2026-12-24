@@ -106,6 +106,29 @@ func TestWriteJSON_ResultsOnlyPrefersKnownResultKey(t *testing.T) {
 	}
 }
 
+func TestWriteJSON_ResultsOnlyPrefersConflictsOverErrorArray(t *testing.T) {
+	ctx := WithJSONTransform(context.Background(), JSONTransform{ResultsOnly: true})
+
+	var buf bytes.Buffer
+	if err := WriteJSON(ctx, &buf, map[string]any{
+		"calendarErrors": []map[string]any{{"calendar": "missing@example.com"}},
+		"conflicts":      []map[string]any{{"start": "2024-12-13T10:30:00Z"}},
+		"count":          1,
+		"incomplete":     true,
+	}); err != nil {
+		t.Fatalf("WriteJSON: %v", err)
+	}
+
+	var got []map[string]any
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal: %v (out=%q)", err, buf.String())
+	}
+
+	if len(got) != 1 || got[0]["start"] != "2024-12-13T10:30:00Z" {
+		t.Fatalf("selected error records instead of overlaps: %s", strings.TrimSpace(buf.String()))
+	}
+}
+
 func TestWriteJSON_ResultsOnlyDoesNotPreferScalarKnownKeyOverArray(t *testing.T) {
 	ctx := WithJSONTransform(context.Background(), JSONTransform{ResultsOnly: true})
 

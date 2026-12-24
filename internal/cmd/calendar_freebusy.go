@@ -21,7 +21,6 @@ type CalendarFreeBusyCmd struct {
 }
 
 func (c *CalendarFreeBusyCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	if strings.TrimSpace(c.From) == "" || strings.TrimSpace(c.To) == "" {
 		return usage("required: --from and --to")
 	}
@@ -45,66 +44,157 @@ func (c *CalendarFreeBusyCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	req := &calendar.FreeBusyRequest{
-		TimeMin: from,
-		TimeMax: to,
-		Items:   make([]*calendar.FreeBusyRequestItem, 0, len(calendarIDs)),
-	}
-	for _, id := range calendarIDs {
-		req.Items = append(req.Items, &calendar.FreeBusyRequestItem{Id: id})
-	}
-
-	resp, err := svc.Freebusy.Query(req).Do()
+	bounded := flags != nil && flags.MCPBoundedRead
+	resp, issues, err := queryCalendarFreeBusy(ctx, svc, calendarIDs, from, to, bounded)
 	if err != nil {
 		return err
 	}
-
-	if resp == nil {
-		return fmt.Errorf("missing free/busy response")
-	}
 	if outfmt.IsJSON(ctx) {
 		result := map[string]any{"calendars": resp.Calendars}
-		if flags != nil && flags.MCPBoundedRead {
+		if bounded {
 			result["timeMin"], result["timeMax"] = resp.TimeMin, resp.TimeMax
-			if len(resp.Groups) > 0 {
-				result["groups"] = resp.Groups
-			}
-			if err = matchMCPPrimaryCalendar(ctx, svc, req, resp, calendarIDs); err != nil {
-				return err
-			}
-			if err = checkMCPFreeBusy(resp, calendarIDs, from, to); err != nil {
-				return err
-			}
 			for id, cal := range resp.Calendars {
-				if cal.Busy != nil && len(cal.Busy) == 0 {
+				if cal.Busy != nil && len(cal.Busy) == 0 && len(cal.Errors) == 0 {
 					cal.ForceSendFields = []string{"Busy"}
 					resp.Calendars[id] = cal
 				}
 			}
-			for id, group := range resp.Groups {
-				if group.Calendars != nil && len(group.Calendars) == 0 {
-					group.ForceSendFields = []string{"Calendars"}
-					resp.Groups[id] = group
-				}
+			if len(resp.Groups) > 0 {
+				result["groups"] = resp.Groups
 			}
 		}
-		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), result)
+		return issues.writeJSON(ctx, result)
 	}
-
-	if len(resp.Calendars) == 0 {
-		u.Err().Println("No free/busy data")
+	if len(resp.Calendars) == 0 && len(issues) == 0 {
+		ui.FromContext(ctx).Err().Println("No free/busy data")
 		return nil
 	}
+	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), calendarFreeBusyRows(resp.Calendars, calendarIDs), calendarFreeBusyColumns()); err != nil {
+		return err
+	}
+	return issues.err()
+}
 
-	// A calendar Google could not read comes back with errors and no busy
-	// periods, which a table of busy rows would show as free.
-	for _, calendarID := range calendarFreeBusyOrder(resp.Calendars, calendarIDs) {
-		if reasons := calendarFreeBusyErrorReasons(resp.Calendars[calendarID]); len(reasons) > 0 {
-			u.Err().Linef("Warning: no free/busy data for %s (%s); its busy times are unknown, not free. %s", calendarID, strings.Join(reasons, ", "), calendarFreeBusyErrorHint(reasons))
+type calendarReadError struct {
+	Calendar string   `json:"calendar"`
+	Reasons  []string `json:"reasons"`
+}
+type calendarReadErrors []calendarReadError
+
+func (issues calendarReadErrors) err() error {
+	if len(issues) == 0 {
+		return nil
+	}
+	return &ExitError{Code: 1, Err: fmt.Errorf("calendar results incomplete (%d unread). Any known results are still on stdout", len(issues))}
+}
+
+func (issues calendarReadErrors) writeJSON(ctx context.Context, result map[string]any) error {
+	if len(issues) > 0 {
+		result["incomplete"] = true
+		result["calendarErrors"] = issues
+	}
+	if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), result); err != nil {
+		return err
+	}
+	return issues.err()
+}
+
+func queryCalendarFreeBusy(ctx context.Context, svc *calendar.Service, ids []string, from, to string, bounded bool) (*calendar.FreeBusyResponse, calendarReadErrors, error) {
+	req := &calendar.FreeBusyRequest{TimeMin: from, TimeMax: to}
+	for _, id := range ids {
+		req.Items = append(req.Items, &calendar.FreeBusyRequestItem{Id: id})
+	}
+	resp, err := svc.Freebusy.Query(req).Context(ctx).Do()
+	if err != nil {
+		return nil, nil, err
+	}
+	if resp == nil {
+		return nil, nil, fmt.Errorf("missing free/busy response")
+	}
+	if bounded || resp.TimeMin != "" || resp.TimeMax != "" {
+		if err = checkFreeBusyWindow(resp, from, to); err != nil {
+			return nil, nil, err
 		}
 	}
+	// If identity resolution fails, leave "primary" in the request list.
+	// The missing entry will mark the result partial without losing other reads.
+	matchPrimaryCalendar(ctx, svc, req, resp, ids)
+	issues := checkCalendarAvailability(resp, ids)
+	for _, item := range issues {
+		ui.FromContext(ctx).Err().Linef("Warning: no reliable free/busy data for %s (%s); its busy times are unknown, not free. %s", item.Calendar, strings.Join(item.Reasons, ", "), calendarFreeBusyErrorHint(item.Reasons))
+	}
+	return resp, issues, nil
+}
 
-	return outfmt.WriteTable(ctx, stdoutWriter(ctx), calendarFreeBusyRows(resp.Calendars, calendarIDs), calendarFreeBusyColumns())
+// Group members must have their own calendar entries. A group entry alone
+// cannot stand in for a member, even when the IDs coincide.
+func checkCalendarAvailability(resp *calendar.FreeBusyResponse, ids []string) calendarReadErrors {
+	var issues calendarReadErrors
+	seen := make(map[string]bool)
+	check := func(id string) {
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+		cal, ok := resp.Calendars[id]
+		if !ok || strings.TrimSpace(id) == "" {
+			issues = append(issues, calendarReadError{id, []string{"missing"}})
+			return
+		}
+		reasons := checkBusyIntervals(&cal)
+		resp.Calendars[id] = cal
+		if len(reasons) > 0 {
+			issues = append(issues, calendarReadError{id, reasons})
+		}
+	}
+	for _, id := range ids {
+		group, ok := resp.Groups[id]
+		if !ok {
+			check(id)
+			continue
+		}
+		reasons := calendarFreeBusyErrorReasons(group.Errors)
+		if len(reasons) == 0 && group.Calendars == nil {
+			reasons = []string{"missing members"}
+		}
+		if len(reasons) > 0 {
+			issues = append(issues, calendarReadError{id, reasons})
+		}
+		if group.Calendars != nil && len(group.Calendars) == 0 {
+			group.ForceSendFields = []string{"Calendars"}
+			resp.Groups[id] = group
+		}
+		for _, member := range group.Calendars {
+			check(member)
+		}
+	}
+	for _, id := range calendarFreeBusyOrder(resp.Calendars, ids) {
+		check(id)
+	}
+	return issues
+}
+
+func checkBusyIntervals(cal *calendar.FreeBusyCalendar) []string {
+	reasons := calendarFreeBusyErrorReasons(cal.Errors)
+	if cal.Busy == nil && len(reasons) == 0 {
+		return []string{"missing busy intervals"}
+	}
+	valid := cal.Busy[:0]
+	for _, period := range cal.Busy {
+		if period == nil {
+			continue
+		}
+		start, e1 := time.Parse(time.RFC3339Nano, period.Start)
+		end, e2 := time.Parse(time.RFC3339Nano, period.End)
+		if e1 == nil && e2 == nil && start.Before(end) {
+			valid = append(valid, period)
+		}
+	}
+	if len(valid) != len(cal.Busy) {
+		reasons = append(reasons, "invalid busy interval")
+		cal.Busy = valid
+	}
+	return reasons
 }
 
 // calendarFreeBusyErrorHint suggests a next step for the reasons Google
@@ -114,20 +204,22 @@ func calendarFreeBusyErrorHint(reasons []string) string {
 		switch reason {
 		case "notFound":
 			return "Check the calendar ID and that the calendar is shared with this account."
-		case "tooManyCalendarsRequested", "groupTooBig":
+		case "groupTooBig":
+			return "Choose a smaller group or query member calendars directly in batches."
+		case "tooManyCalendarsRequested":
 			return "Query fewer calendars at a time."
 		}
 	}
 	return "Retry before relying on its availability."
 }
 
-func calendarFreeBusyErrorReasons(data calendar.FreeBusyCalendar) []string {
-	reasons := make([]string, 0, len(data.Errors))
-	for _, e := range data.Errors {
-		if e == nil {
-			continue
+func calendarFreeBusyErrorReasons(errors []*calendar.Error) []string {
+	reasons := make([]string, 0, len(errors))
+	for _, e := range errors {
+		var reason string
+		if e != nil {
+			reason = strings.TrimSpace(e.Reason)
 		}
-		reason := strings.TrimSpace(e.Reason)
 		if reason == "" {
 			reason = "error"
 		}
@@ -162,7 +254,7 @@ func isRFC3339Instant(value string) bool {
 	return err == nil
 }
 
-func checkMCPFreeBusy(resp *calendar.FreeBusyResponse, ids []string, from, to string) error {
+func checkFreeBusyWindow(resp *calendar.FreeBusyResponse, from, to string) error {
 	start, e1 := time.Parse(time.RFC3339Nano, strings.TrimSpace(from))
 	end, e2 := time.Parse(time.RFC3339Nano, strings.TrimSpace(to))
 	lower, e3 := time.Parse(time.RFC3339Nano, resp.TimeMin)
@@ -170,67 +262,33 @@ func checkMCPFreeBusy(resp *calendar.FreeBusyResponse, ids []string, from, to st
 	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || !lower.Before(upper) || start.UnixMilli() != lower.UnixMilli() || end.UnixMilli() != upper.UnixMilli() {
 		return fmt.Errorf("free/busy response window mismatch")
 	}
-	for _, id := range ids {
-		group, isGroup := resp.Groups[id]
-		if isGroup {
-			if len(group.Errors) > 0 {
-				continue
-			}
-			if group.Calendars == nil {
-				return fmt.Errorf("missing free/busy group members")
-			}
-			for _, member := range group.Calendars {
-				if _, ok := resp.Calendars[member]; !ok {
-					return fmt.Errorf("incomplete free/busy group response")
-				}
-			}
-		} else if _, ok := resp.Calendars[id]; !ok {
-			return fmt.Errorf("incomplete free/busy response")
-		}
-	}
-	for _, cal := range resp.Calendars {
-		if len(cal.Errors) == 0 && cal.Busy == nil {
-			return fmt.Errorf("missing busy intervals")
-		}
-		for _, period := range cal.Busy {
-			if period == nil {
-				return fmt.Errorf("missing busy interval")
-			}
-			begin, beginErr := time.Parse(time.RFC3339Nano, period.Start)
-			finish, finishErr := time.Parse(time.RFC3339Nano, period.End)
-			if beginErr != nil || finishErr != nil || !begin.Before(finish) {
-				return fmt.Errorf("invalid busy interval")
-			}
-		}
-	}
 	return nil
 }
 
-func matchMCPPrimaryCalendar(ctx context.Context, svc *calendar.Service, req *calendar.FreeBusyRequest, resp *calendar.FreeBusyResponse, ids []string) error {
+func matchPrimaryCalendar(ctx context.Context, svc *calendar.Service, req *calendar.FreeBusyRequest, resp *calendar.FreeBusyResponse, ids []string) {
 	for i, id := range ids {
 		if !strings.EqualFold(id, primaryCalendarID) {
 			continue
 		}
 		if _, ok := resp.Calendars[id]; ok {
-			return nil
+			return
 		}
 		primary := resp
 		if len(ids) > 1 {
 			var err error
 			primary, err = svc.Freebusy.Query(&calendar.FreeBusyRequest{TimeMin: req.TimeMin, TimeMax: req.TimeMax, Items: []*calendar.FreeBusyRequestItem{{Id: primaryCalendarID}}}).Context(ctx).Do()
 			if err != nil {
-				return err
+				return
 			}
 		}
 		if primary == nil || len(primary.Calendars) != 1 || len(primary.Groups) != 0 {
-			return fmt.Errorf("cannot identify primary free/busy result")
+			return
 		}
 		for key := range primary.Calendars {
 			if key == "" {
-				return fmt.Errorf("invalid primary calendar identity")
+				return
 			}
 			ids[i] = key
 		}
 	}
-	return nil
 }
