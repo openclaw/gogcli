@@ -2,6 +2,8 @@
 
 ## 0.51.1 - Unreleased
 
+- Classroom: reject `NaN` and infinity for grades and coursework points, including JSON dry runs. The same check covers Docs and Slides numeric flags. (#1444) Thanks @Yaraill.
+- Gmail: include labels from every message in CLI and MCP thread search, so scripts see `INBOX` and `UNREAD` on replies. (#1445, #1446) Thanks @sghanna and @kvnloo.
 - MCP: opt in by exact name to Calendar event changes, RSVP and Gmail label and filter management. Guest notifications and deletions require separate grants. (#1181) Thanks @salmonumbrella.
 - Calendar: report unreadable calendars as incomplete in conflicts, free/busy, team scheduling and MCP. Keep known overlaps and return a nonzero status. (#1440) Thanks @SebTardif.
 - MCP: opt in by exact name to bounded Gmail raw and attachment exports, compact thread search, message ID paging and typed Calendar reads. Existing tool grants stay unchanged. (#1181) Thanks @salmonumbrella.

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"reflect"
 	"strings"
 
 	"github.com/alecthomas/kong"
@@ -553,6 +554,7 @@ func newParserWithWriters(description string, stdout, stderr io.Writer) (*kong.K
 	parser, err := kong.New(
 		cli,
 		kong.Name("gog"),
+		kong.KindMapper(reflect.Float64, finiteFloatMapper()),
 		kong.Description(description),
 		kong.ConfigureHelp(helpOptions()),
 		kong.Help(helpPrinter),
