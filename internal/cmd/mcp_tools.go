@@ -27,7 +27,8 @@ func mcpAllTools() []mcpToolSpec {
 	}, mcpGmailMutationTools()...)
 	tools = append(tools, mcpExportTools()...)
 	tools = append(tools, mcpGmailThreadIDsTool(), mcpGmailSearchThreadsTool())
-	return append(tools, mcpCalendarReadTools()...)
+	tools = append(tools, mcpCalendarReadTools()...)
+	return append(tools, mcpNamedActions()...)
 }
 
 func mcpGmailSearchTool() mcpToolSpec {

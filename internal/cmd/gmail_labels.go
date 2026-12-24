@@ -174,6 +174,9 @@ func (c *GmailLabelsRenameCmd) Run(ctx context.Context, flags *RootFlags) error 
 		return mapLabelCreateError(err, newName)
 	}
 
+	if mcpMutationFromContext(ctx) != nil {
+		return recordMCPMutationID(ctx, updated.Id)
+	}
 	if outfmt.IsJSON(ctx) {
 		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{"label": updated})
 	}

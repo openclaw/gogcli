@@ -105,6 +105,9 @@ func (m *calendarMutationContext) moveEvent(ctx context.Context, eventID, destin
 }
 
 func (m *calendarMutationContext) writeEvent(ctx context.Context, event *calendar.Event) error {
+	if mcpMutationFromContext(ctx) != nil {
+		return recordMCPMutationID(ctx, event.Id)
+	}
 	redactCalendarEventForOutput(ctx, event)
 	tz, loc, _ := getCalendarLocation(ctx, m.svc, m.calendarID)
 	if outfmt.IsJSON(ctx) {

@@ -51,9 +51,9 @@ gog --account you@example.com mcp \
 `--allow-write` is always required for write tools. A write tool that matches
 `--allow-tool` is still hidden until `--allow-write` is present.
 
-The exception is an explicit persistent MCP policy. It can authorize a narrow
-write surface without repeating `--allow-write` in every client definition;
-runtime flags can only reduce that configured surface.
+For standard tools, an explicit persistent MCP policy can authorize writes
+without repeating `--allow-write` in every client definition. The named Calendar
+and Gmail settings actions below always require startup grants.
 
 Gmail sending additionally requires `--allow-gmail-send`. Permanent message
 and draft deletion additionally require `--allow-gmail-delete`; real deletion
@@ -102,7 +102,7 @@ Accepted selectors:
 | `gmail` | Standard Gmail tools allowed by risk mode |
 | `gmail.*` | Standard Gmail tools allowed by risk mode |
 | `read` | Standard reads |
-| `write` | All write tools, only when `--allow-write` is also set |
+| `write` | Standard writes permitted by the active policy |
 | `*` or `all` | Standard tools allowed by risk mode |
 
 Examples:
@@ -127,6 +127,36 @@ gog --gmail-no-send mcp --allow-write --allow-tool gmail
 gog mcp --allow-write --allow-gmail-send \
   --allow-tool gmail_send_message,gmail_send_draft
 ```
+
+## Named Calendar and Gmail settings actions
+
+Preview just one action without making changes:
+
+```bash
+gog --account you@example.com --dry-run mcp --allow-write --allow-tool calendar_create_event
+```
+
+Each action requires `--allow-write` and its exact name in `--allow-tool` at
+startup. Wildcards, service and risk selectors never grant these actions.
+If an MCP policy is saved, the selected policy also needs `allow_write: true`,
+`allow_named_actions: true` and the exact name in `allow_tools`. Each extra
+grant below also needs its matching policy key set to true when a policy applies.
+
+| Exact tool names | Extra startup grants |
+| --- | --- |
+| `calendar_create_event`, `calendar_update_event`, `calendar_move_event` | None for silent changes |
+| `calendar_respond` | `--allow-calendar-notify` (`allow_calendar_notify`). RSVP is limited to your primary calendar and can notify the organizer |
+| `calendar_cancel_event` | `--allow-calendar-delete` (`allow_calendar_delete`) and `--force` |
+| `gmail_rename_label`, `gmail_list_filters`, `gmail_create_filter` | None. Filter listing is a read under the same explicit settings grants |
+| `gmail_delete_label`, `gmail_delete_filter` | `--allow-gmail-settings-delete` (`allow_gmail_settings_delete`) and `--force` |
+
+Calendar sends `send_updates: none` by default. Guest lists and other notification
+modes require `--allow-calendar-notify`. Silent invitations may never reach external guests.
+A series ID targets the whole series.
+Filter creation excludes forwarding and trash. Use `--list-tools` to check
+the active grants. Dry runs report `not_attempted` and skip provider checks.
+After `outcome_unknown`, check the object before making a fresh request.
+The server never retries a write automatically.
 
 ## Persistent capability policy
 

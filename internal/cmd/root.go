@@ -123,7 +123,14 @@ func Execute(args []string) (err error) {
 	return executeWithRuntime(args, nil)
 }
 
-func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
+func executeWithRuntime(args []string, runtime *app.Runtime) error {
+	if len(args) > 0 && args[0] == "--mcp-mutation" {
+		return executeMCPMutation(args[1:], runtime)
+	}
+	return executeCLI(args, runtime, nil)
+}
+
+func executeCLI(args []string, runtime *app.Runtime, mutation *mcpMutationRecorder) (err error) {
 	var kctx *kong.Context
 	runtimeIO := runtimeStreams(runtime)
 
@@ -180,6 +187,7 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 	if bindErr := bindRuntimeLayoutResolver(runtime, cli.Home); bindErr != nil {
 		return reportEarlyError(kctx, runtimeIO.Err, newUsageError(bindErr))
 	}
+	cli.Mcp.supplied = func(name string) bool { return flagOnCommandLine(kctx, name) }
 	cli.diagnostics = runtimeIO.Err
 	cli.authOperations = runtime.Auth
 	cli.authMode = googleapi.ParseAuthMode(os.Getenv("GOG_AUTH_MODE"))
@@ -254,7 +262,7 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 		runtime.IO.Out = output
 	}
 
-	ctx := context.Background()
+	ctx := mcpExecutionContext(mutation, &cli.RootFlags)
 	ctx = app.WithRuntime(ctx, runtime)
 	ctx = googleapi.WithReadOnly(ctx, cli.ReadOnly)
 	if cli.MCPBoundedRead {

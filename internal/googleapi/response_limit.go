@@ -19,6 +19,10 @@ func WithResponseByteLimit(ctx context.Context, limit int64) context.Context {
 }
 
 func responseLimitedTransportFromContext(ctx context.Context, base http.RoundTripper) http.RoundTripper {
+	if attempt, _ := ctx.Value(mutationKey{}).(*SingleMutation); attempt != nil {
+		base = mutationTransport{base: base, attempt: attempt}
+	}
+
 	limit, _ := ctx.Value(responseByteLimitKey{}).(int64)
 	if limit <= 0 {
 		return base
