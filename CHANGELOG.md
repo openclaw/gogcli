@@ -2,6 +2,7 @@
 
 ## 0.51.1 - Unreleased
 
+- Docs: anchor comments to body text or a UTF-16 range with `docs comments add --at` or `--range`, optionally targeting a tab or assigning the comment. (#1159) Thanks @ignacioreyna.
 - Auth: compare seven Docs, Sheets and Drive operations with local command rules and recorded OAuth scopes offline using `auth check-operation`. (#1234) Thanks @ryo-touch.
 - Safety profiles: use optional `denied-values` rules to block specific flag values before a command runs. Existing presets are unchanged. (#1263) Thanks @bautrey.
 - Tasks: keep monthly and yearly repeats on the original due day or the last day of a shorter month, including February in common years. (#1309) Thanks @saariuslystoned.

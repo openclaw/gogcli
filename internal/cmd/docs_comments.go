@@ -10,6 +10,7 @@ import (
 	"google.golang.org/api/docs/v1"
 	"google.golang.org/api/drive/v3"
 
+	"github.com/openclaw/gogcli/internal/docsedit"
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
 )
@@ -218,10 +219,16 @@ func (c *DocsCommentsGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 
 // DocsCommentsAddCmd creates a comment on a Google Doc.
 type DocsCommentsAddCmd struct {
-	DocID   string `arg:"" name:"docId" help:"Google Doc ID or URL"`
-	Content string `arg:"" name:"content" help:"Comment text"`
-	Quoted  string `name:"quoted" help:"Quoted text stored with the comment; does not anchor it in Google Docs, Sheets, or Slides"`
-	Anchor  string `name:"anchor" help:"Drive anchor JSON (advanced; Google Docs does not render Drive API comments anchored to content)"`
+	DocID      string  `arg:"" name:"docId" help:"Google Doc ID or URL"`
+	Content    string  `arg:"" name:"content" help:"Comment text"`
+	At         *string `name:"at" help:"Anchor to literal text in the document body (requires edit access)"`
+	Range      *string `name:"range" help:"Anchor to START:END (UTF-16 indexes, end exclusive, requires edit access)"`
+	Occurrence *int    `name:"occurrence" help:"Use the Nth --at match (1-based)"`
+	MatchCase  bool    `name:"match-case" help:"Match --at case exactly"`
+	Tab        string  `name:"tab" help:"Tab title or ID for --at or --range"`
+	Assignee   string  `name:"assignee" help:"Assign the anchored comment to an email address (may notify them)"`
+	Quoted     string  `name:"quoted" help:"Quoted text stored with the comment; does not anchor it in Google Docs, Sheets, or Slides"`
+	Anchor     string  `name:"anchor" help:"Drive anchor JSON (advanced; Google Docs does not render Drive API comments anchored to content)"`
 }
 
 func (c *DocsCommentsAddCmd) Run(ctx context.Context, flags *RootFlags) error {
@@ -235,6 +242,15 @@ func (c *DocsCommentsAddCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 	if content == "" {
 		return usage("empty content")
+	}
+	if c.At != nil || c.Range != nil {
+		if quoted != "" || anchor != "" {
+			return usage("--at and --range cannot be combined with --quoted or --anchor")
+		}
+		return c.addAnchored(ctx, flags, docID, content)
+	}
+	if c.Occurrence != nil || c.MatchCase || c.Tab != "" || c.Assignee != "" {
+		return usage("--occurrence and --match-case require --at; --tab and --assignee require --at or --range")
 	}
 	if err := validateDocsCommentAnchor(anchor); err != nil {
 		return err
@@ -260,6 +276,91 @@ func (c *DocsCommentsAddCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 	return writeDriveCommentMutation(ctx, u, created, true)
+}
+
+func (c *DocsCommentsAddCmd) addAnchored(ctx context.Context, flags *RootFlags, docID, content string) error {
+	assignee := strings.TrimSpace(c.Assignee)
+	if len(content) > 2048 || len(assignee) > 2048 {
+		return usage("anchored comment and assignee must each be at most 2048 UTF-8 bytes")
+	}
+	if c.Assignee != "" {
+		if err := validatePlainEmail("--assignee", assignee); err != nil {
+			return err
+		}
+	}
+	tab := strings.TrimSpace(c.Tab)
+	payload := map[string]any{"doc_id": docID, "content": content, "tab": tab, "assignee": assignee}
+	var span docsedit.Range
+	var target docsAtAnchorFlags
+	if c.At != nil {
+		if c.Range != nil {
+			return usage("choose either --at or --range")
+		}
+		target = docsAtAnchorFlags{At: *c.At, AtProvided: true, Occurrence: c.Occurrence, MatchCase: c.MatchCase, Tab: tab}
+		if err := docsedit.ValidateAnchor(target.options()); err != nil {
+			return usage(err.Error())
+		}
+		addDocsAtAnchorDryRunPayload(payload, target)
+	} else {
+		if c.Occurrence != nil || c.MatchCase {
+			return usage("--occurrence and --match-case require --at")
+		}
+		r, ok, err := docsedit.ParseRange(*c.Range)
+		if err != nil || !ok {
+			return usage("invalid --range: expected START:END with 1 <= START < END")
+		}
+		span = r
+		payload["start_index"], payload["end_index"] = r.Start, r.End
+	}
+	if err := dryRunExit(ctx, flags, "docs.comments.add", payload); err != nil {
+		return err
+	}
+	svc, err := requireDocsService(ctx, flags)
+	if err != nil {
+		return err
+	}
+	var revision string
+	var selection docs.Range
+	if c.At != nil {
+		match, resolveErr := resolveDocsAtAnchor(ctx, svc, docID, target)
+		if resolveErr != nil {
+			return resolveErr
+		}
+		revision = match.RevisionID
+		selection = docs.Range{TabId: match.Match.TabID, StartIndex: match.Match.StartIndex, EndIndex: match.Match.EndIndex}
+	} else {
+		loaded, loadErr := loadDocsTargetDocument(ctx, svc, docID, tab)
+		if loadErr != nil {
+			return loadErr
+		}
+		revision = loaded.full.RevisionId
+		selection = docs.Range{TabId: loaded.tabID, StartIndex: span.Start, EndIndex: span.End}
+	}
+	if revision == "" {
+		return fmt.Errorf("anchored comments require edit access to read the document revision")
+	}
+	resp, err := svc.Documents.BatchUpdate(docID, &docs.BatchUpdateDocumentRequest{
+		WriteControl: docsRequiredRevisionWriteControl(revision),
+		Requests:     []*docs.Request{{InsertComment: &docs.InsertCommentRequest{Content: content, AssigneeEmailAddress: assignee, Range: &selection}}},
+	}).Context(ctx).Do()
+	if err != nil {
+		return fmt.Errorf("insert anchored comment: %w", err)
+	}
+	var thread *docs.CommentThread
+	if resp != nil && resp.CommentUpdateState == "ALL_SAVED" && len(resp.Replies) == 1 && resp.Replies[0] != nil && resp.Replies[0].InsertComment != nil {
+		thread = resp.Replies[0].InsertComment.CommentThread
+	}
+	if thread == nil || thread.CommentId == "" || thread.AnchorId == "" {
+		return fmt.Errorf("the Docs API did not confirm the anchored comment. Inspect the document before retrying")
+	}
+	comment := &drive.Comment{Id: thread.CommentId, Anchor: thread.AnchorId, Content: content}
+	if thread.HeadPost != nil {
+		comment.CreatedTime = thread.HeadPost.CreateTime
+	}
+	if thread.PlainTextQuote != "" {
+		comment.QuotedFileContent = &drive.CommentQuotedFileContent{Value: thread.PlainTextQuote, MimeType: "text/plain"}
+	}
+	return writeDriveCommentMutation(ctx, ui.FromContext(ctx), comment, true)
 }
 
 func validateDocsCommentAnchor(anchor string) error {
