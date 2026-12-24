@@ -153,7 +153,7 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 	} else if scan.err != nil {
 		return reportEarlyError(kctx, runtimeIO.Err, scan.err)
 	}
-	if err = verifyLockedFlagsExist(parser.Model.Node); err != nil {
+	if err = verifyBakedFlagPolicyExists(parser.Model.Node); err != nil {
 		return reportEarlyError(kctx, runtimeIO.Err, err)
 	}
 
@@ -205,7 +205,7 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 	if err = enforceBakedSafetyProfile(kctx); err != nil {
 		return reportEarlyError(kctx, runtimeIO.Err, err)
 	}
-	err = enforceLockedFlags(kctx)
+	err = enforceBakedFlagPolicy(app.WithRuntime(context.Background(), runtime), kctx)
 	jsonErrors = cli.JSON
 	if err != nil {
 		return reportEarlyError(kctx, runtimeIO.Err, err)

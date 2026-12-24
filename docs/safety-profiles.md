@@ -248,6 +248,44 @@ To make an existing preset stricter without changing its behavior for everyone,
 copy it and add the locks you need. For example, an agent-oriented copy commonly
 locks `sanitize-content`, `wrap-untrusted`, and `no-input` to `true`.
 
+## Denied flag values
+
+Add `denied-values` to a copy of a profile to refuse specific inputs on allowed
+commands. The existing presets keep their current rules.
+
+```yaml
+denied-values:
+  gmail.thread.modify:
+    add: [TRASH, SPAM]
+  calendar.create:
+    send-updates: [all, externalOnly]
+  calendar.update:
+    focus-chat-status: ["*"]
+```
+
+Use the canonical dotted command and long flag names. Each rule targets one
+command's string or string-list flag. Unknown commands, inherited root flags,
+unsupported types and empty lists fail validation. The build helper checks
+the generated binary at startup. Values are hashed into the binary. Keep
+secrets out of profiles.
+
+The check runs after parsing and before execution, including for dry runs.
+It covers short flags, aliases, root shortcuts, both Gmail settings spellings,
+and both the comma-separated and literal Gmail label flags. It compares
+trimmed whole values, repeated values and each comma-separated part using
+Unicode case folding. A rule for `TRASH` rejects `--add=INBOX,trash` and
+`--add-label Trash`, even though Gmail label IDs themselves are case-sensitive.
+A refusal names the flag and exits with code 2 without echoing the value.
+
+The single value `"*"` blocks any explicit use of a flag, including an empty
+argument, and any nonempty default. The check includes parser defaults and
+environment values, plus configured output timezones. For instance, a rule
+denying `all` on `calendar.focus-time`'s `auto-decline` flag also rejects its
+default. Rules inspect flag values. They cannot inspect file contents,
+resource IDs resolved by Google or actions inferred from other flags.
+Restrict other commands and payloads separately. Raw `api call` remains
+unavailable to baked profiles.
+
 ## Choosing A Profile
 
 Use `readonly` when the caller should never change Google or local `gog` state.
