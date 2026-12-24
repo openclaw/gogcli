@@ -87,7 +87,7 @@ func (c *DriveBulkRemovePublicCmd) Run(ctx context.Context, flags *RootFlags) er
 			return fmt.Errorf("remove permission %s from %s: %w", plan.PermissionID, plan.FileID, err)
 		}
 	}
-	return writeDriveBulkResult(ctx, u, plans, truncated)
+	return writeDriveBulkResult(ctx, u, plans, applied, truncated)
 }
 
 func (c *DriveBulkUpdateRoleCmd) Run(ctx context.Context, flags *RootFlags) error {
@@ -156,7 +156,7 @@ func (c *DriveBulkUpdateRoleCmd) Run(ctx context.Context, flags *RootFlags) erro
 			return fmt.Errorf("update permission %s on %s: %w", plan.PermissionID, plan.FileID, err)
 		}
 	}
-	return writeDriveBulkResult(ctx, u, plans, truncated)
+	return writeDriveBulkResult(ctx, u, plans, applied, truncated)
 }
 
 func collectDriveBulkPlans(ctx context.Context, svc *drive.Service, items []driveTreeItem, include func(*drive.Permission) (string, bool)) ([]driveBulkPermissionPlan, error) {
@@ -204,16 +204,6 @@ func labelDriveBulkPlans(plans []driveBulkPermissionPlan, action, newRole string
 	return applied
 }
 
-func driveBulkAppliedCount(plans []driveBulkPermissionPlan) int {
-	applied := 0
-	for _, plan := range plans {
-		if !plan.Inherited {
-			applied++
-		}
-	}
-	return applied
-}
-
 func driveBulkConfirm(ctx context.Context, flags *RootFlags, applied int, action string) error {
 	if applied == 0 {
 		return nil
@@ -235,12 +225,13 @@ func driveBulkScanRequest(fileID, parent string, depth, maxItems int, allDrives 
 	}
 }
 
-func writeDriveBulkResult(ctx context.Context, u *ui.UI, plans []driveBulkPermissionPlan, truncated bool) error {
+func writeDriveBulkResult(ctx context.Context, u *ui.UI, plans []driveBulkPermissionPlan, applied int, truncated bool) error {
 	if outfmt.IsJSON(ctx) {
 		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"items":     plans,
-			"count":     driveBulkAppliedCount(plans),
-			"truncated": truncated,
+			"items":        plans,
+			"count":        len(plans),
+			"appliedCount": applied,
+			"truncated":    truncated,
 		})
 	}
 	if len(plans) == 0 {

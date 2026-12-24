@@ -46,8 +46,9 @@ func TestDriveBulkRemovePublicReportsInheritedAsSkipped(t *testing.T) {
 	}
 
 	var got struct {
-		Count int `json:"count"`
-		Items []struct {
+		Count        int `json:"count"`
+		AppliedCount int `json:"appliedCount"`
+		Items        []struct {
 			PermissionID string `json:"permissionId"`
 			Action       string `json:"action"`
 			Inherited    bool   `json:"inherited"`
@@ -56,8 +57,8 @@ func TestDriveBulkRemovePublicReportsInheritedAsSkipped(t *testing.T) {
 	if unmarshalErr := json.Unmarshal([]byte(stdout.String()), &got); unmarshalErr != nil {
 		t.Fatalf("json: %v\nout=%s", unmarshalErr, stdout.String())
 	}
-	if got.Count != 1 {
-		t.Fatalf("count = %d, want 1 applied permission\nout=%s", got.Count, stdout.String())
+	if got.Count != len(got.Items) || got.AppliedCount != 1 {
+		t.Fatalf("count = %d appliedCount = %d, want count equal to rows and 1 applied\nout=%s", got.Count, got.AppliedCount, stdout.String())
 	}
 	if len(got.Items) != 2 {
 		t.Fatalf("items = %d, want both the applied and skipped rows\nout=%s", len(got.Items), stdout.String())
@@ -146,6 +147,28 @@ func TestDriveBulkRemovePublicAllInheritedSkipsConfirmation(t *testing.T) {
 	if !strings.Contains(stdout.String(), "skipped") {
 		t.Fatalf("text output = %q, want skipped", stdout.String())
 	}
+
+	var jsonOut strings.Builder
+	jsonCtx := withDriveTestService(newCmdRuntimeJSONOutputContext(t, &jsonOut, io.Discard), svc)
+	if err := runKong(t, &DriveBulkRemovePublicCmd{}, []string{"--file", "file1"}, jsonCtx, &RootFlags{Account: "a@b.com", NoInput: true}); err != nil {
+		t.Fatalf("all-inherited json: %v\nout=%s", err, jsonOut.String())
+	}
+	var got struct {
+		Count        int `json:"count"`
+		AppliedCount int `json:"appliedCount"`
+		Items        []struct {
+			Action string `json:"action"`
+		} `json:"items"`
+	}
+	if unmarshalErr := json.Unmarshal([]byte(jsonOut.String()), &got); unmarshalErr != nil {
+		t.Fatalf("json: %v\nout=%s", unmarshalErr, jsonOut.String())
+	}
+	if got.Count != 1 || got.AppliedCount != 0 || len(got.Items) != 1 || got.Items[0].Action != "skipped" {
+		t.Fatalf("inherited-only json = %+v, want one skipped row, count 1, appliedCount 0\nout=%s", got, jsonOut.String())
+	}
+	if deleted != 0 {
+		t.Fatalf("deleted = %d, want 0", deleted)
+	}
 }
 
 func TestDriveBulkRemovePublicTextLabelsInheritedSkipped(t *testing.T) {
@@ -214,8 +237,9 @@ func TestDriveBulkUpdateRoleSkipsInheritedWithoutNewRole(t *testing.T) {
 	}
 
 	var got struct {
-		Count int `json:"count"`
-		Items []struct {
+		Count        int `json:"count"`
+		AppliedCount int `json:"appliedCount"`
+		Items        []struct {
 			PermissionID string `json:"permissionId"`
 			Action       string `json:"action"`
 			NewRole      string `json:"newRole"`
@@ -224,8 +248,8 @@ func TestDriveBulkUpdateRoleSkipsInheritedWithoutNewRole(t *testing.T) {
 	if unmarshalErr := json.Unmarshal([]byte(stdout.String()), &got); unmarshalErr != nil {
 		t.Fatalf("json: %v\nout=%s", unmarshalErr, stdout.String())
 	}
-	if got.Count != 1 || len(got.Items) != 2 {
-		t.Fatalf("count=%d items=%d, want 1 applied and 2 rows\nout=%s", got.Count, len(got.Items), stdout.String())
+	if got.Count != 2 || got.AppliedCount != 1 || len(got.Items) != 2 {
+		t.Fatalf("count=%d appliedCount=%d items=%d, want 2 rows and 1 applied\nout=%s", got.Count, got.AppliedCount, len(got.Items), stdout.String())
 	}
 	for _, item := range got.Items {
 		if item.PermissionID == "user-inherited" && (item.Action != "skipped" || item.NewRole != "") {

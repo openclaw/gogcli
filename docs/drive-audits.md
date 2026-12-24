@@ -101,9 +101,10 @@ Bulk permission operations are intentionally separate from audits. `--dry-run`
 prints the scan request and does not change permissions. The command asks for
 confirmation only when at least one permission would change.
 
-A permission inherited from a parent folder is left unchanged. JSON `count`,
-and the number in the update-role confirmation, include only permissions the
-command changes. Skipped rows use action `skipped`.
+A permission inherited from a parent folder is left unchanged. JSON `count`
+is the number of matching rows, including skipped ones. `appliedCount` is
+the number of permissions the command changes, and the update-role
+confirmation uses that same number. Skipped rows use action `skipped`.
 
 ```bash
 gog drive bulk remove-public --parent <folderId> --dry-run
