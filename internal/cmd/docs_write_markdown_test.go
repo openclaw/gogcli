@@ -265,12 +265,12 @@ func TestDocsWrite_MarkdownImagesInsertedAfterDriveUpdate(t *testing.T) {
 			imageInsertAttempts++
 			if imageInsertAttempts == 1 {
 				w.Header().Set("Content-Type", "application/json")
-				w.WriteHeader(http.StatusInternalServerError)
+				w.WriteHeader(http.StatusBadRequest)
 				_ = json.NewEncoder(w).Encode(map[string]any{
 					"error": map[string]any{
-						"code":    http.StatusInternalServerError,
-						"message": "Internal Error",
-						"status":  "INTERNAL",
+						"code":    http.StatusBadRequest,
+						"message": "There was a problem retrieving the image.",
+						"status":  "INVALID_ARGUMENT",
 					},
 				})
 				return

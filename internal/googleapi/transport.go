@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"math/big"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -56,6 +57,48 @@ func serverErrorRetriesDisabled(ctx context.Context) bool {
 	disabled, _ := ctx.Value(serverErrorRetriesDisabledContextKey{}).(bool)
 
 	return disabled
+}
+
+var (
+	analyticsCompatibilityPath = regexp.MustCompile(`^/v1(beta|alpha)?/properties/[^/]+:checkCompatibility$`)
+	gmailLabelChangePath       = regexp.MustCompile(`^/gmail/v1/users/[^/]+/messages/(batchModify|[^/]+/modify)$`)
+	chatMessageCreatePath      = regexp.MustCompile(`^/v1/spaces/[^/]+/messages$`)
+	sheetsMetadataSearchPath   = regexp.MustCompile(`^/v4/spreadsheets/[^/]+/developerMetadata:search$`)
+)
+
+func canRetryServerError(req *http.Request) bool {
+	if serverErrorRetriesDisabled(req.Context()) || strings.TrimSpace(req.Header.Get("X-HTTP-Method-Override")) != "" {
+		return false
+	}
+
+	if ReadOnlyRequestAllowed(req) || req.Method == http.MethodPut || req.Method == http.MethodDelete {
+		return true
+	}
+
+	if req.Method != http.MethodPost || req.URL == nil || req.URL.Scheme != "https" {
+		return false
+	}
+
+	path := req.URL.EscapedPath()
+
+	switch req.URL.Hostname() {
+	case "gmail.googleapis.com", "gmail.mtls.googleapis.com", "www.googleapis.com", "www.mtls.googleapis.com":
+		return gmailLabelChangePath.MatchString(path)
+	case "chat.googleapis.com", "chat.mtls.googleapis.com":
+		ids := req.URL.Query()["requestId"]
+
+		return chatMessageCreatePath.MatchString(path) && len(ids) == 1 && strings.TrimSpace(ids[0]) != ""
+	case "sheets.googleapis.com", "sheets.mtls.googleapis.com":
+		return sheetsMetadataSearchPath.MatchString(path)
+	case "logging.googleapis.com", "logging.mtls.googleapis.com":
+		return path == "/v2/entries:list"
+	case "analyticsdata.googleapis.com", "analyticsdata.mtls.googleapis.com":
+		return analyticsCompatibilityPath.MatchString(path)
+	case "places.googleapis.com", "places.mtls.googleapis.com":
+		return path == "/v1/places:searchText" || path == "/v1/places:searchNearby"
+	default:
+		return false
+	}
 }
 
 func retriesDisabled(ctx context.Context) bool {
@@ -118,7 +161,6 @@ func (t *RetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		return nil, &CircuitBreakerError{}
 	}
 	retryDisabled := retriesDisabled(req.Context())
-	serverErrorRetryDisabled := serverErrorRetriesDisabled(req.Context())
 
 	replayable, err := ensureReplayableBody(req)
 	if err != nil {
@@ -259,7 +301,7 @@ func (t *RetryTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 				t.CircuitBreaker.RecordFailure()
 			}
 
-			if retryDisabled || serverErrorRetryDisabled || retries5xx >= t.MaxRetries5xx || !replayable {
+			if retryDisabled || retries5xx >= t.MaxRetries5xx || !replayable || !canRetryServerError(req) {
 				return resp, nil
 			}
 

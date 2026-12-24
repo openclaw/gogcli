@@ -200,6 +200,15 @@ failures release the associated file or stream resources.
 Command cancellation also stops in-flight YouTube requests, Chat unread-message
 lookups and sends, and People profile and relation reads.
 
+After a server error (5xx), gog retries reads (including recognized read-only
+POSTs), Gmail message label changes, Chat message creation with a request ID,
+PUT and DELETE requests when the body can be replayed. Other writes, including
+sends, creates, appends, PATCH requests and batch updates, may have
+already taken effect. Inspect the result before trying again. Docs and Slides
+image inserts can still retry a 400 that says Google could not retrieve the
+image. For `api call`, a POST outside the recognized safe endpoints returns
+the first server error, even if a particular API uses it for a lookup.
+
 Gmail sends, imports, and draft creation do not retry the whole request after a
 server error (5xx), including when called through `api call`. Gmail may have
 applied the write before returning the error. Check Sent or Drafts before
