@@ -24,6 +24,15 @@ gog gmail search --max 2 --json -- '-in:inbox newer_than:7d'
 gog gmail messages search --max 2 --json -- '-in:inbox newer_than:7d'
 ```
 
+In `gmail search`, the `LABELS` column and JSON `threads[].labels` include
+[labels from any message in the thread](https://developers.google.com/workspace/gmail/api/guides/labels),
+even messages that did not match the query. A sent message followed by an
+unread inbox reply can now show `["SENT","INBOX","UNREAD"]` where it used to
+show only `["SENT"]`. Each case-sensitive label ID appears once in first-seen
+order, displayed by name when known. The array is omitted if no message has
+labels or you request `--ids-only`. Use `gmail messages search` for labels on
+individual matches.
+
 ### Newest matching thread search
 
 `gog gmail search --newest 'in:inbox' --max 10` walks matching messages in
@@ -80,7 +89,8 @@ Quoted operators such as `"is:unread"` are literal phrases and are passed to Gma
 ### Compact reads and exact exports
 
 Use `gmail search --compact` for one page of up to 100 thread summaries.
-Compact search includes Spam and Trash for explicit positive scopes such as
+It keeps up to 100 labels per thread and marks shortened label lists in
+`truncated_fields`. Compact search includes Spam and Trash for explicit positive scopes such as
 `in:anywhere`, `in:spam` or `in:trash`. Follow `nextPageToken` with `--page`.
 Use `gmail thread ids` for the ordered
 message IDs and selected metadata in a thread. Check `truncated_fields` for

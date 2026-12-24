@@ -211,6 +211,31 @@ type threadItem struct {
 	TruncatedFields []string `json:"truncated_fields,omitempty"`
 }
 
+func threadLabelNames(t *gmail.Thread, idToName map[string]string) []string {
+	if t == nil || len(t.Messages) == 0 {
+		return nil
+	}
+	var names []string
+	seen := make(map[string]bool)
+	for _, msg := range t.Messages {
+		if msg == nil {
+			continue
+		}
+		for _, lid := range msg.LabelIds {
+			if seen[lid] {
+				continue
+			}
+			seen[lid] = true
+			if n, ok := idToName[lid]; ok {
+				names = append(names, n)
+			} else {
+				names = append(names, lid)
+			}
+		}
+	}
+	return names
+}
+
 func fetchThreadDetails(ctx context.Context, svc *gmail.Service, threads []*gmail.Thread, idToName map[string]string, oldest bool, loc *time.Location) ([]threadItem, error) {
 	return fetchThreadDetailsSelected(ctx, svc, threads, idToName, oldest, loc, nil)
 }
@@ -289,18 +314,8 @@ func fetchThreadDetailsSelected(ctx context.Context, svc *gmail.Service, threads
 			if first := firstMessage(fullThread); first != nil {
 				item.From = sanitizeTab(headerValue(first.Payload, "From"))
 				item.Subject = sanitizeTab(headerValue(first.Payload, "Subject"))
-				if len(first.LabelIds) > 0 {
-					names := make([]string, 0, len(first.LabelIds))
-					for _, lid := range first.LabelIds {
-						if n, ok := idToName[lid]; ok {
-							names = append(names, n)
-						} else {
-							names = append(names, lid)
-						}
-					}
-					item.Labels = names
-				}
 			}
+			item.Labels = threadLabelNames(fullThread, idToName)
 
 			dateMsg := newestMessageByDate(fullThread)
 			if oldest {

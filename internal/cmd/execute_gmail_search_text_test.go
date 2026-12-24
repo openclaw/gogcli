@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/openclaw/gogcli/internal/app"
 )
 
 func TestExecute_GmailSearch_Text(t *testing.T) {
@@ -131,4 +134,60 @@ func TestExecute_GmailSearch_LeavesNegatedSystemLabelsToGmail(t *testing.T) {
 		t.Fatalf("unexpected query: %q", gotQuery)
 	}
 	assertSameStrings(t, gotLabels, []string{"SENT"})
+}
+
+func TestExecute_GmailSearch_ThreadLabels(t *testing.T) {
+	setTestConfigHome(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/gmail/v1/users/me/labels":
+			_, _ = w.Write([]byte(`{"labels":[{"id":"Label_a","name":"FollowUp"},{"id":"Label_A","name":"Escalated"}]}`))
+		case "/gmail/v1/users/me/threads":
+			_, _ = w.Write([]byte(`{"threads":[{"id":"t1"},{"id":"t2"}]}`))
+		case "/gmail/v1/users/me/messages":
+			_, _ = w.Write([]byte(`{"messages":[{"id":"m2","threadId":"t1"},{"id":"m4","threadId":"t2"}]}`))
+		case "/gmail/v1/users/me/threads/t1":
+			_, _ = w.Write([]byte(`{"id":"t1","messages":[
+				{"id":"m1","threadId":"t1","labelIds":["SENT","Label_a"]},
+				{"id":"m2","threadId":"t1","labelIds":["SENT","INBOX","UNREAD","Label_A"]}
+			]}`))
+		case "/gmail/v1/users/me/threads/t2":
+			_, _ = w.Write([]byte(`{"id":"t2","messages":[
+				{"id":"m3","threadId":"t2"},
+				{"id":"m4","threadId":"t2","labelIds":["INBOX","UNREAD"]}
+			]}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	t.Setenv("GOG_GOOGLE_API_BASE_URL", srv.URL)
+	run := func(flags ...string) string {
+		t.Helper()
+		args := append([]string{"--account", "fixture@example.invalid", "gmail", "search", "is:unread"}, flags...)
+		res := executeWithTestRuntime(t, args, &app.Runtime{ServicesManaged: true})
+		if res.err != nil {
+			t.Fatalf("Execute %v: %v\nstderr=%q", args, res.err, res.stderr)
+		}
+		return res.stdout
+	}
+
+	want := []string{"SENT", "FollowUp", "INBOX", "UNREAD", "Escalated"}
+	for _, flags := range [][]string{{"--json"}, {"--json", "--compact"}, {"--json", "--newest"}, {"--json", "--oldest"}} {
+		out := run(flags...)
+		var parsed struct {
+			Threads []threadItem `json:"threads"`
+		}
+		if err := json.Unmarshal([]byte(out), &parsed); err != nil {
+			t.Fatalf("json parse: %v\nout=%q", err, out)
+		}
+		if len(parsed.Threads) != 2 || !slices.Equal(parsed.Threads[0].Labels, want) ||
+			!slices.Equal(parsed.Threads[1].Labels, []string{"INBOX", "UNREAD"}) {
+			t.Errorf("%v: unexpected thread labels: %s", flags, out)
+		}
+	}
+	if out := run("--plain"); !strings.Contains(out, strings.Join(want, ",")) {
+		t.Fatalf("plain output missing merged labels %q:\n%s", want, out)
+	}
 }
