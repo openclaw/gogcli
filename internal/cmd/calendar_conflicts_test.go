@@ -313,3 +313,112 @@ func TestCalendarConflictsCmd_NoConflicts_TableOutput(t *testing.T) {
 		t.Errorf("expected 'No conflicts found' message, got: %q", out)
 	}
 }
+
+func TestCalendarConflictsCmd_UnreadCalendarIsNotACleanResult(t *testing.T) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"calendars": {
+					"primary": {"busy": [{"start": "2024-12-13T10:00:00Z", "end": "2024-12-13T11:00:00Z"}]},
+					"missing@example.com": {"errors": [{"domain": "global", "reason": "notFound"}], "busy": []}
+				}
+			}`))
+			return
+		}
+		http.NotFound(w, r)
+	})))
+	defer closeCalendar()
+
+	text := executeWithCalendarTestService(t, []string{
+		"--account", "a@b.com",
+		"calendar", "conflicts",
+		"--from", "2024-12-13T09:00:00Z",
+		"--to", "2024-12-13T12:00:00Z",
+		"--calendars", "primary,missing@example.com",
+	}, svc)
+	if text.err == nil {
+		t.Fatal("expected a non-zero result when a calendar could not be read")
+	}
+	if strings.Contains(text.stdout, "No conflicts found") {
+		t.Fatalf("stdout = %q, reported a clean empty result", text.stdout)
+	}
+	if !strings.Contains(text.stderr, "missing@example.com") || !strings.Contains(text.stderr, "notFound") {
+		t.Fatalf("stderr = %q, want a warning naming missing@example.com and notFound", text.stderr)
+	}
+	if !strings.Contains(text.stderr, "shared with this account") {
+		t.Fatalf("stderr = %q, want the notFound next step", text.stderr)
+	}
+
+	jsonResult := executeWithCalendarTestService(t, []string{
+		"--json",
+		"--account", "a@b.com",
+		"calendar", "conflicts",
+		"--from", "2024-12-13T09:00:00Z",
+		"--to", "2024-12-13T12:00:00Z",
+		"--calendars", "primary,missing@example.com",
+	}, svc)
+	if jsonResult.err == nil {
+		t.Fatal("expected JSON mode to fail closed when a calendar could not be read")
+	}
+	var parsed struct {
+		Count      int  `json:"count"`
+		Incomplete bool `json:"incomplete"`
+		Errors     []struct {
+			Calendar string   `json:"calendar"`
+			Reasons  []string `json:"reasons"`
+		} `json:"calendarErrors"`
+	}
+	if err := json.Unmarshal([]byte(jsonResult.stdout), &parsed); err != nil {
+		t.Fatalf("json parse: %v\nout=%q", err, jsonResult.stdout)
+	}
+	if parsed.Count != 0 || !parsed.Incomplete || len(parsed.Errors) != 1 || parsed.Errors[0].Calendar != "missing@example.com" || len(parsed.Errors[0].Reasons) != 1 || parsed.Errors[0].Reasons[0] != "notFound" {
+		t.Fatalf("parsed = %#v", parsed)
+	}
+}
+
+func TestCalendarConflictsCmd_KeepsKnownOverlapsWhenAnotherCalendarIsUnread(t *testing.T) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"calendars": {
+					"primary": {"busy": [{"start": "2024-12-13T10:00:00Z", "end": "2024-12-13T11:00:00Z"}]},
+					"work@example.com": {"busy": [{"start": "2024-12-13T10:30:00Z", "end": "2024-12-13T11:30:00Z"}]},
+					"missing@example.com": {"errors": [{"domain": "global", "reason": "notFound"}], "busy": []}
+				}
+			}`))
+			return
+		}
+		http.NotFound(w, r)
+	})))
+	defer closeCalendar()
+
+	result := executeWithCalendarTestService(t, []string{
+		"--json",
+		"--account", "a@b.com",
+		"calendar", "conflicts",
+		"--from", "2024-12-13T09:00:00Z",
+		"--to", "2024-12-13T12:00:00Z",
+		"--calendars", "primary,work@example.com,missing@example.com",
+	}, svc)
+	if result.err == nil {
+		t.Fatal("expected a non-zero result when one calendar could not be read")
+	}
+	var parsed struct {
+		Count      int  `json:"count"`
+		Incomplete bool `json:"incomplete"`
+		Conflicts  []struct {
+			Start string `json:"start"`
+		} `json:"conflicts"`
+	}
+	if err := json.Unmarshal([]byte(result.stdout), &parsed); err != nil {
+		t.Fatalf("json parse: %v\nout=%q", err, result.stdout)
+	}
+	if !parsed.Incomplete || parsed.Count != 1 || len(parsed.Conflicts) != 1 || parsed.Conflicts[0].Start != "2024-12-13T10:30:00Z" {
+		t.Fatalf("parsed = %#v", parsed)
+	}
+	if !strings.Contains(result.stderr, "missing@example.com") {
+		t.Fatalf("stderr = %q, want the unread calendar warning", result.stderr)
+	}
+}

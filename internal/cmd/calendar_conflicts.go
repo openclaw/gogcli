@@ -79,23 +79,39 @@ func (c *CalendarConflictsCmd) Run(ctx context.Context, flags *RootFlags) error 
 		TimeMin: from,
 		TimeMax: to,
 		Items:   items,
-	}).Do()
+	}).Context(ctx).Do()
 	if err != nil {
 		return err
 	}
 
-	conflicts := detectConflicts(resp.Calendars)
+	calendars := map[string]calendar.FreeBusyCalendar{}
+	if resp != nil {
+		calendars = resp.Calendars
+	}
+	conflicts := detectConflicts(calendars)
+	readErrors := calendarConflictReadErrors(calendars, calendarIDs)
+	warnCalendarFreeBusyReadErrors(u, readErrors)
 
 	if outfmt.IsJSON(ctx) {
-		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		payload := map[string]any{
 			"conflicts": conflicts,
 			"count":     len(conflicts),
-		})
+		}
+		if len(readErrors) > 0 {
+			payload["incomplete"] = true
+			payload["calendarErrors"] = readErrors
+		}
+		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), payload); err != nil {
+			return err
+		}
+		return incompleteCalendarConflictsError(readErrors)
 	}
 
 	if len(conflicts) == 0 {
-		u.Out().Println("No conflicts found")
-		return nil
+		if len(readErrors) == 0 {
+			u.Out().Println("No conflicts found")
+		}
+		return incompleteCalendarConflictsError(readErrors)
 	}
 
 	stdout := stdoutWriter(ctx)
@@ -106,7 +122,64 @@ func (c *CalendarConflictsCmd) Run(ctx context.Context, flags *RootFlags) error 
 		fmt.Fprintf(tw, "%s\t%s\t%s\n", c.Start, c.End, strings.Join(c.Calendars, ", "))
 	}
 	_ = tw.Flush()
-	return nil
+	return incompleteCalendarConflictsError(readErrors)
+}
+
+type calendarConflictReadError struct {
+	Calendar string   `json:"calendar"`
+	Reasons  []string `json:"reasons"`
+}
+
+func calendarConflictReadErrors(calendars map[string]calendar.FreeBusyCalendar, requested []string) []calendarConflictReadError {
+	if calendars == nil {
+		calendars = map[string]calendar.FreeBusyCalendar{}
+	}
+	seen := make(map[string]bool, len(requested)+len(calendars))
+	var out []calendarConflictReadError
+	consider := func(calendarID string) {
+		calendarID = strings.TrimSpace(calendarID)
+		if calendarID == "" || seen[calendarID] {
+			return
+		}
+		seen[calendarID] = true
+		data, ok := calendars[calendarID]
+		if !ok {
+			out = append(out, calendarConflictReadError{Calendar: calendarID, Reasons: []string{"missing"}})
+			return
+		}
+		reasons := calendarFreeBusyErrorReasons(data)
+		if len(reasons) == 0 {
+			return
+		}
+		out = append(out, calendarConflictReadError{Calendar: calendarID, Reasons: reasons})
+	}
+	for _, calendarID := range calendarFreeBusyOrder(calendars, requested) {
+		consider(calendarID)
+	}
+	for _, calendarID := range requested {
+		consider(calendarID)
+	}
+	return out
+}
+
+func warnCalendarFreeBusyReadErrors(u *ui.UI, readErrors []calendarConflictReadError) {
+	if u == nil {
+		return
+	}
+	for _, item := range readErrors {
+		u.Err().Linef("Warning: no free/busy data for %s (%s); its busy times are unknown, not free. %s", item.Calendar, strings.Join(item.Reasons, ", "), calendarFreeBusyErrorHint(item.Reasons))
+	}
+}
+
+func incompleteCalendarConflictsError(readErrors []calendarConflictReadError) error {
+	if len(readErrors) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(readErrors))
+	for _, item := range readErrors {
+		names = append(names, item.Calendar)
+	}
+	return fmt.Errorf("calendar conflicts incomplete: %s", strings.Join(names, ", "))
 }
 
 // detectConflicts finds overlapping busy periods across calendars
