@@ -166,21 +166,23 @@ func handleMCPThreadIDs(ctx context.Context, req mcp.CallToolRequest, rt *mcpToo
 	if err = json.Unmarshal(data, &snapshot); err != nil || snapshot.ThreadID != id || index > len(snapshot.Messages) {
 		return mcpBoundedError(tool, "invalid_snapshot", rt.budget)
 	}
-	result := rt.threadIDsPage(ctx, tool, key, lease.Info.ID, snapshot, index, int(maximum))
+	result := rt.threadIDsPage(ctx, tool, key, lease.Info.ID, snapshot, index, maximum)
 	if !result.IsError && !result.StructuredContent.(mcpCommandResult).Stdout.(mcpThreadIDsPage).Complete {
 		lease.pin()
 	}
 	return result
 }
 
-func (rt *mcpToolRuntime) threadIDsPage(ctx context.Context, tool mcpToolSpec, key mcpSnapshotKey, snapshotID string, snapshot gmailThreadIDsSnapshot, index, maximum int) *mcp.CallToolResult {
-	count := min(maximum, len(snapshot.Messages)-index)
+func (rt *mcpToolRuntime) threadIDsPage(ctx context.Context, tool mcpToolSpec, key mcpSnapshotKey, snapshotID string, snapshot gmailThreadIDsSnapshot, index int, maximum int64) *mcp.CallToolResult {
+	remaining := snapshot.Messages[index:]
+	selected := remaining[:min(maximum, int64(len(remaining)))]
+	count := len(selected)
 	rows := make([]gmailThreadIDRow, count)
 	for i := range rows {
 		if err := ctx.Err(); err != nil {
 			return mcpBoundedError(tool, mcpSnapshotErrorCode(err), rt.budget)
 		}
-		rows[i] = wrapMCPThreadRow(snapshot.Messages[index+i])
+		rows[i] = wrapMCPThreadRow(selected[i])
 	}
 	candidate := func(n int) (*mcp.CallToolResult, error) {
 		page := mcpThreadIDsPage{ThreadID: snapshot.ThreadID, Total: len(snapshot.Messages), Count: n, Messages: rows[:n], Complete: index+n == len(snapshot.Messages)}

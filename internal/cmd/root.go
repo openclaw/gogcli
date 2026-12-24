@@ -356,8 +356,11 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 	if noArgs && !mode.JSON {
 		writeNoArgsHeader(runtime.IO.Out)
 	}
-	err = kctx.Run()
-	if cli.MCPBoundedRead && errors.Is(err, googleapi.ErrResponseTooLarge) {
+	return commandRunError(ctx, kctx, runtimeIO.Err, cli.MCPBoundedRead, kctx.Run())
+}
+
+func commandRunError(ctx context.Context, kctx *kong.Context, stderr io.Writer, boundedRead bool, err error) error {
+	if boundedRead && errors.Is(err, googleapi.ErrResponseTooLarge) {
 		return &ExitError{Code: mcpProviderLimitExit, Err: err}
 	}
 	if err == nil {
@@ -378,7 +381,7 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 	}
 	msg := errorMessage(kctx, err)
 	if msg != "" {
-		_, _ = fmt.Fprintln(runtimeIO.Err, msg)
+		_, _ = fmt.Fprintln(stderr, msg)
 	}
 	return err
 }
