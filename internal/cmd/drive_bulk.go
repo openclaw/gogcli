@@ -79,8 +79,9 @@ func (c *DriveBulkRemovePublicCmd) Run(ctx context.Context, flags *RootFlags) er
 	if err := driveBulkConfirm(ctx, flags, applied, "remove public Drive permissions"); err != nil {
 		return err
 	}
+	seen := make(map[string]struct{})
 	for _, plan := range plans {
-		if plan.Inherited {
+		if !driveBulkFirstChange(plan, seen) {
 			continue
 		}
 		if err := svc.Permissions.Delete(plan.FileID, plan.PermissionID).SupportsAllDrives(true).Context(ctx).Do(); err != nil {
@@ -144,8 +145,9 @@ func (c *DriveBulkUpdateRoleCmd) Run(ctx context.Context, flags *RootFlags) erro
 	if err := driveBulkConfirm(ctx, flags, applied, fmt.Sprintf("update %d Drive permission roles from %s to %s", applied, from, to)); err != nil {
 		return err
 	}
+	seen := make(map[string]struct{})
 	for _, plan := range plans {
-		if plan.Inherited {
+		if !driveBulkFirstChange(plan, seen) {
 			continue
 		}
 		if _, err := svc.Permissions.Update(plan.FileID, plan.PermissionID, &drive.Permission{Role: plan.NewRole}).
@@ -189,6 +191,7 @@ func collectDriveBulkPlans(ctx context.Context, svc *drive.Service, items []driv
 
 func labelDriveBulkPlans(plans []driveBulkPermissionPlan, action, newRole string) int {
 	applied := 0
+	seen := make(map[string]struct{})
 	for i := range plans {
 		if plans[i].Inherited {
 			plans[i].Action = driveBulkActionSkipped
@@ -199,9 +202,23 @@ func labelDriveBulkPlans(plans []driveBulkPermissionPlan, action, newRole string
 		if newRole != "" {
 			plans[i].NewRole = newRole
 		}
-		applied++
+		if driveBulkFirstChange(plans[i], seen) {
+			applied++
+		}
 	}
 	return applied
+}
+
+func driveBulkFirstChange(plan driveBulkPermissionPlan, seen map[string]struct{}) bool {
+	if plan.Inherited {
+		return false
+	}
+	key := plan.FileID + "\n" + plan.PermissionID
+	if _, ok := seen[key]; ok {
+		return false
+	}
+	seen[key] = struct{}{}
+	return true
 }
 
 func driveBulkConfirm(ctx context.Context, flags *RootFlags, applied int, action string) error {

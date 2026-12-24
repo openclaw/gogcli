@@ -265,3 +265,81 @@ func TestDriveBulkUpdateRoleSkipsInheritedWithoutNewRole(t *testing.T) {
 		t.Fatalf("updated = %#v, want only user-direct", updated)
 	}
 }
+
+func TestDriveBulkRemovePublicCountsRepeatedPlacementOnce(t *testing.T) {
+	var mu sync.Mutex
+	deleted := make([]string, 0)
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet && strings.Contains(r.URL.Path, "/permissions") {
+			if strings.Contains(r.URL.Path, "/files/shared-file/permissions") {
+				_, _ = io.WriteString(w, `{"permissions":[{"id":"anyone-direct","type":"anyone","role":"reader","permissionDetails":[{"inherited":false}]}]}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"permissions":[]}`)
+			return
+		}
+		if r.Method == http.MethodDelete {
+			id := r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+			mu.Lock()
+			deleted = append(deleted, id)
+			mu.Unlock()
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		if r.Method != http.MethodGet || !strings.Contains(r.URL.Path, "/files") {
+			http.NotFound(w, r)
+			return
+		}
+		q := r.URL.Query().Get("q")
+		switch {
+		case strings.Contains(q, "'root' in parents"):
+			_, _ = io.WriteString(w, `{"files":[{"id":"a","name":"A","mimeType":"application/vnd.google-apps.folder"},{"id":"b","name":"B","mimeType":"application/vnd.google-apps.folder"}]}`)
+		case strings.Contains(q, "'a' in parents"), strings.Contains(q, "'b' in parents"):
+			_, _ = io.WriteString(w, `{"files":[{"id":"shared-folder","name":"Shared","mimeType":"application/vnd.google-apps.folder"}]}`)
+		case strings.Contains(q, "'shared-folder' in parents"):
+			_, _ = io.WriteString(w, `{"files":[{"id":"shared-file","name":"data.bin","mimeType":"application/octet-stream"}]}`)
+		default:
+			_, _ = io.WriteString(w, `{"files":[]}`)
+		}
+	}))
+	defer closeDrive()
+
+	var stdout strings.Builder
+	ctx := withDriveTestService(newCmdRuntimeJSONOutputContext(t, &stdout, io.Discard), svc)
+	err := runKong(t, &DriveBulkRemovePublicCmd{}, []string{"--parent", "root", "--depth", "3"}, ctx, &RootFlags{Account: "a@b.com", Force: true, NoInput: true})
+	if err != nil {
+		t.Fatalf("remove-public: %v\nout=%s", err, stdout.String())
+	}
+	var got struct {
+		Count        int `json:"count"`
+		AppliedCount int `json:"appliedCount"`
+		Items        []struct {
+			FileID       string `json:"fileId"`
+			Path         string `json:"path"`
+			PermissionID string `json:"permissionId"`
+			Action       string `json:"action"`
+		} `json:"items"`
+	}
+	if unmarshalErr := json.Unmarshal([]byte(stdout.String()), &got); unmarshalErr != nil {
+		t.Fatalf("json: %v\nout=%s", unmarshalErr, stdout.String())
+	}
+	if got.Count != 2 || got.AppliedCount != 1 || len(got.Items) != 2 {
+		t.Fatalf("count=%d appliedCount=%d items=%d, want both paths and one applied write\nout=%s", got.Count, got.AppliedCount, len(got.Items), stdout.String())
+	}
+	paths := map[string]string{}
+	for _, item := range got.Items {
+		if item.FileID != "shared-file" || item.PermissionID != "anyone-direct" || item.Action != "remove" {
+			t.Fatalf("row = %+v, want shared-file anyone-direct remove", item)
+		}
+		paths[item.Path] = item.Action
+	}
+	if paths["A/Shared/data.bin"] != "remove" || paths["B/Shared/data.bin"] != "remove" {
+		t.Fatalf("paths = %#v, want both placements", paths)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(deleted) != 1 || deleted[0] != "anyone-direct" {
+		t.Fatalf("deleted = %#v, want one anyone-direct delete", deleted)
+	}
+}
