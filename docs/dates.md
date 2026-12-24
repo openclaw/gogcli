@@ -89,3 +89,11 @@ Tracking `--since` also accepts `time.ParseDuration` values such as:
 - Generate RFC3339 for all datetime fields by default.
 - Use date-only for fields explicitly documented as dates.
 - For local scheduling, pass an explicit offset (or timezone-aware RFC3339) to avoid ambiguity.
+
+## Repeating tasks
+
+For monthly and yearly repeats, `tasks add` uses the original due day or the
+last day of a shorter month. A monthly task starting on January 31, 2026 falls
+on February 28, March 31 and April 30. A yearly task starting on February 29
+uses February 28 in common years and returns to February 29 in leap years.
+This applies to `--repeat`, `--recur` and the `--recur-rrule` cadence alias.
