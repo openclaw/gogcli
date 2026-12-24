@@ -9,6 +9,12 @@ import (
 )
 
 func TestMain(m *testing.M) {
+	if os.Getenv("GOG_TEST_MCP_RUNTIME") == "1" {
+		if err := executeWithRuntime(os.Args[1:], nil); err != nil {
+			os.Exit(ExitCode(err))
+		}
+		os.Exit(0)
+	}
 	contactsSearchWarmupDelay = 0
 
 	root, err := os.MkdirTemp("", "gogcli-tests-*")

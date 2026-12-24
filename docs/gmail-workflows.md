@@ -77,6 +77,35 @@ resolving the reported API error.
 
 Quoted operators such as `"is:unread"` are literal phrases and are passed to Gmail without adding a label filter. `gmail thread get` includes nonempty Cc and Bcc headers in its text output.
 
+### Compact reads and exact exports
+
+Use `gmail search --compact` for one page of up to 100 thread summaries.
+Compact search includes Spam and Trash for explicit positive scopes such as
+`in:anywhere`, `in:spam` or `in:trash`. Follow `nextPageToken` with `--page`.
+Use `gmail thread ids` for the ordered
+message IDs and selected metadata in a thread. Check `truncated_fields` for
+shortened or omitted fields. Neither command downloads attachment bytes.
+
+```bash
+gog --readonly gmail search 'in:inbox' --compact --max 20 --json
+gog --readonly gmail thread ids THREAD_ID --json
+gog --readonly gmail export raw MESSAGE_ID --out message.eml
+gog --readonly gmail export attachment MESSAGE_ID ATTACHMENT_ID --out attachment.bin
+```
+
+An export writes the original bytes to a private file and prints JSON metadata.
+It replaces an existing destination atomically after validating the response.
+Missing data, invalid encoding and size mismatches leave the old file intact.
+Use a local destination that supports owner-only permissions. Choose a
+directory you own that other users cannot rename files in. On Unix use a
+direct path without symlinks or `..` components. Export fails
+if it cannot establish private access. On Linux choose a local filesystem
+such as ext4, XFS, Btrfs or tmpfs. Network, FUSE, 9P (including WSL Windows
+drives) and unrecognized filesystems are refused. Windows volumes must
+support persistent access control lists.
+Use `--max-bytes` to lower the 50 MiB decoded limit. For chunked access from
+an agent, see [additional MCP reads](mcp.md#additional-reads).
+
 ### Full payloads and raw MIME
 
 `gmail get --format full --json` exposes Gmail's parsed message under `message`;

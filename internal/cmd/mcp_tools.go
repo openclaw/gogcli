@@ -12,7 +12,7 @@ import (
 )
 
 func mcpAllTools() []mcpToolSpec {
-	return append([]mcpToolSpec{
+	tools := append([]mcpToolSpec{
 		mcpGmailSearchTool(),
 		mcpGmailGetMessageTool(),
 		mcpGmailGetThreadTool(),
@@ -25,6 +25,9 @@ func mcpAllTools() []mcpToolSpec {
 		mcpDocsWriteTool(),
 		mcpSheetsUpdateRangeTool(),
 	}, mcpGmailMutationTools()...)
+	tools = append(tools, mcpExportTools()...)
+	tools = append(tools, mcpGmailThreadIDsTool(), mcpGmailSearchThreadsTool())
+	return append(tools, mcpCalendarReadTools()...)
 }
 
 func mcpGmailSearchTool() mcpToolSpec {

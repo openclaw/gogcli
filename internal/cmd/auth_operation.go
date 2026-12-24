@@ -65,7 +65,7 @@ func (c *AuthCheckOperationCmd) Run(ctx context.Context, kctx *kong.Context, fla
 		return usagef("no check for %q; supported operations are docs.cat, docs.write, sheets.get, sheets.update, sheets.datasource.refresh, drive.get and drive.upload", operation)
 	}
 	checks := []authDoctorCheck{{Name: "command_rules", Status: "matched", Detail: "Checked command path " + strings.Join(path, ".") + " and --readonly."}}
-	if err := authOperationPolicy(flags, path); err != nil {
+	if err := checkCommandPathPolicy(flags, path); err != nil {
 		checks[0] = authDoctorCheck{Name: "command_rules", Status: "blocked", Detail: err.Error()}
 	} else if spec.write && flags.ReadOnly {
 		checks[0] = authDoctorCheck{Name: "command_rules", Status: "blocked", Detail: "--readonly blocks writes"}
@@ -125,7 +125,7 @@ func authOperationHasScope(recorded, alternatives []string) bool {
 	return slices.ContainsFunc(alternatives, func(scope string) bool { return slices.Contains(recorded, scope) })
 }
 
-func authOperationPolicy(flags *RootFlags, path []string) error {
+func checkCommandPathPolicy(flags *RootFlags, path []string) error {
 	profile, err := loadBakedSafetyProfile()
 	if err != nil {
 		return err

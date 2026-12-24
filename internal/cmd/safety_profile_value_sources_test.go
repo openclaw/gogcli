@@ -3,10 +3,15 @@
 package cmd
 
 import (
+	"encoding/json"
+	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"google.golang.org/api/calendar/v3"
 )
 
 func TestDeniedValuesEffectiveInput(t *testing.T) {
@@ -77,5 +82,61 @@ func TestDeniedValuesTimezoneLocal(t *testing.T) {
 	result := executeWithTestRuntime(t, []string{"time", "now"}, nil)
 	if result.err == nil || !strings.Contains(result.err.Error(), "is denied") {
 		t.Fatalf("expected a denial, got %v", result.err)
+	}
+}
+
+func TestDeniedValuesMCPFreeBusy(t *testing.T) {
+	setTestConfigHome(t)
+	withBakedSafetyProfile(t, `
+name: selective
+allow: ["*"]
+denied-values:
+  calendar.freebusy:
+    cal: ["blocked@example.invalid"]
+`)
+	tool := mcpCalendarFreeBusyTool()
+	args, err := tool.BuildArgs(mcpGmailRequest(tool.Name, map[string]any{"from": "today", "to": "tomorrow", "calendars": []any{"blocked@example.invalid"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := executeWithTestRuntime(t, append([]string{"--dry-run", "--mcp-bounded-read"}, args...), nil)
+	if got.err == nil || !strings.Contains(got.err.Error(), "is denied") {
+		t.Fatalf("missing calendar selector denial: %v", got.err)
+	}
+}
+
+func TestDeniedValuesMCPDefaultWindowKeepsPaging(t *testing.T) {
+	setTestConfigHome(t)
+	withBakedSafetyProfile(t, `
+name: selective
+allow: ["*"]
+denied-values:
+  calendar.search:
+    from: ["*"]
+    to: ["*"]
+`)
+	svc, stop := newGoogleTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/events") {
+			if r.URL.Query().Get("pageToken") != "" {
+				_, _ = io.WriteString(w, `{"items":[]}`)
+				return
+			}
+			_, _ = io.WriteString(w, `{"items":[],"nextPageToken":"next"}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"timeZone":"UTC"}`)
+	}), calendar.NewService)
+	defer stop()
+	args := []string{"--mcp-bounded-read", "--json", "--account", "fixture@example.invalid", "calendar", "search", "fixture"}
+	first := executeMCPSearchTest(t, args, svc)
+	var page struct{ NextPageToken string }
+	if first.err != nil || json.Unmarshal([]byte(first.stdout), &page) != nil || page.NextPageToken == "" {
+		t.Fatal(first.err, first.stdout)
+	}
+	if got := executeMCPSearchTest(t, append(args, "--page="+page.NextPageToken), svc); got.err != nil {
+		t.Fatal(got.err)
+	}
+	if got := executeMCPSearchTest(t, append(args, "--from=today"), svc); got.err == nil || !strings.Contains(got.err.Error(), "is denied") {
+		t.Fatal("explicit bound accepted", got.err)
 	}
 }

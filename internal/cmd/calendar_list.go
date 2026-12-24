@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"sort"
 	"strings"
 	"time"
@@ -438,6 +439,9 @@ func listCalendarList(ctx context.Context, svc *calendar.Service) ([]*calendar.C
 		resp, err := call.Do()
 		if err != nil {
 			return nil, "", err
+		}
+		if resp == nil {
+			return nil, "", fmt.Errorf("missing calendar list response")
 		}
 		return resp.Items, resp.NextPageToken, nil
 	}

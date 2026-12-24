@@ -82,7 +82,8 @@ server startup.
 
 ## Tool selection
 
-By default, all read tools are registered and write tools are hidden.
+The default server registers the standard read tools. Writes, Drive downloads
+and the eight [additional reads](#additional-reads) require explicit grants.
 
 Use `--allow-tool` to narrow the registered set. Values can be comma-separated
 or repeated. An explicitly empty, whitespace-only, or comma-only list is rejected;
@@ -98,11 +99,11 @@ Accepted selectors:
 | Selector | Meaning |
 | --- | --- |
 | `gmail_search` | One exact tool |
-| `gmail` | All Gmail tools allowed by risk mode |
-| `gmail.*` | All Gmail tools allowed by risk mode |
-| `read` | All read tools |
+| `gmail` | Standard Gmail tools allowed by risk mode |
+| `gmail.*` | Standard Gmail tools allowed by risk mode |
+| `read` | Standard reads |
 | `write` | All write tools, only when `--allow-write` is also set |
-| `*` or `all` | All tools allowed by risk mode |
+| `*` or `all` | Standard tools allowed by risk mode |
 
 Examples:
 
@@ -131,7 +132,7 @@ gog mcp --allow-write --allow-gmail-send \
 
 For several MCP clients or accounts, put the maximum registered tool surface in
 `config.json` instead of duplicating capability arguments. Without an `mcp`
-block, behavior is unchanged: all read tools are available, writes require
+block, standard reads are available, writes require
 `--allow-write`, and `--allow-tool` filters the result.
 
 ```json5
@@ -500,6 +501,59 @@ Then verify through the MCP client entrypoint. In services and desktop MCP
 clients, most auth failures are environment inheritance problems: missing
 `GOG_ACCOUNT`, missing file-keyring password, different `GOG_HOME`, or a
 different OAuth client selected by `--client`.
+
+## Additional reads
+
+Each of these eight tools requires its **exact name** in every applicable
+allow list. With no saved policy, use `--allow-tool`. With a saved policy,
+name it in the selected global or account `allow_tools` list. If you also
+supply `--allow-tool`, include the name there too. Broad selectors such as
+`read`, `gmail.*`, `calendar`, `*` and `all` never enable these tools.
+Existing policies and the default catalog expose no additional data.
+
+Keep the standard reads and add two tools for one account.
+
+```bash
+gog --account you@example.com --readonly mcp \
+  --allow-tool read,gmail_search_threads,calendar_get_event
+```
+
+| Tool | Inputs and result |
+| --- | --- |
+| `gmail_search_threads` | Supply `query` and optional `max` (20 by default, up to 100). Follow `nextPageToken` using `page`. A page can shrink to fit. A single large row keeps its ID and marks omitted metadata in `truncated_fields`. Search results can change between calls. |
+| `gmail_thread_message_ids` | Supply `thread_id` and optional `max` (up to 128). Pass `next_cursor` as `cursor` for the next page. The ordered snapshot contains IDs, dates, selected headers and snippets. Oversized fields are marked in `truncated_fields`. |
+| `gmail_get_raw` | Read the original RFC 822 bytes by `message_id`. |
+| `gmail_get_attachment` | Read the attachment bytes by `message_id` and `attachment_id`. |
+| `calendar_list_calendars` | List visible calendars. Use `max` (up to 250) and pass `nextPageToken` back as `page`. Lower `max` to read a large page in parts. |
+| `calendar_get_event` | Supply `event_id`, optionally `calendar_id` and `timezone`. The CLI's password redaction applies. |
+| `calendar_search_events` | Read event summaries. Use `calendar_get_event` for details. Supply `query`, optionally `calendar_id`, `from`, `to` and `max` (up to 100). The default window spans 30 days back to 90 days ahead. Pass `nextPageToken` as `page` to retain the original time bounds. Keep the same query, calendar and window. You may lower `max` to read a large page in parts. |
+| `calendar_freebusy` | Supply `from`, `to` and optionally `calendars` (up to 50 IDs). Check both `calendars` and `groups` for errors before assuming a time is free. |
+
+Continue Calendar pages in the same server session. Calendar event reads and
+searches omit custom properties, gadgets and the conference data object. Start a fresh thread ID traversal
+without a cursor to see replies that arrived after the snapshot.
+
+Treat raw messages and attachments as untrusted binary data. They can include
+sensitive content omitted from ordinary reads. Decode each `data_base64`
+chunk, starting at offset zero. On later calls repeat the IDs and `snapshot_id`
+and advance `offset` by the returned `length`. The requested length defaults
+to 32 KiB and can be up to 256 KiB. Stop at `complete` and verify the total
+`size` and `sha256` before using the bytes. No client path is accepted.
+
+A server holds private snapshots in memory for 15 minutes, up to 128 entries and 256 MiB
+total. An expired snapshot is discarded after active reads finish. Restart an
+expired transfer from scratch. Exports accept up to 50 MiB of decoded bytes.
+The expanded provider response limit is 72 MiB for exports and 12 MiB for
+other additional reads, including through a relay.
+
+Use at least 4096 bytes for `--max-output-bytes`. These tools cap each complete
+MCP result at the smaller of that budget and 1 MiB. Reduce the page size for
+`response_too_large`. Calendar requires a constant provider page size across
+continuations. A smaller `max` on a continuation splits an existing page for
+the client. If the provider itself exceeds the byte limit, restart the
+search with a smaller initial `max` or a narrower query. Omit `--select` and `--results-only` to preserve
+pagination and integrity fields. On Windows, shorten the input if the
+escaped command line exceeds 32,767 UTF-16 code units including the terminator.
 
 ## Drive download artifacts
 

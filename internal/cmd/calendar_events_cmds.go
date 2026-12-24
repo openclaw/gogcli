@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"strings"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
@@ -174,7 +175,16 @@ func (c *CalendarEventCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err != nil {
 		return err
 	}
+	if event == nil {
+		return fmt.Errorf("missing event response")
+	}
 	redactCalendarEventForOutput(ctx, event)
+	if flags != nil && flags.MCPBoundedRead {
+		if event.Id != eventID {
+			return fmt.Errorf("calendar event identity mismatch")
+		}
+		omitCalendarCustomData(event)
+	}
 	tz, loc := calendarDisplayTimezone(ctx, svc, calendarID, nil, displayTZ)
 	if outfmt.IsJSON(ctx) {
 		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{"event": wrapEventWithDaysWithTimezoneOverride(event, tz, loc, displayTZ != nil)})

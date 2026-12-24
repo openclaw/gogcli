@@ -114,7 +114,7 @@ func mcpEnabledToolsWithPolicy(cmd McpCmd, flags *RootFlags, policy config.MCPPo
 	if cmd.AllowGmailDelete && !policy.AllowGmailDelete {
 		return nil, usage("--allow-gmail-delete cannot widen the configured MCP policy")
 	}
-	return mcpFilterTools(policy, splitCommaValues(cmd.AllowTool), flags), nil
+	return mcpFilterTools(policy, true, splitCommaValues(cmd.AllowTool), flags), nil
 }
 
 func mcpEnabledTools(cmd McpCmd, flags *RootFlags) []mcpToolSpec {
@@ -122,15 +122,22 @@ func mcpEnabledTools(cmd McpCmd, flags *RootFlags) []mcpToolSpec {
 		AllowWrite:       cmd.AllowWrite,
 		AllowGmailSend:   cmd.AllowGmailSend,
 		AllowGmailDelete: cmd.AllowGmailDelete,
-	}, splitCommaValues(cmd.AllowTool), flags)
+	}, false, splitCommaValues(cmd.AllowTool), flags)
 }
 
-func mcpFilterTools(policy config.MCPPolicy, runtimeAllow []string, flags *RootFlags) []mcpToolSpec {
+func mcpFilterTools(policy config.MCPPolicy, saved bool, runtimeAllow []string, flags *RootFlags) []mcpToolSpec {
 	if flags != nil && flags.ReadOnly {
 		policy.AllowWrite = false
 	}
 	tools := make([]mcpToolSpec, 0, len(mcpAllTools()))
 	for _, tool := range mcpAllTools() {
+		if tool.Bounded {
+			if !saved && len(runtimeAllow) == 0 ||
+				saved && !containsExactMCPTool(policy.AllowTools, tool.Name) ||
+				len(runtimeAllow) > 0 && !containsExactMCPTool(runtimeAllow, tool.Name) {
+				continue
+			}
+		}
 		if tool.Name == "drive_download" && !containsExactMCPTool(policy.AllowTools, tool.Name) && !containsExactMCPTool(runtimeAllow, tool.Name) {
 			continue
 		}

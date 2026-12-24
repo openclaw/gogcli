@@ -77,12 +77,23 @@ func gmailQuerySystemLabelIDs(query string) []string {
 
 	var labels []string
 	seen := map[string]bool{}
+	for _, token := range gmailPositiveQueryTerms(fields) {
+		if labelID := gmailQuerySystemLabelID(token); labelID != "" && !seen[labelID] {
+			seen[labelID] = true
+			labels = append(labels, labelID)
+		}
+	}
+	return labels
+}
+
+func gmailPositiveQueryTerms(fields []gmailQueryField) []string {
+	terms := make([]string, 0, len(fields))
 	depth := 0
 	negatedDepth := -1 // bracket depth at which a negated group opened; -1 outside one
 	negateNext := false
 	for _, field := range fields {
-		opens := strings.Count(field.unquoted, "(") + strings.Count(field.unquoted, "[")
-		closes := strings.Count(field.unquoted, ")") + strings.Count(field.unquoted, "]")
+		opens := strings.Count(field.unquoted, "(") + strings.Count(field.unquoted, "[") + strings.Count(field.unquoted, "{")
+		closes := strings.Count(field.unquoted, ")") + strings.Count(field.unquoted, "]") + strings.Count(field.unquoted, "}")
 
 		if operand, isNot := gmailQueryNotOperand(field.unquoted); isNot {
 			switch {
@@ -105,10 +116,7 @@ func gmailQuerySystemLabelIDs(query string) []string {
 				negatedDepth = depth
 			}
 			if !negated {
-				if labelID := gmailQuerySystemLabelID(token); labelID != "" && !seen[labelID] {
-					seen[labelID] = true
-					labels = append(labels, labelID)
-				}
+				terms = append(terms, token)
 			}
 		}
 
@@ -119,7 +127,7 @@ func gmailQuerySystemLabelIDs(query string) []string {
 			negatedDepth = -1
 		}
 	}
-	return labels
+	return terms
 }
 
 // gmailQueryFieldIsOperator reports whether the unquoted text of a field is
