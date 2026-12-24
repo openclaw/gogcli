@@ -16,7 +16,10 @@ return a usage error. Connected Sheets refresh checks for writable Sheets
 and the additional BigQuery read-only scope separately.
 
 A successful exit means the report was produced. Inspect `checks` for blocked
-paths, missing scopes or unknown metadata. Direct tokens, ADC, relays and
+paths, missing scopes or unknown metadata. Select a stored OAuth account with
+`--account` or `GOG_ACCOUNT`. With automatic selection or neither set, the
+diagnostic skips keyring discovery and reports unknown scopes. This avoids
+migrating legacy tokens during a read. Direct tokens, ADC, relays and
 service accounts have no applicable stored OAuth scope report. The command
 makes no Google requests and never executes the operation. It checks the
 command path and read-only mode. Flag-specific restrictions, file access

@@ -113,3 +113,23 @@ func TestAuthOperationLocalOnly(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthOperationDoesNotInferFromStoredTokens(t *testing.T) {
+	setTestConfigHome(t)
+	t.Setenv("GOG_ACCOUNT", "")
+	t.Setenv("GOG_AUTH_MODE", "")
+	t.Setenv("GOG_ACCESS_TOKEN", "")
+	t.Setenv("GOG_GOOGLE_API_BASE_URL", "")
+	for _, args := range [][]string{nil, {"--account=auto"}} {
+		opened := false
+		rt := &app.Runtime{}
+		rt.Auth.OpenSecretsStore = func() (secrets.Store, error) {
+			opened = true
+			return newMemStore(), nil
+		}
+		result := executeWithTestRuntime(t, append([]string{"--json", "--no-input", "auth", "check-operation", "docs.write"}, args...), rt)
+		if result.err != nil || opened || !strings.Contains(result.stdout, "unknown") {
+			t.Fatalf("args %v: opened=%t err=%v", args, opened, result.err)
+		}
+	}
+}

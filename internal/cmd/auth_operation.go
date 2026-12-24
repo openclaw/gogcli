@@ -73,13 +73,15 @@ func (c *AuthCheckOperationCmd) Run(ctx context.Context, kctx *kong.Context, fla
 	recorded := operationRecordedScopes(ctx, flags)
 	addScopes := func(name string, alternatives []string) {
 		status := "unknown"
+		hint := "Select a stored OAuth account with --account or GOG_ACCOUNT. Automatic account discovery is skipped."
 		if len(recorded) > 0 {
+			hint = ""
 			status = "recorded_missing"
 			if authOperationHasScope(recorded, alternatives) {
 				status = "recorded_present"
 			}
 		}
-		checks = append(checks, authDoctorCheck{Name: name, Status: status, Detail: "Any of " + strings.Join(alternatives, ", ")})
+		checks = append(checks, authDoctorCheck{Name: name, Status: status, Detail: "Any of " + strings.Join(alternatives, ", "), Hint: hint})
 	}
 	addScopes("recorded_scopes", spec.scopes)
 	if spec.extraScope != "" {
@@ -93,8 +95,8 @@ func operationRecordedScopes(ctx context.Context, flags *RootFlags) []string {
 	if hasDirectAccessToken(flags) || isADCAuthMode(flags) || googleapi.APIBaseURLEnabled(ctx) {
 		return nil
 	}
-	account, err := requireAccount(flags)
-	if err != nil {
+	account, selected, err := configuredAccount(flags)
+	if err != nil || !selected {
 		return nil
 	}
 	accounts, err := commandServiceAccountStore(ctx)
