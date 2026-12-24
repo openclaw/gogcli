@@ -32,12 +32,13 @@ gog auth add <email> [flags]
 | `-y`<br>`--force`<br>`--assume-yes`<br>`--yes` | `bool` |  | Skip confirmations for destructive commands |
 | `--force-consent` | `bool` |  | Force consent screen to obtain a refresh token |
 | `--gmail-no-send` | `bool` | false | Block Gmail send operations (agent safety) |
-| `--gmail-scope` | `string` | full | Gmail scope mode: full\|readonly\|send\|read-send |
+| `--gmail-scope` | `string` | full | Gmail scope mode: full\|readonly\|send\|read-send\|modify |
 | `-h`<br>`--help` | `kong.helpFlag` |  | Show context-sensitive help. |
 | `--home` | `string` |  | Override gogcli config/data/state/cache root (equivalent to GOG_HOME) |
 | `-j`<br>`--json`<br>`--machine` | `bool` | false | Output JSON to stdout (best for scripting) |
 | `--listen-addr` | `string` |  | Address to listen on for OAuth callback (for example 0.0.0.0 or 0.0.0.0:8080) |
 | `--manual` | `bool` |  | Browserless auth flow (paste redirect URL) |
+| `--no-include-granted-scopes` | `bool` |  | Request only the selected scopes, without merging previous grants (retry consent failures) |
 | `--no-input`<br>`--non-interactive`<br>`--noninteractive` | `bool` |  | Never prompt; fail instead (useful for CI) |
 | `--photos-scope` | `string` | readonly | Photos scope mode: readonly\|append (append adds upload and app-created album create) |
 | `-p`<br>`--plain`<br>`--tsv` | `bool` | false | Output stable, parseable text to stdout (TSV; no colors) |
@@ -48,7 +49,7 @@ gog auth add <email> [flags]
 | `--remote` | `bool` |  | Remote/server-friendly manual flow (print URL, then exchange code) |
 | `--results-only` | `bool` |  | In JSON mode, emit only the primary result (drops envelope fields like nextPageToken) |
 | `--select`<br>`--pick`<br>`--project` | `string` |  | In JSON mode, select comma-separated fields (best-effort; supports dot paths). Desire path: use --fields for most commands. |
-| `--services` | `string` | user | Services to authorize: user\|all-user or comma-separated gmail,calendar,chat,classroom,drive,driveactivity,drivelabels,docs,slides,contacts,tasks,sheets,people,forms,sites,meet,appscript,analytics,searchconsole,ads,youtube,photos; explicit opt-in: adsense, photospicker; all means all default user OAuth services. Workspace service-account-only services: admin, groups, keep |
+| `--services` | `string` | user | Services to authorize: user\|all-user or comma-separated gmail,calendar,chat,classroom,drive,driveactivity,drivelabels,docs,slides,contacts,tasks,sheets,people,forms,sites,meet,appscript,analytics,searchconsole,youtube,photos; explicit opt-in: adsense, ads, photospicker (combine with a preset, e.g. user,ads); all means all default user OAuth services. Workspace service-account-only services: admin, groups, keep |
 | `--step` | `int` |  | Remote auth step: 1=print URL, 2=exchange code |
 | `--timeout` | `time.Duration` |  | Authorization timeout (manual flows default to 5m) |
 | `-v`<br>`--verbose` | `bool` |  | Enable verbose logging |

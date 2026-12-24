@@ -91,16 +91,7 @@ func (c *GroupsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 				Role:        getRelationType(m.RelationType),
 			})
 		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"groups":        items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "groups", items, nextPageToken, c.FailEmpty)
 	}
 
 	if len(memberships) == 0 {
@@ -298,16 +289,7 @@ func (c *GroupsMembersCmd) Run(ctx context.Context, flags *RootFlags) error {
 				Type:  m.Type,
 			})
 		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"members":       items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "members", items, nextPageToken, c.FailEmpty)
 	}
 
 	if len(memberships) == 0 {

@@ -18,6 +18,8 @@ import (
 )
 
 type DocsCmd struct {
+	Fetch            DocsFetchCmd            `cmd:"" name:"fetch" help:"Fetch a list of Docs into resumable, private JSON snapshots (all tabs)"`
+	Sync             DocsSyncCmd             `cmd:"" name:"sync" help:"Synchronize a Markdown manifest with explicitly managed document tabs"`
 	Export           DocsExportCmd           `cmd:"" name:"export" aliases:"download,dl" help:"Export a Google Doc (pdf|docx|txt|md|html)"`
 	Info             DocsInfoCmd             `cmd:"" name:"info" aliases:"get,show" help:"Get Google Doc metadata"`
 	Create           DocsCreateCmd           `cmd:"" name:"create" aliases:"add,new" help:"Create a Google Doc"`
@@ -46,6 +48,8 @@ type DocsCmd struct {
 	InsertPerson     DocsInsertPersonCmd     `cmd:"" name:"insert-person" help:"Insert a native person smart chip"`
 	InsertFileChip   DocsInsertFileChipCmd   `cmd:"" name:"insert-file-chip" aliases:"insert-rich-link" help:"Insert a native Drive file smart chip"`
 	InsertDateChip   DocsInsertDateChipCmd   `cmd:"" name:"insert-date-chip" help:"Insert a native date smart chip"`
+	InsertDropdown   DocsInsertDropdownCmd   `cmd:"" name:"insert-dropdown" help:"Insert a native dropdown smart chip from an existing dropdown definition"`
+	ListDropdowns    DocsListDropdownsCmd    `cmd:"" name:"list-dropdowns" help:"List dropdown definitions and their options"`
 	InsertPageBreak  DocsInsertPageBreakCmd  `cmd:"" name:"insert-page-break" aliases:"page-break,pb" help:"Insert a page break at a specific position (or end-of-doc with --at-end)"`
 	Footnote         DocsFootnoteCmd         `cmd:"" name:"insert-footnote" help:"Insert and populate a footnote"`
 	SectionBreak     DocsSectionBreakCmd     `cmd:"" name:"insert-section-break" help:"Insert a continuous or next-page section break"`
@@ -64,7 +68,7 @@ type DocsCmd struct {
 	Images           DocsImagesCmd           `cmd:"" name:"images" help:"List document images"`
 	Headings         DocsHeadingsCmd         `cmd:"" name:"headings" help:"List document headings"`
 	Paragraphs       DocsParagraphsCmd       `cmd:"" name:"paragraphs" help:"List document paragraphs"`
-	Suggestions      DocsSuggestionsCmd      `cmd:"" name:"suggestions" help:"List pending text suggestions"`
+	Suggestions      DocsSuggestionsCmd      `cmd:"" name:"suggestions" help:"List and propose pending text suggestions"`
 	NamedRanges      DocsNamedRangesCmd      `cmd:"" name:"named-range" aliases:"named-ranges,namedranges,nr" help:"Manage named ranges"`
 	Raw              DocsRawCmd              `cmd:"" name:"raw" help:"Dump raw Google Docs API response as JSON (Documents.Get; lossless; for scripting and LLM consumption)"`
 	PageLayout       DocsPageLayoutCmd       `cmd:"" name:"page-layout" aliases:"set-page-layout,page-setup" help:"Set page layout (pageless|pages) on an existing Google Doc"`
@@ -85,10 +89,11 @@ type DocsTabsCmd struct {
 // REST reference: https://developers.google.com/docs/api/reference/rest/v1/documents/get
 // Go type: https://pkg.go.dev/google.golang.org/api/docs/v1#Document
 type DocsRawCmd struct {
-	DocID   string `arg:"" name:"docId" help:"Doc ID"`
-	Pretty  bool   `name:"pretty" help:"Pretty-print JSON (default: compact single-line)"`
-	Tab     string `name:"tab" help:"Return one tab by title or ID in the legacy top-level Document shape"`
-	AllTabs bool   `name:"all-tabs" help:"Return the canonical Document response with all tab content populated"`
+	DocID           string `arg:"" name:"docId" help:"Doc ID"`
+	Pretty          bool   `name:"pretty" help:"Pretty-print JSON (default: compact single-line)"`
+	Tab             string `name:"tab" help:"Return one tab by title or ID in the legacy top-level Document shape"`
+	AllTabs         bool   `name:"all-tabs" help:"Return the canonical Document response with all tab content populated"`
+	SuggestionsView string `name:"suggestions-view" default:"default" enum:"default,inline,without,accepted" help:"Select the inline suggestion view or preview without/with accepted suggestions"`
 }
 
 func (c *DocsRawCmd) Run(ctx context.Context, flags *RootFlags) error {
@@ -109,18 +114,26 @@ func (c *DocsRawCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 	query := make(url.Values)
+	switch c.SuggestionsView {
+	case "inline":
+		query.Set("suggestionsViewMode", docsSuggestionsInline)
+	case "without":
+		query.Set("suggestionsViewMode", "PREVIEW_WITHOUT_SUGGESTIONS")
+	case "accepted":
+		query.Set("suggestionsViewMode", "PREVIEW_SUGGESTIONS_ACCEPTED")
+	}
 	if strings.TrimSpace(c.Tab) != "" || c.AllTabs {
 		query.Set("includeTabsContent", "true")
 	}
 	doc, err := readRawObject(ctx, client, "https://docs.googleapis.com/v1/documents/"+url.PathEscape(id), query, "doc")
 	if err != nil {
 		if isDocsNotFound(err) {
-			return fmt.Errorf("doc not found or not a Google Doc (id=%s)", id)
+			return docsNotFoundError(id, err)
 		}
 		return err
 	}
 	if strings.TrimSpace(c.Tab) != "" {
-		doc, err = projectRawDocumentJSONTab(doc, c.Tab)
+		doc, err = projectRawDocumentJSONTab(doc, c.Tab, c.SuggestionsView == "inline")
 		if err != nil {
 			return err
 		}
@@ -135,7 +148,7 @@ type rawDocumentTab struct {
 	ChildTabs     []*rawDocumentTab          `json:"childTabs"`
 }
 
-func projectRawDocumentJSONTab(doc map[string]json.RawMessage, query string) (map[string]json.RawMessage, error) {
+func projectRawDocumentJSONTab(doc map[string]json.RawMessage, query string, inline bool) (map[string]json.RawMessage, error) {
 	var rawTabs []*rawDocumentTab
 	if raw := doc["tabs"]; len(raw) > 0 {
 		if err := json.Unmarshal(raw, &rawTabs); err != nil {
@@ -157,7 +170,11 @@ func projectRawDocumentJSONTab(doc map[string]json.RawMessage, query string) (ma
 		}
 	}
 	collect(rawTabs)
-	tab, err := findTab(tabs, query)
+	find := findTab
+	if inline {
+		find = findDocsSuggestionTab
+	}
+	tab, err := find(tabs, query)
 	if err != nil {
 		return nil, err
 	}
@@ -259,7 +276,7 @@ func (c *DocsInfoCmd) Run(ctx context.Context, flags *RootFlags) error {
 		Do()
 	if err != nil {
 		if isDocsNotFound(err) {
-			return fmt.Errorf("doc not found or not a Google Doc (id=%s)", id)
+			return docsNotFoundError(id, err)
 		}
 		return err
 	}

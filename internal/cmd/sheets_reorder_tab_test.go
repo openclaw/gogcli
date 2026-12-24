@@ -12,33 +12,9 @@ import (
 	"google.golang.org/api/sheets/v4"
 )
 
-func newSheetsTestServer(t *testing.T, batchUpdateCapture *sheets.BatchUpdateSpreadsheetRequest, sheetsCatalog []map[string]any) (*sheets.Service, func()) {
+func newReorderTabService(t *testing.T, captured *sheetsBatchUpdateCapture, catalog []map[string]any) *sheets.Service {
 	t.Helper()
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/sheets/v4")
-		path = strings.TrimPrefix(path, "/v4")
-
-		switch {
-		case strings.HasPrefix(path, "/spreadsheets/s1") && !strings.Contains(path, ":batchUpdate") && r.Method == http.MethodGet:
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"spreadsheetId": "s1",
-				"sheets":        sheetsCatalog,
-			})
-		case strings.Contains(path, "/spreadsheets/s1:batchUpdate") && r.Method == http.MethodPost:
-			if err := json.NewDecoder(r.Body).Decode(batchUpdateCapture); err != nil {
-				t.Fatalf("decode batchUpdate: %v", err)
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(srv.Close)
-
-	return newSheetsServiceFromServer(t, srv), func() {}
+	return newSheetsBatchUpdateTestService(t, map[string]any{"spreadsheetId": "s1", "sheets": catalog}, captured)
 }
 
 func newSheetsCmdContext(t *testing.T, svc *sheets.Service) context.Context {
@@ -90,16 +66,16 @@ func TestSheetsReorderTabCmd_ResolutionAndIndex(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			var captured sheets.BatchUpdateSpreadsheetRequest
-			svc, cleanup := newSheetsTestServer(t, &captured, tc.catalog)
-			defer cleanup()
+			var captured sheetsBatchUpdateCapture
+			svc := newReorderTabService(t, &captured, tc.catalog)
+
 			if err := runKong(t, &SheetsReorderTabCmd{}, []string{"s1", "--tab", tc.tab, "--to", tc.to}, newSheetsCmdContext(t, svc), &RootFlags{Account: "a@b.com"}); err != nil {
 				t.Fatalf("reorder-tab: %v", err)
 			}
-			if len(captured.Requests) != 1 || captured.Requests[0].UpdateSheetProperties == nil || captured.Requests[0].UpdateSheetProperties.Properties == nil {
-				t.Fatalf("unexpected requests: %#v", captured.Requests)
+			request := captured.firstRequest(t).UpdateSheetProperties
+			if request == nil || request.Properties == nil {
+				t.Fatalf("missing sheet properties: %#v", request)
 			}
-			request := captured.Requests[0].UpdateSheetProperties
 			if request.Properties.SheetId != tc.wantID || request.Properties.Index != tc.wantIndex || request.Fields != "index" {
 				t.Fatalf("request = %#v, want sheetId=%d index=%d fields=index", request, tc.wantID, tc.wantIndex)
 			}
@@ -164,11 +140,10 @@ func TestSheetsReorderTabCmd_ZeroValuesAreSerialized(t *testing.T) {
 }
 
 func TestSheetsReorderTabCmd_UnknownTabName(t *testing.T) {
-	var captured sheets.BatchUpdateSpreadsheetRequest
-	svc, cleanup := newSheetsTestServer(t, &captured, []map[string]any{
+	var captured sheetsBatchUpdateCapture
+	svc := newReorderTabService(t, &captured, []map[string]any{
 		{"properties": map[string]any{"sheetId": 1, "title": "Sheet1", "index": 0}},
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := newSheetsCmdContext(t, svc)
@@ -180,11 +155,10 @@ func TestSheetsReorderTabCmd_UnknownTabName(t *testing.T) {
 }
 
 func TestSheetsReorderTabCmd_UnknownNumericSheetID(t *testing.T) {
-	var captured sheets.BatchUpdateSpreadsheetRequest
-	svc, cleanup := newSheetsTestServer(t, &captured, []map[string]any{
+	var captured sheetsBatchUpdateCapture
+	svc := newReorderTabService(t, &captured, []map[string]any{
 		{"properties": map[string]any{"sheetId": 1, "title": "Sheet1", "index": 0}},
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := newSheetsCmdContext(t, svc)
@@ -196,12 +170,11 @@ func TestSheetsReorderTabCmd_UnknownNumericSheetID(t *testing.T) {
 }
 
 func TestSheetsReorderTabCmd_IndexOutOfRangeRejected(t *testing.T) {
-	var captured sheets.BatchUpdateSpreadsheetRequest
-	svc, cleanup := newSheetsTestServer(t, &captured, []map[string]any{
+	var captured sheetsBatchUpdateCapture
+	svc := newReorderTabService(t, &captured, []map[string]any{
 		{"properties": map[string]any{"sheetId": 1, "title": "Sheet1", "index": 0}},
 		{"properties": map[string]any{"sheetId": 2, "title": "Sheet2", "index": 1}},
 	})
-	defer cleanup()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := newSheetsCmdContext(t, svc)

@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"fmt"
+	"io"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -13,29 +15,43 @@ import (
 const usage = `Usage: bake-safety-profile <profile.yaml> <output.go>` + "\n"
 
 func main() {
-	args := os.Args[1:]
-	if len(args) != 2 {
-		_, _ = fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	before := args
+	var after []string
+	if i := slices.Index(args, "--"); i >= 0 {
+		before, after = args[:i], args[i+1:]
+	}
+	if (len(before) > 0 && before[0] == "help") || slices.Contains(before, "--help") || slices.Contains(before, "-h") {
+		_, _ = fmt.Fprint(stdout, usage)
+		return 0
+	}
+	args = slices.Concat(before, after)
+	if len(args) != 2 || strings.TrimSpace(args[0]) == "" || strings.TrimSpace(args[1]) == "" {
+		_, _ = fmt.Fprint(stderr, usage)
+		return 2
 	}
 
 	raw, err := os.ReadFile(args[0]) // #nosec G304 G703 -- build helper intentionally reads the requested profile path.
 	if err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "read profile: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "read profile: %v\n", err)
+		return 1
 	}
 
 	profile, err := safetyprofile.Parse(string(raw))
 	if err != nil {
-		_, _ = fmt.Fprintf(os.Stderr, "parse profile: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "parse profile: %v\n", err)
+		return 1
 	}
 
 	out := generate(profile)
 	if err := os.WriteFile(args[1], out, 0o600); err != nil { // #nosec G306 G703 -- build helper intentionally writes the requested generated Go path.
-		_, _ = fmt.Fprintf(os.Stderr, "write output: %v\n", err)
-		os.Exit(1)
+		_, _ = fmt.Fprintf(stderr, "write output: %v\n", err)
+		return 1
 	}
+	return 0
 }
 
 // generate emits a Go file that resolves the bakedSafety* package-level

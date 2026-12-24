@@ -3,16 +3,13 @@ package cmd
 import (
 	"context"
 	"errors"
+	"net/mail"
 	"strings"
 
 	"google.golang.org/api/calendar/v3"
 
 	"github.com/openclaw/gogcli/internal/config"
 )
-
-func isAllDayEvent(e *calendar.Event) bool {
-	return e != nil && e.Start != nil && e.Start.Date != ""
-}
 
 // prepareCalendarID resolves aliases before any API-backed calendar lookup.
 // When defaultPrimary is true, empty input becomes the primary calendar.
@@ -114,7 +111,8 @@ func resolveSelectedCalendarIDs(ctx context.Context, store *config.ConfigStore, 
 		if input == "" {
 			continue
 		}
-		if strings.EqualFold(input, primaryCalendarID) || strings.Contains(input, "@") {
+		address, parseErr := mail.ParseAddress(input)
+		if strings.EqualFold(input, primaryCalendarID) || (parseErr == nil && address.Address == input) {
 			continue
 		}
 		if isDigits(input) {

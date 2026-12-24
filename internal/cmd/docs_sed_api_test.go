@@ -5,58 +5,52 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/api/docs/v1"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
-// newSedTestServer creates a mock Google Docs API server that handles
-// document GET and batchUpdate requests.
+func mustParseSedCommand(t *testing.T, input string) sedExpr {
+	t.Helper()
+	expr, err := parseFullExpr(input)
+	if err != nil {
+		t.Fatalf("parse %q: %v", input, err)
+	}
+	return expr
+}
+
 func newSedTestServer(t *testing.T, doc *docs.Document) (*docs.Service, func()) {
 	t.Helper()
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		if r.Method == http.MethodGet {
+		switch r.Method {
+		case http.MethodGet:
 			_ = json.NewEncoder(w).Encode(doc)
-			return
-		}
-		if r.Method == http.MethodPost {
-			// batchUpdate — return empty success with replies
-			body, _ := io.ReadAll(r.Body)
+		case http.MethodPost:
 			var req docs.BatchUpdateDocumentRequest
-			_ = json.Unmarshal(body, &req)
-
-			resp := &docs.BatchUpdateDocumentResponse{}
-			for range req.Requests {
-				resp.Replies = append(resp.Replies, &docs.Response{})
+			if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+				t.Errorf("decode batch update: %v", err)
+				http.Error(w, "invalid batch", http.StatusBadRequest)
+				return
 			}
-			// Check for ReplaceAllText and return occurrences
-			for i, rr := range req.Requests {
-				if rr.ReplaceAllText != nil {
-					resp.Replies[i] = &docs.Response{
-						ReplaceAllText: &docs.ReplaceAllTextResponse{OccurrencesChanged: 1},
-					}
+			resp := &docs.BatchUpdateDocumentResponse{DocumentId: doc.DocumentId}
+			for _, op := range req.Requests {
+				reply := &docs.Response{}
+				if op.ReplaceAllText != nil {
+					reply.ReplaceAllText = &docs.ReplaceAllTextResponse{OccurrencesChanged: 1}
 				}
+				resp.Replies = append(resp.Replies, reply)
 			}
 			_ = json.NewEncoder(w).Encode(resp)
-			return
+		default:
+			http.NotFound(w, r)
 		}
-		http.NotFound(w, r)
-	}))
-
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	require.NoError(t, err)
-	return docSvc, srv.Close
+	})
+	return newGoogleTestService(t, handler, docs.NewService)
 }
 
 func sedTestUI() *ui.UI {
@@ -92,7 +86,7 @@ func TestRunDeleteCommand(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, err := parseDCommand("d/delete/")
+	expr, err := parseFullExpr("d/delete/")
 	require.NoError(t, err)
 
 	err = cmd.runDeleteCommand(ctx, u, "", "test-doc", expr)
@@ -116,7 +110,7 @@ func TestRunDeleteCommand_NoMatch(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseDCommand("d/nonexistent/")
+	expr := mustParseSedCommand(t, "d/nonexistent/")
 	err := cmd.runDeleteCommand(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
@@ -139,14 +133,12 @@ func TestRunInsertAroundMatch(t *testing.T) {
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
 
-	// Test append (after)
-	expr, _ := parseAICommand("a/target/new text/", 'a')
-	err := cmd.runAppendCommand(ctx, u, "", "test-doc", expr)
+	expr := mustParseSedCommand(t, "a/target/new text/")
+	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 
-	// Test insert (before)
-	expr, _ = parseAICommand("i/target/before text/", 'i')
-	err = cmd.runInsertCommand(ctx, u, "", "test-doc", expr)
+	expr = mustParseSedCommand(t, "i/target/before text/")
+	err = cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
 
@@ -167,8 +159,8 @@ func TestRunInsertAroundMatch_NoMatch(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseAICommand("a/nope/text/", 'a')
-	err := cmd.runAppendCommand(ctx, u, "", "test-doc", expr)
+	expr := mustParseSedCommand(t, "a/nope/text/")
+	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err) // no matches, but not an error
 }
 
@@ -189,7 +181,7 @@ func TestRunTransliterate(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseYCommand("y/helo/HELO/")
+	expr := mustParseSedCommand(t, "y/helo/HELO/")
 	err := cmd.runTransliterate(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
@@ -211,7 +203,7 @@ func TestRunSingle_DeleteCommand(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseDCommand("d/target/")
+	expr := mustParseSedCommand(t, "d/target/")
 	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }

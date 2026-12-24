@@ -74,6 +74,7 @@ calendar:
   respond: false
   propose-time: false
   colors: true
+  labels: true
   conflicts: true
   search: true
   time: true
@@ -83,6 +84,7 @@ calendar:
   out-of-office: false
   working-location: false
   create-calendar: false
+  update-calendar: false
 
 drive:
   ls: true

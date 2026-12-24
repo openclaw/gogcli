@@ -484,11 +484,7 @@ func runSlidesElementBatchMutation(ctx context.Context, flags *RootFlags, mutati
 		return queueErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := slidesService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}

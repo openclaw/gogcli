@@ -20,6 +20,7 @@ export function css() {
   --pill-border:#dbe2eb;
   --shadow-card:0 4px 14px rgba(15,17,21,.08);
   --scrollbar:#cbd5e1;
+  --notice-bg:#fff8e1;--notice-line:#f3dfa0;
   --hl-keyword:#7aa2ff;
   --hl-string:#9ece6a;
   --hl-number:#e0a96d;
@@ -47,6 +48,7 @@ export function css() {
   --pill-border:#2a2f3c;
   --shadow-card:0 4px 18px rgba(0,0,0,.45);
   --scrollbar:#3a4154;
+  --notice-bg:#241f10;--notice-line:#4a3f1a;
   --hl-keyword:#7aa2ff;
   --hl-string:#a6e3a1;
   --hl-number:#f0a868;
@@ -82,9 +84,9 @@ a:hover{text-decoration:underline;text-underline-offset:.2em}
 .theme-toggle:hover{border-color:var(--ink);color:var(--ink)}
 .theme-toggle:active{transform:scale(.94)}
 .theme-toggle svg{width:16px;height:16px;display:block}
-.theme-icon-sun{display:none}
-:root[data-theme="dark"] .theme-icon-sun{display:block}
-:root[data-theme="dark"] .theme-icon-moon{display:none}
+.theme-toggle .theme-icon-sun{display:none}
+:root[data-theme="dark"] .theme-toggle .theme-icon-sun{display:block}
+:root[data-theme="dark"] .theme-toggle .theme-icon-moon{display:none}
 .search{display:block;margin:0 0 22px}
 .search span{display:block;color:var(--muted);font-size:.7rem;font-weight:600;text-transform:uppercase;letter-spacing:0;margin-bottom:7px}
 .search input{width:100%;border:1px solid var(--line);background:var(--paper);border-radius:8px;padding:9px 12px;font:inherit;font-size:.9rem;color:var(--text);outline:none;transition:border-color .15s,box-shadow .15s,background-color .18s}
@@ -103,8 +105,8 @@ main{min-width:0;padding:32px clamp(20px,4.5vw,56px) 80px;max-width:1180px;margi
 .repo,.edit,.btn-ghost{border:1px solid var(--line);color:var(--text);text-decoration:none;border-radius:7px;padding:6px 11px;font-weight:500;font-size:.83rem;background:var(--paper);transition:border-color .15s,color .15s,background .15s}
 .repo:hover,.edit:hover,.btn-ghost:hover{border-color:var(--ink);color:var(--ink);text-decoration:none}
 .edit{color:var(--muted)}
-.home-hero{padding:14px 0 28px;margin-bottom:8px;border-bottom:1px solid var(--line)}
-.home-hero h1{font-size:3.25rem;line-height:1.04;letter-spacing:0;margin:0 0 .35em;font-weight:700;color:var(--ink)}
+.home-hero{padding:14px 0 36px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.home-hero h1{font-size:3.25rem;line-height:1.04;letter-spacing:-.025em;text-wrap:balance;margin:0 0 .35em;font-weight:700;color:var(--ink)}
 .home-hero .lede{font-size:1.18rem;line-height:1.55;color:var(--text);margin:0 0 1.2em;max-width:60ch}
 .home-cta{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:0 0 18px}
 .home-cta .btn{display:inline-flex;align-items:center;gap:7px;border-radius:8px;padding:10px 16px;font-weight:600;font-size:.92rem;text-decoration:none;transition:background .15s,border-color .15s,color .15s,transform .12s}
@@ -117,8 +119,21 @@ main{min-width:0;padding:32px clamp(20px,4.5vw,56px) 80px;max-width:1180px;margi
 .home-install .copy{flex:0 0 auto;background:rgba(255,255,255,.08);color:var(--code-fg);border:1px solid rgba(255,255,255,.16);border-radius:6px;padding:5px 11px;font:500 .72rem/1 "Inter",sans-serif;cursor:pointer;transition:background .15s,border-color .15s}
 .home-install .copy:hover{background:rgba(255,255,255,.16)}
 .home-install .copy.copied{background:var(--accent);border-color:var(--accent)}
-.home-services{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 18px}
-.home-services span{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:999px;font-size:.78rem;color:var(--muted);background:var(--paper)}
+.home-more{font-size:.9rem;padding:0 4px}
+.term{background:var(--code-bg);border:1px solid var(--code-border);border-radius:12px;margin:26px 0 0;padding:18px 22px;overflow-x:auto;color:#cbd5e1;font:400 .84rem/1.75 "JetBrains Mono","SF Mono",ui-monospace,monospace;scrollbar-width:thin;scrollbar-color:#334155 transparent}
+.term pre{margin:0;font:inherit;width:max-content}
+.term .p{color:var(--hl-prompt);user-select:none}
+.term .g{color:var(--hl-keyword);font-weight:600}
+.term .c{color:#f1f5f9}
+.term .h{color:#8290a5}
+.home-notice{margin:18px 0 0;padding:13px 18px;border:1px solid var(--notice-line);border-radius:10px;background:var(--notice-bg);font-size:.93rem;line-height:1.55;color:var(--text)}
+.home-notice strong{color:var(--ink);font-weight:600}
+.home-notice code{font:500 .86em "JetBrains Mono","SF Mono",ui-monospace,monospace}
+.home-paths{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 0}
+.home-paths a{display:block;padding:15px 16px;border:1px solid var(--line);border-radius:10px;background:var(--paper);color:var(--muted);font-size:.88rem;line-height:1.45;transition:border-color .15s}
+.home-paths a:hover{border-color:var(--accent);text-decoration:none}
+.home-paths strong{display:block;margin-bottom:3px;color:var(--ink);font-size:.95rem;font-weight:600}
+@media(max-width:1100px){.home-paths{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .doc-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:48px;margin-top:24px}
 .doc-grid-home{margin-top:8px}
 @media(min-width:1180px){.doc-grid{grid-template-columns:minmax(0,72ch) 200px;justify-content:start}.doc-grid-home{grid-template-columns:minmax(0,76ch);justify-content:start}}
@@ -186,8 +201,8 @@ body:not(.home) .doc>h1:first-child{display:none}
 .nav-toggle[aria-expanded="true"] span:nth-child(3){transform:translateY(-8px) rotate(-45deg)}
 @media(max-width:900px){
   .shell{display:block}
-  .sidebar{position:fixed;inset:0 30% 0 0;max-width:320px;height:100vh;z-index:15;transform:translateX(-100%);transition:transform .25s ease,background-color .18s,border-color .18s;box-shadow:0 18px 40px rgba(0,0,0,.18);background:var(--paper);pointer-events:none}
-  .sidebar.open{transform:translateX(0);pointer-events:auto}
+  .sidebar{position:fixed;inset:0 30% 0 0;max-width:320px;height:100vh;z-index:15;transform:translateX(-100%);transition:transform .25s ease,background-color .18s,border-color .18s;background:var(--paper);pointer-events:none}
+  .sidebar.open{transform:translateX(0);pointer-events:auto;box-shadow:0 18px 40px rgba(0,0,0,.18)}
   .nav-toggle{display:flex}
   main{padding:64px 18px 56px}
   .hero{padding-top:6px}
@@ -203,7 +218,10 @@ body:not(.home) .doc>h1:first-child{display:none}
 @media(max-width:520px){
   main{padding:60px 14px 48px}
   .doc pre{margin-left:-14px;margin-right:-14px;border-radius:0;border-left:0;border-right:0}
-  .home-install{flex-wrap:wrap}
+  .home-install{width:100%;gap:8px;padding-left:12px;font-size:.74rem}
+  .home-install code{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+  .term{margin-left:-14px;margin-right:-14px;border-radius:0;border-left:0;border-right:0;padding:16px 14px;font-size:.72rem}
+  .home-paths{grid-template-columns:minmax(0,1fr)}
 }
 `;
 }
@@ -260,7 +278,7 @@ const syncSidebarForViewport=()=>setSidebarOpen(sidebar?.classList.contains('ope
 if(mobileNav.addEventListener)mobileNav.addEventListener('change',syncSidebarForViewport);
 else mobileNav.addListener?.(syncSidebarForViewport);
 const input=document.getElementById('doc-search');
-input?.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();document.querySelectorAll('nav section').forEach(sec=>{let any=false;sec.querySelectorAll('.nav-link').forEach(a=>{const m=!q||a.textContent.toLowerCase().includes(q);a.style.display=m?'block':'none';if(m)any=true});sec.style.display=any?'block':'none'})});
+input?.addEventListener('input',()=>{const q=input.value.trim().toLowerCase();document.querySelectorAll('nav section').forEach(sec=>{let any=false;sec.querySelectorAll('.nav-link').forEach(a=>{const m=!q||(a.textContent.toLowerCase()+' '+(a.dataset.search||'')).includes(q);a.style.display=m?'block':'none';if(m)any=true});sec.style.display=any?'block':'none'})});
 function attachCopy(target,getText){const btn=document.createElement('button');btn.type='button';btn.className='copy';btn.textContent='Copy';btn.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(getText());btn.textContent='Copied';btn.classList.add('copied');setTimeout(()=>{btn.textContent='Copy';btn.classList.remove('copied')},1400)}catch{btn.textContent='Failed';setTimeout(()=>{btn.textContent='Copy'},1400)}});target.appendChild(btn)}
 document.querySelectorAll('.doc pre').forEach(pre=>attachCopy(pre,()=>pre.querySelector('code')?.textContent??''));
 document.querySelectorAll('.home-install').forEach(el=>attachCopy(el,()=>el.querySelector('code')?.textContent??''));
@@ -278,6 +296,25 @@ export function themeToggleHtml() {
     <svg class="theme-icon-moon" viewBox="0 0 20 20" aria-hidden="true"><path d="M14.6 12.1A6.5 6.5 0 0 1 7.4 2.7a6.5 6.5 0 1 0 7.2 9.4z" fill="currentColor"/></svg>
     <svg class="theme-icon-sun" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="3.4" fill="currentColor"/><g stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><line x1="10" y1="2" x2="10" y2="4"/><line x1="10" y1="16" x2="10" y2="18"/><line x1="2" y1="10" x2="4" y2="10"/><line x1="16" y1="10" x2="18" y2="10"/><line x1="4.2" y1="4.2" x2="5.6" y2="5.6"/><line x1="14.4" y1="14.4" x2="15.8" y2="15.8"/><line x1="4.2" y1="15.8" x2="5.6" y2="14.4"/><line x1="14.4" y1="5.6" x2="15.8" y2="4.2"/></g></svg>
   </button>`;
+}
+
+// Captured from gog against a local fake API (GOG_GOOGLE_API_BASE_URL); every name and message is invented.
+export function demoTerminalHtml() {
+  const command = (args) => `<span class="p">$ </span><span class="g">gog</span><span class="c"> ${args}</span>`;
+  const header = (text) => `<span class="h">${text}</span>`;
+  const lines = [
+    command("gmail search 'newer_than:7d' --max 3"),
+    header("ID     DATE              FROM                              SUBJECT                        LABELS        THREAD"),
+    "18c1a  2026-12-22 09:12  Ada Lovelace &lt;ada@example.com&gt;    Launch checklist, final pass   INBOX,UNREAD  [3 msgs]",
+    "18c1b  2026-12-22 08:40  Grace Hopper &lt;grace@example.com&gt;  Re: Compiler demo on Thursday  INBOX         [5 msgs]",
+    "18c1c  2026-12-21 17:05  Billing &lt;billing@example.com&gt;     Your December invoice          INBOX,UNREAD  -",
+    "",
+    command("calendar events --today"),
+    header("ID   START                      END                        SUMMARY"),
+    "ev0  2026-12-22T10:00:00-08:00  2026-12-22T10:15:00-08:00  Standup",
+    "ev1  2026-12-22T14:30:00-08:00  2026-12-22T15:00:00-08:00  Launch review",
+  ];
+  return `<div class="term" role="region" aria-label="Example gog output" tabindex="0"><pre>${lines.join("\n")}</pre></div>`;
 }
 
 export function faviconSvg() {

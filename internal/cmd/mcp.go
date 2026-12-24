@@ -84,6 +84,13 @@ func (c *McpCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return mcpPrintTools(stdoutWriter(ctx), tools)
 	}
 
+	artifacts := &mcpArtifactStore{}
+	defer artifacts.close()
+	for _, tool := range tools {
+		if tool.Name == "drive_download" && flags != nil && (flags.ResultsOnly || strings.TrimSpace(flags.Select) != "") {
+			return usage("drive_download requires the complete JSON receipt; omit --results-only and --select")
+		}
+	}
 	baseArgs := mcpParentRootArgs(flags)
 	safetySuffix := mcpParentSafetyArgs(flags)
 	timeout := time.Duration(c.TimeoutSeconds) * time.Second
@@ -101,6 +108,7 @@ func (c *McpCmd) Run(ctx context.Context, flags *RootFlags) error {
 			}
 			return mcpRunGogTool(reqCtx, mcpRunOptions{
 				self:           self,
+				artifacts:      artifacts,
 				tool:           tool,
 				baseArgs:       baseArgs,
 				commandArgs:    childCommandArgs,
@@ -137,6 +145,7 @@ func newMCPTool(tool mcpToolSpec) mcp.Tool {
 }
 
 type mcpRunOptions struct {
+	artifacts      *mcpArtifactStore
 	self           string
 	tool           mcpToolSpec
 	baseArgs       []string
@@ -149,6 +158,9 @@ type mcpRunOptions struct {
 }
 
 func mcpRunGogTool(reqCtx context.Context, opts mcpRunOptions) *mcp.CallToolResult {
+	if opts.tool.Name == "drive_download" && opts.artifacts != nil {
+		return mcpRunDownloadTool(reqCtx, opts)
+	}
 	ctx, cancel := context.WithTimeout(reqCtx, opts.timeout)
 	defer cancel()
 

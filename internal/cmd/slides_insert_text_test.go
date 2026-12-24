@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"google.golang.org/api/option"
 	"google.golang.org/api/slides/v1"
 )
 
@@ -61,19 +60,6 @@ func mockSlidesPresentationBatchUpdateServer(
 		}
 	}))
 	return srv
-}
-
-func newSlidesServiceFromServer(t *testing.T, srv *httptest.Server) *slides.Service {
-	t.Helper()
-	svc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
-	return svc
 }
 
 func slidesPresentationWithTableCellText(rowIndex, columnIndex int, content string) *slides.Presentation {

@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -14,35 +15,6 @@ import (
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
 )
-
-// contactsUpdateMaskFields matches the documented updatePersonFields values for
-// people.people.updateContact.
-var contactsUpdateMaskFields = map[string]struct{}{
-	"addresses":      {},
-	"biographies":    {},
-	"birthdays":      {},
-	"calendarUrls":   {},
-	"clientData":     {},
-	"emailAddresses": {},
-	"events":         {},
-	"externalIds":    {},
-	"genders":        {},
-	"imClients":      {},
-	"interests":      {},
-	"locales":        {},
-	"locations":      {},
-	"memberships":    {},
-	"miscKeywords":   {},
-	"names":          {},
-	"nicknames":      {},
-	"occupations":    {},
-	"organizations":  {},
-	"phoneNumbers":   {},
-	"relations":      {},
-	"sipAddresses":   {},
-	"urls":           {},
-	"userDefined":    {},
-}
 
 const (
 	contactsJSONKeyContact  = "contact"
@@ -59,193 +31,56 @@ func contactsPersonFieldToGoField(personField string) string {
 	return strings.ToUpper(personField[:1]) + personField[1:]
 }
 
-func appendUnique(ss []string, v string) []string {
-	for _, cur := range ss {
-		if cur == v {
-			return ss
-		}
-	}
-	return append(ss, v)
+// Each updatePersonFields key also needs a way to encode explicit clears.
+// The People client otherwise omits empty slices from the request.
+var contactsUpdateFields = map[string]func(*people.Person) bool{
+	"addresses":      func(p *people.Person) bool { return emptyPersonList(&p.Addresses) },
+	"biographies":    func(p *people.Person) bool { return emptyPersonList(&p.Biographies) },
+	"birthdays":      func(p *people.Person) bool { return emptyPersonList(&p.Birthdays) },
+	"calendarUrls":   func(p *people.Person) bool { return emptyPersonList(&p.CalendarUrls) },
+	"clientData":     func(p *people.Person) bool { return emptyPersonList(&p.ClientData) },
+	"emailAddresses": func(p *people.Person) bool { return emptyPersonList(&p.EmailAddresses) },
+	"events":         func(p *people.Person) bool { return emptyPersonList(&p.Events) },
+	"externalIds":    func(p *people.Person) bool { return emptyPersonList(&p.ExternalIds) },
+	"genders":        func(p *people.Person) bool { return emptyPersonList(&p.Genders) },
+	"imClients":      func(p *people.Person) bool { return emptyPersonList(&p.ImClients) },
+	"interests":      func(p *people.Person) bool { return emptyPersonList(&p.Interests) },
+	"locales":        func(p *people.Person) bool { return emptyPersonList(&p.Locales) },
+	"locations":      func(p *people.Person) bool { return emptyPersonList(&p.Locations) },
+	"memberships":    func(p *people.Person) bool { return emptyPersonList(&p.Memberships) },
+	"miscKeywords":   func(p *people.Person) bool { return emptyPersonList(&p.MiscKeywords) },
+	"names":          func(p *people.Person) bool { return emptyPersonList(&p.Names) },
+	"nicknames":      func(p *people.Person) bool { return emptyPersonList(&p.Nicknames) },
+	"occupations":    func(p *people.Person) bool { return emptyPersonList(&p.Occupations) },
+	"organizations":  func(p *people.Person) bool { return emptyPersonList(&p.Organizations) },
+	"phoneNumbers":   func(p *people.Person) bool { return emptyPersonList(&p.PhoneNumbers) },
+	"relations":      func(p *people.Person) bool { return emptyPersonList(&p.Relations) },
+	"sipAddresses":   func(p *people.Person) bool { return emptyPersonList(&p.SipAddresses) },
+	"urls":           func(p *people.Person) bool { return emptyPersonList(&p.Urls) },
+	"userDefined":    func(p *people.Person) bool { return emptyPersonList(&p.UserDefined) },
 }
 
-var contactsPersonListForceSend = map[string]func(*people.Person) bool{
-	"addresses": func(p *people.Person) bool {
-		if p.Addresses == nil {
-			p.Addresses = []*people.Address{}
-		}
-		return len(p.Addresses) == 0
-	},
-	"biographies": func(p *people.Person) bool {
-		if p.Biographies == nil {
-			p.Biographies = []*people.Biography{}
-		}
-		return len(p.Biographies) == 0
-	},
-	"birthdays": func(p *people.Person) bool {
-		if p.Birthdays == nil {
-			p.Birthdays = []*people.Birthday{}
-		}
-		return len(p.Birthdays) == 0
-	},
-	"calendarUrls": func(p *people.Person) bool {
-		if p.CalendarUrls == nil {
-			p.CalendarUrls = []*people.CalendarUrl{}
-		}
-		return len(p.CalendarUrls) == 0
-	},
-	"clientData": func(p *people.Person) bool {
-		if p.ClientData == nil {
-			p.ClientData = []*people.ClientData{}
-		}
-		return len(p.ClientData) == 0
-	},
-	"emailAddresses": func(p *people.Person) bool {
-		if p.EmailAddresses == nil {
-			p.EmailAddresses = []*people.EmailAddress{}
-		}
-		return len(p.EmailAddresses) == 0
-	},
-	"events": func(p *people.Person) bool {
-		if p.Events == nil {
-			p.Events = []*people.Event{}
-		}
-		return len(p.Events) == 0
-	},
-	"externalIds": func(p *people.Person) bool {
-		if p.ExternalIds == nil {
-			p.ExternalIds = []*people.ExternalId{}
-		}
-		return len(p.ExternalIds) == 0
-	},
-	"genders": func(p *people.Person) bool {
-		if p.Genders == nil {
-			p.Genders = []*people.Gender{}
-		}
-		return len(p.Genders) == 0
-	},
-	"imClients": func(p *people.Person) bool {
-		if p.ImClients == nil {
-			p.ImClients = []*people.ImClient{}
-		}
-		return len(p.ImClients) == 0
-	},
-	"interests": func(p *people.Person) bool {
-		if p.Interests == nil {
-			p.Interests = []*people.Interest{}
-		}
-		return len(p.Interests) == 0
-	},
-	"locales": func(p *people.Person) bool {
-		if p.Locales == nil {
-			p.Locales = []*people.Locale{}
-		}
-		return len(p.Locales) == 0
-	},
-	"locations": func(p *people.Person) bool {
-		if p.Locations == nil {
-			p.Locations = []*people.Location{}
-		}
-		return len(p.Locations) == 0
-	},
-	"memberships": func(p *people.Person) bool {
-		if p.Memberships == nil {
-			p.Memberships = []*people.Membership{}
-		}
-		return len(p.Memberships) == 0
-	},
-	"miscKeywords": func(p *people.Person) bool {
-		if p.MiscKeywords == nil {
-			p.MiscKeywords = []*people.MiscKeyword{}
-		}
-		return len(p.MiscKeywords) == 0
-	},
-	"names": func(p *people.Person) bool {
-		if p.Names == nil {
-			p.Names = []*people.Name{}
-		}
-		return len(p.Names) == 0
-	},
-	"nicknames": func(p *people.Person) bool {
-		if p.Nicknames == nil {
-			p.Nicknames = []*people.Nickname{}
-		}
-		return len(p.Nicknames) == 0
-	},
-	"occupations": func(p *people.Person) bool {
-		if p.Occupations == nil {
-			p.Occupations = []*people.Occupation{}
-		}
-		return len(p.Occupations) == 0
-	},
-	"organizations": func(p *people.Person) bool {
-		if p.Organizations == nil {
-			p.Organizations = []*people.Organization{}
-		}
-		return len(p.Organizations) == 0
-	},
-	"phoneNumbers": func(p *people.Person) bool {
-		if p.PhoneNumbers == nil {
-			p.PhoneNumbers = []*people.PhoneNumber{}
-		}
-		return len(p.PhoneNumbers) == 0
-	},
-	"relations": func(p *people.Person) bool {
-		if p.Relations == nil {
-			p.Relations = []*people.Relation{}
-		}
-		return len(p.Relations) == 0
-	},
-	"sipAddresses": func(p *people.Person) bool {
-		if p.SipAddresses == nil {
-			p.SipAddresses = []*people.SipAddress{}
-		}
-		return len(p.SipAddresses) == 0
-	},
-	"urls": func(p *people.Person) bool {
-		if p.Urls == nil {
-			p.Urls = []*people.Url{}
-		}
-		return len(p.Urls) == 0
-	},
-	"userDefined": func(p *people.Person) bool {
-		if p.UserDefined == nil {
-			p.UserDefined = []*people.UserDefined{}
-		}
-		return len(p.UserDefined) == 0
-	},
-}
-
-func forceSendEmptyPersonListField(p *people.Person, personField string) {
-	if p == nil {
-		return
+func emptyPersonList[T any](list *[]T) bool {
+	if *list == nil {
+		*list = []T{}
 	}
-	personField = strings.TrimSpace(personField)
-	if personField == "" {
-		return
-	}
-
-	ensureFn := contactsPersonListForceSend[personField]
-	if ensureFn == nil {
-		return
-	}
-	if !ensureFn(p) {
-		return
-	}
-
-	goField := contactsPersonFieldToGoField(personField)
-	p.ForceSendFields = appendUnique(p.ForceSendFields, goField)
+	return len(*list) == 0
 }
 
 func forceSendEmptyPersonListFields(p *people.Person, personFields []string) {
-	for _, f := range personFields {
-		forceSendEmptyPersonListField(p, f)
+	for _, field := range personFields {
+		field = strings.TrimSpace(field)
+		if empty := contactsUpdateFields[field]; empty == nil || !empty(p) {
+			continue
+		}
+		p.ForceSendFields = appendForceSendField(p.ForceSendFields, contactsPersonFieldToGoField(field))
 	}
 }
 
 func firstNonEmpty(ss ...string) string {
 	for _, s := range ss {
-		if strings.TrimSpace(s) != "" {
-			return strings.TrimSpace(s)
+		if trimmed := strings.TrimSpace(s); trimmed != "" {
+			return trimmed
 		}
 	}
 	return ""
@@ -255,23 +90,20 @@ func contactSourceETag(p *people.Person) string {
 	if p == nil || p.Metadata == nil {
 		return ""
 	}
-	for _, s := range p.Metadata.Sources {
-		if s == nil {
+	var fallback string
+	for _, source := range p.Metadata.Sources {
+		if source == nil {
 			continue
 		}
-		if strings.EqualFold(s.Type, "CONTACT") && strings.TrimSpace(s.Etag) != "" {
-			return strings.TrimSpace(s.Etag)
+		etag := strings.TrimSpace(source.Etag)
+		if etag != "" && strings.EqualFold(source.Type, "CONTACT") {
+			return etag
+		}
+		if fallback == "" {
+			fallback = etag
 		}
 	}
-	for _, s := range p.Metadata.Sources {
-		if s == nil {
-			continue
-		}
-		if strings.TrimSpace(s.Etag) != "" {
-			return strings.TrimSpace(s.Etag)
-		}
-	}
-	return ""
+	return fallback
 }
 
 func openFileOrStdin(ctx context.Context, path string) (io.Reader, func(), error) {
@@ -290,24 +122,24 @@ func openFileOrStdin(ctx context.Context, path string) (io.Reader, func(), error
 }
 
 func parseContactsUpdateJSON(data []byte) (*people.Person, map[string]json.RawMessage, error) {
-	data = []byte(strings.TrimSpace(string(data)))
+	data = bytes.TrimSpace(data)
 	if len(data) == 0 {
 		return nil, nil, usage("empty JSON input")
 	}
 
 	// Support wrapped format from `gog contacts get --json`: {"contact": {...}}.
-	var outer map[string]json.RawMessage
-	if err := json.Unmarshal(data, &outer); err != nil {
-		return nil, nil, fmt.Errorf("parse JSON: %w", err)
-	}
-	if raw, ok := outer[contactsJSONKeyContact]; ok && len(raw) > 0 && raw[0] == '{' {
-		data = raw
-	}
-
 	var present map[string]json.RawMessage
 	if err := json.Unmarshal(data, &present); err != nil {
-		return nil, nil, fmt.Errorf("parse JSON object: %w", err)
+		return nil, nil, fmt.Errorf("parse JSON: %w", err)
 	}
+	if raw := present[contactsJSONKeyContact]; len(raw) > 0 && raw[0] == '{' {
+		data = raw
+		present = nil
+		if err := json.Unmarshal(data, &present); err != nil {
+			return nil, nil, fmt.Errorf("parse JSON object: %w", err)
+		}
+	}
+
 	var p people.Person
 	if err := json.Unmarshal(data, &p); err != nil {
 		return nil, nil, fmt.Errorf("parse contact JSON: %w", err)
@@ -319,7 +151,7 @@ func contactsUpdateMaskFromKeys(keys map[string]json.RawMessage) ([]string, erro
 	update := make([]string, 0, len(keys))
 	unsupported := make([]string, 0)
 	for k := range keys {
-		if _, ok := contactsUpdateMaskFields[k]; ok {
+		if _, ok := contactsUpdateFields[k]; ok {
 			update = append(update, k)
 			continue
 		}
@@ -365,7 +197,7 @@ func (c *ContactsUpdateCmd) readUpdateJSONInput(ctx context.Context, resourceNam
 		return nil, nil, usage("no updatable fields found in JSON (needs one of updatePersonFields fields like urls, biographies, ...)")
 	}
 
-	if strings.TrimSpace(inputPerson.ResourceName) != "" && strings.TrimSpace(inputPerson.ResourceName) != resourceName {
+	if name := strings.TrimSpace(inputPerson.ResourceName); name != "" && name != resourceName {
 		return nil, nil, usage("resourceName in JSON does not match CLI argument")
 	}
 
@@ -383,8 +215,8 @@ func (c *ContactsUpdateCmd) updateFromJSON(ctx context.Context, svc *people.Serv
 	if err != nil {
 		return err
 	}
-	curETag := firstNonEmpty(contactSourceETag(cur), strings.TrimSpace(cur.Etag))
-	inputETag := firstNonEmpty(contactSourceETag(inputPerson), strings.TrimSpace(inputPerson.Etag))
+	curETag := firstNonEmpty(contactSourceETag(cur), cur.Etag)
+	inputETag := firstNonEmpty(contactSourceETag(inputPerson), inputPerson.Etag)
 	if inputETag == "" {
 		u.Err().Println("warning: JSON input is missing an etag; consider starting from `gog contacts get ... --json`")
 	} else if !c.IgnoreETag && curETag != "" && inputETag != curETag {
@@ -398,6 +230,10 @@ func (c *ContactsUpdateCmd) updateFromJSON(ctx context.Context, svc *people.Serv
 		inputPerson.Etag = curETag
 	}
 
+	return updateContact(ctx, svc, resourceName, inputPerson, updateFields, u)
+}
+
+func updateContact(ctx context.Context, svc *people.Service, resourceName string, inputPerson *people.Person, updateFields []string, u *ui.UI) error {
 	forceSendEmptyPersonListFields(inputPerson, updateFields)
 
 	updated, err := svc.People.UpdateContact(resourceName, inputPerson).

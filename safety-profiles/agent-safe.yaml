@@ -69,6 +69,7 @@ calendar:
   respond: false
   propose-time: true
   colors: true
+  labels: true
   conflicts: true
   search: true
   time: true
@@ -78,6 +79,7 @@ calendar:
   out-of-office: false
   working-location: false
   create-calendar: true
+  update-calendar: true
 
 drive:
   ls: true

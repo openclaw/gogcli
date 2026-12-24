@@ -72,7 +72,6 @@ type PeopleSearchCmd struct {
 }
 
 func (c *PeopleSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	query := strings.TrimSpace(strings.Join(c.Query, " "))
 	if query == "" {
 		return usage("required: query")
@@ -115,50 +114,7 @@ func (c *PeopleSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	if outfmt.IsJSON(ctx) {
-		type item struct {
-			Resource string `json:"resource"`
-			Name     string `json:"name,omitempty"`
-			Email    string `json:"email,omitempty"`
-		}
-		items := make([]item, 0, len(peopleList))
-		for _, p := range peopleList {
-			if p == nil {
-				continue
-			}
-			items = append(items, item{
-				Resource: p.ResourceName,
-				Name:     primaryName(p),
-				Email:    primaryEmail(p),
-			})
-		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"people":        items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
-	}
-
-	if len(peopleList) == 0 {
-		u.Err().Println("No results")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(
-		ctx,
-		stdoutWriter(ctx),
-		compactPeopleRows(peopleList),
-		directoryPersonColumns(),
-	); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeDirectoryPeople(ctx, peopleList, nextPageToken, c.FailEmpty)
 }
 
 type PeopleRelationsCmd struct {

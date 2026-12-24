@@ -37,15 +37,14 @@ func TestAuthOperationPolicyAndScopeAlternatives(t *testing.T) {
 
 func TestAuthOperationProbeOnlyReadsMetadata(t *testing.T) {
 	requests := 0
-	svc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		requests++
 		if r.Method != http.MethodGet || r.URL.Query().Get("fields") != "documentId" {
 			t.Fatalf("unexpected request: %s %s", r.Method, r.URL)
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"documentId":"test-doc"}`)
-	}))
-	defer cleanup()
+	})
 	var out bytes.Buffer
 	ctx := withDocsTestService(newCmdRuntimeJSONOutputContext(t, &out, io.Discard), svc)
 	spec, _ := authOperationSpecification("docs.cat")

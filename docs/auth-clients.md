@@ -2,25 +2,31 @@
 
 Use multiple OAuth client credentials (for different Google Cloud projects or brands) without mixing refresh tokens.
 
-## How it works
+## Where credentials are stored
 
-- Default client name: `default`
-- Default credentials file: `$(os.UserConfigDir())/gogcli/credentials.json`
-- Named credentials files: `$(os.UserConfigDir())/gogcli/credentials-<client>.json`
-- Tokens are stored per client (`token:<client>:<email>`). Default client also writes legacy keys for backwards compatibility.
-- Default account is stored per client, with a legacy global fallback for the default client.
+`gog auth credentials set` writes the client ID to `credentials.json` for the
+`default` client or `credentials-<client>.json` for a named client. These
+files live in the [data directory](paths.md#what-goes-where). For example,
+with `GOG_HOME=/persist/gogcli` and no overrides, the work client uses
+`/persist/gogcli/data/credentials-work.json`. Existing credentials in the old
+configuration directory remain readable if the data file is missing.
+
+The client secret goes in the keyring by default. The `--insecure` flag puts
+it in the JSON file instead. Each client has its own tokens and default
+account. The default client also maintains legacy token keys and reads the
+old global account setting as a fallback.
 
 ## Selecting a client
 
-Use `--client` (or `GOG_CLIENT`) to pick which credentials + token bucket to use:
+Choose a client with `--client` or `GOG_CLIENT`.
 
 ```
-gog --client work auth credentials ~/Downloads/work-client.json
+gog --client work auth credentials set ~/Downloads/work-client.json
 gog --client work auth add you@company.com
 gog --client work gmail search "is:unread"
 ```
 
-When `--client` is not set, `gog` resolves the client in this order:
+`gog` uses the first match in this order.
 
 1) `--client` / `GOG_CLIENT` override
 2) `account_clients` map in config
@@ -30,13 +36,25 @@ When `--client` is not set, `gog` resolves the client in this order:
 
 ## Domain auto-map
 
-To auto-select a client for a domain:
+Map a domain when storing the client credentials.
 
 ```
-gog --client work auth credentials ~/Downloads/work.json --domain example.com
+gog --client work auth credentials set ~/Downloads/work.json --domain example.com
 ```
 
 This writes `client_domains` into `config.json` so any `@example.com` account selects the `work` client.
+
+## Token errors
+
+Command errors, per-item results, backup diagnostics, `auth list --check`, `auth doctor --check`, and watch/verbose error logs omit OAuth provider descriptions, URLs, and response bodies. Recognized errors retain their code and recovery steps. For `invalid_grant`, reauthorize the same account and client with `gog --client <client> auth add <email>`, preserving the services and scopes shown by `gog auth list --json`.
+
+Automatic reauthorization keeps the command runtime and OAuth client dependencies
+when recovering from an expired or revoked token, so it can open the authorization
+flow and retry the original request. It keeps the stored scope selection. For read-only service
+presets, Drive file or read-only access, and limited Gmail or Photos access,
+gog requests only the saved scopes. This also applies when other services have
+write access. A complete grant for the same service takes precedence over
+a read-only scope included alongside it.
 
 ## Listing stored credentials
 
@@ -104,6 +122,21 @@ configure billing. Credentials still need the command's API scopes; for example,
 ADC Calendar credentials need an appropriate Calendar scope independently of the
 quota project.
 
+## Gmail mailbox access
+
+To manage labels and drafts without requesting the two Gmail settings scopes,
+use the `modify` preset. Preview the requested scopes offline with this command.
+
+```bash
+gog auth add user@example.org --services gmail --gmail-scope modify --dry-run --json
+```
+
+Omit `--dry-run` to authorize. The preset requests `gmail.modify` plus identity
+scopes. It disables merging prior grants during authorization and automatic
+reauthorization. Google allows sending mail with `gmail.modify`. Use
+`--gmail-no-send` on gog commands to block sends locally. The flag does not
+restrict what another client can do with the same token.
+
 ## Workspace service accounts
 
 Workspace Admin, group, org-unit, and Keep automation commonly run through a
@@ -114,6 +147,54 @@ Workspace admin identity you want to impersonate:
 gog auth service-account set admin@example.com --key ~/Downloads/service-account.json
 gog auth service-account status admin@example.com
 ```
+
+For a least-privilege Gmail DWD grant, persist the matching preset when registering
+the key (also supported with `--keyring`):
+
+```bash
+gog auth service-account set sender@example.com --key service-account.json \
+  --gmail-scope send --dwd-scopes https://www.googleapis.com/auth/gmail.send
+gog auth service-account status sender@example.com --json
+```
+
+`--gmail-scope` accepts `full`, `readonly`, `send`, `read-send`, or `modify`, with the same
+Gmail scope sets as `auth add`. Gmail token exchanges use that exact stored set;
+other services keep their existing scopes. Keys without a preset retain the
+previous full Gmail scope set. Re-register with `--gmail-scope full` to restore it.
+The preset stays with the managed key during file/keyring migration; when using
+the original unmodified key file, repeat `--gmail-scope`. Status reports `gmail_scope` and `gmail_scopes`. Limited grants intentionally cannot run
+operations needing other Gmail permissions; ordinary sends tolerate a failed
+send-as lookup, while explicit signature/alias operations still require settings
+permissions.
+
+Optional `--dwd-scopes` checks that the comma-separated scope list copied from the
+Workspace Admin console contains every scope in the selected Gmail preset before
+saving. This is local validation, not a call to Google or proof that DWD is enabled.
+The Workspace administrator must authorize the service account's client ID with
+those scopes; propagation and actual delegation still require a live token exchange.
+
+File storage remains the default, and existing service-account key files keep
+working. To migrate a configured account to the keyring, pass its original JSON
+key file (or the currently stored key file) and add `--keyring`:
+
+```bash
+gog auth service-account set admin@example.com --key ~/Downloads/service-account.json --keyring
+gog auth service-account status admin@example.com
+```
+
+This uses the same configured keyring backend as OAuth secrets. The managed
+service-account file becomes a reference; the key itself goes into the keyring.
+The generic legacy managed key file is removed after the reference is saved.
+Unmanaged input files and separately configured Keep-specific key files are left
+untouched. Secure or remove those copies yourself after verifying the migration.
+Keyring access is required whenever the account is used, including by Keep.
+
+To return to file storage, run `set` with the original JSON key and omit
+`--keyring`. This also removes the old keyring entry. `unset` removes the managed
+reference and its keyring entry. Before using an older gog version or moving to
+another machine, restore file storage or provide the original key again; copying
+a reference file alone does not migrate its keyring entry. Keep a secure recovery
+copy of the original key until the migration is verified.
 
 Cloud Identity Groups commands use the same Workspace service-account setup.
 Include `https://www.googleapis.com/auth/cloud-identity.groups.readonly` in

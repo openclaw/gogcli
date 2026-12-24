@@ -1,6 +1,6 @@
 ---
 name: gog-sheets
-description: "Google Sheets operations through gog."
+description: "Google Sheets through gog. Use for spreadsheet cells, formulas, formatting, notes, validation, and sheet structure."
 ---
 
 # Google Sheets
@@ -49,6 +49,7 @@ gog --readonly --account user@example.com sheets get SHEET_ID 'Sheet1!A1:D20' --
 | `format` | Apply cell formatting to a range |
 | `freeze` | Freeze rows and columns on a sheet |
 | `get` | Get values from a range |
+| `import` | Import CSV or TSV into an existing sheet (literal text by default) |
 | `insert` | Insert empty rows or columns into a sheet |
 | `links` | Get or set cell hyperlinks |
 | `merge` | Merge cells in a range |
@@ -58,6 +59,7 @@ gog --readonly --account user@example.com sheets get SHEET_ID 'Sheet1!A1:D20' --
 | `number-format` | Apply number format to a range |
 | `raw` | Dump raw Google Sheets API response as JSON (Spreadsheets.Get; lossless; for scripting and LLM consumption) |
 | `read-format` | Read cell formatting from a range |
+| `reconcile` | Preview cell differences, optionally apply literal values and verify them |
 | `rename-tab` | Rename a tab/sheet in a spreadsheet |
 | `reorder-tab` | Move a tab/sheet to a specific 0-based position in the spreadsheet |
 | `resize-columns` | Resize sheet columns |
@@ -66,6 +68,7 @@ gog --readonly --account user@example.com sheets get SHEET_ID 'Sheet1!A1:D20' --
 | `unmerge` | Unmerge cells in a range |
 | `update` | Update values in a range |
 | `update-note` | Set or clear a cell note |
+| `upsert` | Match string keys and update only explicitly selected columns |
 | `validation` | Manage cell data validation rules |
 
 Run `gog sheets <command> --help` for flags and `gog schema sheets <command> --json`

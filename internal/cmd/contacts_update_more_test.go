@@ -5,520 +5,141 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"strconv"
 	"strings"
 	"testing"
 
-	"github.com/openclaw/gogcli/internal/ui"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/api/people/v1"
 )
 
-func TestContactsUpdate_BirthdayAndNotes_Set(t *testing.T) {
-	var gotGetFields string
-	var gotUpdateFields string
-	var gotBirthday string
-	var gotNotes string
+type contactWrite struct {
+	readMask, updateMask string
+	person               *people.Person
+}
 
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+func contactWriteContext(t *testing.T, current, stdin string) (context.Context, *contactWrite) {
+	t.Helper()
+	got := &contactWrite{}
+	svc, closeServer := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
 		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			gotGetFields = r.URL.Query().Get("personFields")
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"resourceName": "people/c1",
-				"names":        []map[string]any{{"givenName": "Ada", "familyName": "Lovelace"}},
-			})
+		case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/people/c1") && current != "":
+			got.readMask = r.URL.Query().Get("personFields")
+			_, _ = io.WriteString(w, current)
 			return
-		case strings.Contains(r.URL.Path, ":updateContact") && (r.Method == http.MethodPatch || r.Method == http.MethodPost):
-			gotUpdateFields = r.URL.Query().Get("updatePersonFields")
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatalf("decode body: %v", err)
-			}
-			if birthdays, ok := body["birthdays"].([]any); ok && len(birthdays) > 0 {
-				if first, ok := birthdays[0].(map[string]any); ok {
-					if date, ok := first["date"].(map[string]any); ok {
-						gotBirthday = strings.TrimSpace(primaryValue(date, "year") + "-" + leftPad2(primaryValue(date, "month")) + "-" + leftPad2(primaryValue(date, "day")))
-					}
-				}
-			}
-			if bios, ok := body["biographies"].([]any); ok && len(bios) > 0 {
-				if first, ok := bios[0].(map[string]any); ok {
-					gotNotes = strings.TrimSpace(primaryValue(first, "value"))
-				}
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
+		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, ":createContact") && current == "":
+		case r.Method == http.MethodPatch && strings.HasSuffix(r.URL.Path, "/people/c1:updateContact") && current != "":
+			got.updateMask = r.URL.Query().Get("updatePersonFields")
 		default:
+			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			http.NotFound(w, r)
+			return
 		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
+		if err := json.NewDecoder(r.Body).Decode(&got.person); err != nil {
+			t.Errorf("decode contact: %v", err)
+			http.Error(w, "invalid contact", http.StatusBadRequest)
+			return
+		}
+		_, _ = io.WriteString(w, `{"resourceName":"people/c1"}`)
+	})
+	t.Cleanup(closeServer)
+	ctx := newCmdRuntimeIOContext(t, strings.NewReader(stdin), io.Discard, io.Discard)
+	return withPeopleContactsTestService(ctx, svc), got
+}
 
-	if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--birthday", "2026-02-13", "--notes", "note text"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong: %v", err)
-	}
+func TestContactsWriteFields(t *testing.T) {
+	for _, tc := range []struct {
+		field string
+		args  []string
+		check func(*testing.T, *people.Person)
+	}{
+		{"relations", []string{"--relation", "spouse=Jane", "--relation", "friend=Bob"}, func(t *testing.T, p *people.Person) {
+			t.Helper()
+			require.Len(t, p.Relations, 2)
+			require.Equal(t, "spouse", p.Relations[0].Type)
+			require.Equal(t, "Jane", p.Relations[0].Person)
+			require.Equal(t, "friend", p.Relations[1].Type)
+			require.Equal(t, "Bob", p.Relations[1].Person)
+		}},
+		{"addresses", []string{"--address", "123 Main St", "--address", "456 Side St"}, func(t *testing.T, p *people.Person) {
+			t.Helper()
+			require.Len(t, p.Addresses, 2)
+			require.Equal(t, "123 Main St", p.Addresses[0].StreetAddress)
+			require.Equal(t, "456 Side St", p.Addresses[1].StreetAddress)
+		}},
+		{"genders", []string{"--gender", "male"}, func(t *testing.T, p *people.Person) {
+			t.Helper()
+			require.Len(t, p.Genders, 1)
+			require.Equal(t, "male", p.Genders[0].Value)
+		}},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			flags := &RootFlags{Account: "a@b.com"}
+			ctx, created := contactWriteContext(t, "", "")
+			require.NoError(t, runKong(t, &ContactsCreateCmd{}, append([]string{"--given", "Ada"}, tc.args...), ctx, flags))
+			require.NotNil(t, created.person)
+			tc.check(t, created.person)
 
-	if !strings.Contains(gotGetFields, "birthdays") || !strings.Contains(gotGetFields, "biographies") {
-		t.Fatalf("missing people.get fields: %q", gotGetFields)
-	}
-	if !strings.Contains(gotUpdateFields, "birthdays") || !strings.Contains(gotUpdateFields, "biographies") {
-		t.Fatalf("missing update fields: %q", gotUpdateFields)
-	}
-	if gotBirthday != "2026-02-13" {
-		t.Fatalf("unexpected birthday payload: %q", gotBirthday)
-	}
-	if gotNotes != "note text" {
-		t.Fatalf("unexpected notes payload: %q", gotNotes)
+			ctx, updated := contactWriteContext(t, `{"resourceName":"people/c1","names":[{"givenName":"Ada","familyName":"Lovelace"}],"genders":[{"value":"female"}]}`, "")
+			require.NoError(t, runKong(t, &ContactsUpdateCmd{}, append([]string{"people/c1"}, tc.args...), ctx, flags))
+			require.Contains(t, strings.Split(updated.readMask, ","), tc.field)
+			require.Equal(t, tc.field, updated.updateMask)
+			require.NotNil(t, updated.person)
+			tc.check(t, updated.person)
+		})
 	}
 }
 
-func TestContactsUpdate_BirthdayAndNotes_Clear(t *testing.T) {
-	var gotUpdateFields string
-
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"resourceName": "people/c1",
-				"birthdays":    []map[string]any{{"date": map[string]any{"year": 2026, "month": 2, "day": 13}}},
-				"biographies":  []map[string]any{{"value": "existing"}},
-			})
-			return
-		case strings.Contains(r.URL.Path, ":updateContact") && (r.Method == http.MethodPatch || r.Method == http.MethodPost):
-			gotUpdateFields = r.URL.Query().Get("updatePersonFields")
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
+func TestContactsUpdateClears(t *testing.T) {
+	const current = `{"resourceName":"people/c1","birthdays":[{"date":{"year":2026,"month":2,"day":13}}],
+        "biographies":[{"value":"existing"}],"relations":[{"type":"spouse","person":"Jane"}],
+        "addresses":[{"streetAddress":"123 Main St"}],"genders":[{"value":"female"}]}`
+	for _, tc := range []struct {
+		mask string
+		args []string
+	}{
+		{"birthdays,biographies", []string{"--birthday", "", "--notes", ""}},
+		{"relations", []string{"--relation", ""}},
+		{"addresses", []string{"--address", ""}},
+		{"genders", []string{"--gender", ""}},
+	} {
+		t.Run(tc.mask, func(t *testing.T) {
+			ctx, got := contactWriteContext(t, current, "")
+			args := append([]string{"people/c1"}, tc.args...)
+			require.NoError(t, runKong(t, &ContactsUpdateCmd{}, args, ctx, &RootFlags{Account: "a@b.com"}))
+			require.Equal(t, tc.mask, got.updateMask)
+			require.NotNil(t, got.person)
+			switch tc.mask {
+			case "birthdays,biographies":
+				require.Equal(t, []*people.Birthday{}, got.person.Birthdays)
+				require.Equal(t, []*people.Biography{}, got.person.Biographies)
+			case "relations":
+				require.Equal(t, []*people.Relation{}, got.person.Relations)
+			case "addresses":
+				require.Equal(t, []*people.Address{}, got.person.Addresses)
+			case "genders":
+				require.Equal(t, []*people.Gender{}, got.person.Genders)
+			}
+		})
 	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
+}
 
-	if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--birthday", "", "--notes", ""}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong: %v", err)
-	}
-
-	if !strings.Contains(gotUpdateFields, "birthdays") || !strings.Contains(gotUpdateFields, "biographies") {
-		t.Fatalf("missing clear update fields: %q", gotUpdateFields)
-	}
+func TestContactsUpdate_BirthdayAndNotes_Set(t *testing.T) {
+	ctx, got := contactWriteContext(t, `{"resourceName":"people/c1","names":[{"givenName":"Ada","familyName":"Lovelace"}]}`, "")
+	args := []string{"people/c1", "--birthday", "2026-02-13", "--notes", "note text"}
+	require.NoError(t, runKong(t, &ContactsUpdateCmd{}, args, ctx, &RootFlags{Account: "a@b.com"}))
+	require.Contains(t, strings.Split(got.readMask, ","), "birthdays")
+	require.Contains(t, strings.Split(got.readMask, ","), "biographies")
+	require.Equal(t, "birthdays,biographies", got.updateMask)
+	require.Len(t, got.person.Birthdays, 1)
+	require.Equal(t, &people.Date{Year: 2026, Month: 2, Day: 13}, got.person.Birthdays[0].Date)
+	require.Len(t, got.person.Biographies, 1)
+	require.Equal(t, "note text", got.person.Biographies[0].Value)
 }
 
 func TestContactsUpdate_InvalidBirthday(t *testing.T) {
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--birthday", "2026/02/13"}, withStubPeopleServices(context.Background(), svc), &RootFlags{Account: "a@b.com"})
-	if err == nil || !strings.Contains(err.Error(), "invalid --birthday") {
-		t.Fatalf("expected invalid --birthday error, got %v", err)
-	}
-}
-
-func primaryValue(m map[string]any, key string) string {
-	v, ok := m[key]
-	if !ok {
-		return ""
-	}
-	switch vv := v.(type) {
-	case string:
-		return vv
-	case float64:
-		return strconv.Itoa(int(vv))
-	case int:
-		return strconv.Itoa(vv)
-	default:
-		return ""
-	}
-}
-
-type contactUpdateFieldCapture struct {
-	getFields    string
-	updateFields string
-	items        []map[string]any
-}
-
-func newContactUpdateFieldTestContext(t *testing.T, field string) (context.Context, *contactUpdateFieldCapture) {
-	t.Helper()
-	capture := &contactUpdateFieldCapture{}
-	svc, closeServer := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			capture.getFields = r.URL.Query().Get("personFields")
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"resourceName": "people/c1",
-				"names":        []map[string]any{{"givenName": "Ada", "familyName": "Lovelace"}},
-			})
-		case strings.Contains(r.URL.Path, ":updateContact") && (r.Method == http.MethodPatch || r.Method == http.MethodPost):
-			capture.updateFields = r.URL.Query().Get("updatePersonFields")
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Errorf("decode body: %v", err)
-				http.Error(w, err.Error(), http.StatusBadRequest)
-				return
-			}
-			for _, item := range body[field].([]any) {
-				capture.items = append(capture.items, item.(map[string]any))
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_, _ = w.Write([]byte(`{"resourceName":"people/c1"}`))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeServer)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	return withStubPeopleServices(ui.WithUI(context.Background(), u), svc), capture
-}
-
-func TestContactsUpdate_Relation_Set(t *testing.T) {
-	ctx, capture := newContactUpdateFieldTestContext(t, "relations")
-
-	if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--relation", "spouse=Jane", "--relation", "friend=Bob"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong: %v", err)
-	}
-
-	if !strings.Contains(capture.getFields, "relations") {
-		t.Fatalf("missing relations in people.get fields: %q", capture.getFields)
-	}
-	if !strings.Contains(capture.updateFields, "relations") {
-		t.Fatalf("missing relations in update fields: %q", capture.updateFields)
-	}
-	if len(capture.items) != 2 {
-		t.Fatalf("expected 2 relations, got %d", len(capture.items))
-	}
-	if capture.items[0]["type"] != "spouse" || capture.items[0]["person"] != "Jane" {
-		t.Fatalf("unexpected first relation: %v", capture.items[0])
-	}
-	if capture.items[1]["type"] != "friend" || capture.items[1]["person"] != "Bob" {
-		t.Fatalf("unexpected second relation: %v", capture.items[1])
-	}
-}
-
-func TestContactsUpdate_Relation_Clear(t *testing.T) {
-	var gotUpdateFields string
-
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"resourceName": "people/c1",
-				"relations":    []map[string]any{{"type": "spouse", "person": "Jane"}},
-			})
-			return
-		case strings.Contains(r.URL.Path, ":updateContact") && (r.Method == http.MethodPatch || r.Method == http.MethodPost):
-			gotUpdateFields = r.URL.Query().Get("updatePersonFields")
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
-
-	if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--relation", ""}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong: %v", err)
-	}
-
-	if !strings.Contains(gotUpdateFields, "relations") {
-		t.Fatalf("missing relations in clear update fields: %q", gotUpdateFields)
-	}
-}
-
-func TestContactsCreate_Relation_Set(t *testing.T) {
-	var gotRelations []map[string]any
-
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasSuffix(r.URL.Path, ":createContact") && r.Method == http.MethodPost:
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatalf("decode body: %v", err)
-			}
-			if rels, ok := body["relations"].([]any); ok {
-				for _, rel := range rels {
-					if m, ok := rel.(map[string]any); ok {
-						gotRelations = append(gotRelations, m)
-					}
-				}
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
-
-	if err := runKong(t, &ContactsCreateCmd{}, []string{"--given", "Ada", "--relation", "spouse=Charles", "--relation", "friend=Bob"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong: %v", err)
-	}
-
-	if len(gotRelations) != 2 {
-		t.Fatalf("expected 2 relations, got %d", len(gotRelations))
-	}
-	if gotRelations[0]["type"] != "spouse" || gotRelations[0]["person"] != "Charles" {
-		t.Fatalf("unexpected first relation: %v", gotRelations[0])
-	}
-	if gotRelations[1]["type"] != "friend" || gotRelations[1]["person"] != "Bob" {
-		t.Fatalf("unexpected second relation: %v", gotRelations[1])
-	}
-}
-
-func TestContactsUpdate_Address_Set(t *testing.T) {
-	ctx, capture := newContactUpdateFieldTestContext(t, "addresses")
-
-	if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--address", "123 Main St", "--address", "456 Side St"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong: %v", err)
-	}
-
-	if !strings.Contains(capture.getFields, "addresses") {
-		t.Fatalf("missing addresses in people.get fields: %q", capture.getFields)
-	}
-	if !strings.Contains(capture.updateFields, "addresses") {
-		t.Fatalf("missing addresses in update fields: %q", capture.updateFields)
-	}
-	if len(capture.items) != 2 {
-		t.Fatalf("expected 2 addresses, got %d", len(capture.items))
-	}
-	if capture.items[0]["streetAddress"] != "123 Main St" {
-		t.Fatalf("unexpected first address: %v", capture.items[0])
-	}
-	if capture.items[1]["streetAddress"] != "456 Side St" {
-		t.Fatalf("unexpected second address: %v", capture.items[1])
-	}
-}
-
-func TestContactsUpdate_Address_Clear(t *testing.T) {
-	var gotUpdateFields string
-
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"resourceName": "people/c1",
-				"addresses":    []map[string]any{{"streetAddress": "123 Main St"}},
-			})
-			return
-		case strings.Contains(r.URL.Path, ":updateContact") && (r.Method == http.MethodPatch || r.Method == http.MethodPost):
-			gotUpdateFields = r.URL.Query().Get("updatePersonFields")
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
-
-	if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--address", ""}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong: %v", err)
-	}
-
-	if !strings.Contains(gotUpdateFields, "addresses") {
-		t.Fatalf("missing addresses in clear update fields: %q", gotUpdateFields)
-	}
-}
-
-func TestContactsCreate_Address_Set(t *testing.T) {
-	var gotAddresses []map[string]any
-
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasSuffix(r.URL.Path, ":createContact") && r.Method == http.MethodPost:
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatalf("decode body: %v", err)
-			}
-			if addrs, ok := body["addresses"].([]any); ok {
-				for _, addr := range addrs {
-					if m, ok := addr.(map[string]any); ok {
-						gotAddresses = append(gotAddresses, m)
-					}
-				}
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
-
-	if err := runKong(t, &ContactsCreateCmd{}, []string{"--given", "Ada", "--address", "123 Main St", "--address", "456 Side St"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong: %v", err)
-	}
-
-	if len(gotAddresses) != 2 {
-		t.Fatalf("expected 2 addresses, got %d", len(gotAddresses))
-	}
-	if gotAddresses[0]["streetAddress"] != "123 Main St" {
-		t.Fatalf("unexpected first address: %v", gotAddresses[0])
-	}
-	if gotAddresses[1]["streetAddress"] != "456 Side St" {
-		t.Fatalf("unexpected second address: %v", gotAddresses[1])
-	}
-}
-
-func TestContactsCreate_Gender_Set(t *testing.T) {
-	var gotGenders []map[string]any
-
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.HasSuffix(r.URL.Path, ":createContact") && r.Method == http.MethodPost:
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatalf("decode body: %v", err)
-			}
-			if genders, ok := body["genders"].([]any); ok {
-				for _, gender := range genders {
-					if m, ok := gender.(map[string]any); ok {
-						gotGenders = append(gotGenders, m)
-					}
-				}
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
-
-	if err := runKong(t, &ContactsCreateCmd{}, []string{"--given", "Ada", "--gender", "female"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong: %v", err)
-	}
-
-	if len(gotGenders) != 1 || gotGenders[0]["value"] != "female" {
-		t.Fatalf("unexpected genders: %#v", gotGenders)
-	}
-}
-
-func TestContactsUpdate_Gender_SetAndClear(t *testing.T) {
-	var gotGetFields string
-	var gotUpdateFields []string
-	var gotGender string
-	var sawClear bool
-
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			gotGetFields = r.URL.Query().Get("personFields")
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"resourceName": "people/c1",
-				"names":        []map[string]any{{"givenName": "Ada", "familyName": "Lovelace"}},
-				"genders":      []map[string]any{{"value": "female"}},
-			})
-			return
-		case strings.Contains(r.URL.Path, ":updateContact") && (r.Method == http.MethodPatch || r.Method == http.MethodPost):
-			gotUpdateFields = append(gotUpdateFields, r.URL.Query().Get("updatePersonFields"))
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatalf("decode body: %v", err)
-			}
-			genders, _ := body["genders"].([]any)
-			if len(genders) == 0 {
-				sawClear = true
-			} else if first, ok := genders[0].(map[string]any); ok {
-				gotGender = primaryValue(first, "value")
-			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
-
-	if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--gender", "male"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong set: %v", err)
-	}
-	if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--gender", ""}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("runKong clear: %v", err)
-	}
-
-	if !strings.Contains(gotGetFields, "genders") {
-		t.Fatalf("missing genders in people.get fields: %q", gotGetFields)
-	}
-	if len(gotUpdateFields) != 2 || !strings.Contains(gotUpdateFields[0], "genders") || !strings.Contains(gotUpdateFields[1], "genders") {
-		t.Fatalf("missing gender update fields: %#v", gotUpdateFields)
-	}
-	if gotGender != "male" {
-		t.Fatalf("unexpected gender payload: %q", gotGender)
-	}
-	if !sawClear {
-		t.Fatal("expected empty genders payload for clear")
-	}
-}
-
-func leftPad2(s string) string {
-	s = strings.TrimSpace(s)
-	if len(s) >= 2 {
-		return s
-	}
-	if s == "" {
-		return "00"
-	}
-	return "0" + s
+	ctx, got := contactWriteContext(t, `{"resourceName":"people/c1"}`, "")
+	err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--birthday", "2026/02/13"}, ctx, &RootFlags{Account: "a@b.com"})
+	require.ErrorContains(t, err, "invalid --birthday")
+	require.Nil(t, got.person)
 }

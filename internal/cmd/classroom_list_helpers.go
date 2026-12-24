@@ -211,23 +211,6 @@ func fetchClassroomTopicPage(ctx context.Context, svc *classroom.Service, course
 	return resp.Topic, resp.NextPageToken, nil
 }
 
-func nonNilClassroomItems[T any](items []*T) []*T {
-	if items == nil {
-		return []*T{}
-	}
-	return items
-}
-
-func compactClassroomRows[T any](items []*T) []*T {
-	rows := make([]*T, 0, len(items))
-	for _, item := range items {
-		if item != nil {
-			rows = append(rows, item)
-		}
-	}
-	return rows
-}
-
 func writeClassroomPagedList[T any](
 	ctx context.Context,
 	jsonKey string,
@@ -238,18 +221,9 @@ func writeClassroomPagedList[T any](
 	hintOnEmpty bool,
 	columns []outfmt.Column[*T],
 ) error {
-	items = nonNilClassroomItems(items)
+	items = nonNilSlice(items)
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			jsonKey:         items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(failEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, jsonKey, items, nextPageToken, failEmpty)
 	}
 
 	u := ui.FromContext(ctx)
@@ -261,7 +235,7 @@ func writeClassroomPagedList[T any](
 		return failEmptyExit(failEmpty)
 	}
 
-	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), compactClassroomRows(items), columns); err != nil {
+	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), compactRows(items), columns); err != nil {
 		return err
 	}
 	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")

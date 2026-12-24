@@ -2,8 +2,6 @@
 
 Every `gog` command has a generated docs page. The source of truth is the live CLI schema; run `make docs-commands` after changing command names, flags, help text, aliases, or arguments.
 
-Generated pages: 780.
-
 ## Top-level Commands
 
 - [gog admin](gog-admin.md) - Google Workspace Admin (Directory API) - requires domain-wide delegation
@@ -145,6 +143,7 @@ Generated pages: 780.
     - [gog auth keyring](gog-auth-keyring.md) - Configure keyring backend
     - [gog auth list](gog-auth-list.md) - List stored accounts
     - [gog auth manage](gog-auth-manage.md) - Open interactive accounts manager in browser
+    - [gog auth rekey](gog-auth-rekey.md) - Write a verified copy of the file keyring to <outdir> using GOG_KEYRING_NEW_PASSWORD; leave the live keyring untouched
     - [gog auth remove](gog-auth-remove.md) - Remove a stored refresh token
     - [gog auth service-account](gog-auth-service-account.md) - Configure service account (Workspace only; domain-wide delegation)
       - [gog auth service-account set](gog-auth-service-account-set.md) - Store a service account key for impersonation
@@ -192,6 +191,7 @@ Generated pages: 780.
     - [gog calendar events](gog-calendar-events.md) - List events from a calendar or all calendars
     - [gog calendar focus-time](gog-calendar-focus-time.md) - Create a Focus Time block
     - [gog calendar freebusy](gog-calendar-freebusy.md) - Get free/busy
+    - [gog calendar labels](gog-calendar-labels.md) - List a calendar's event labels
     - [gog calendar move](gog-calendar-move.md) - Move an event to another calendar
     - [gog calendar out-of-office](gog-calendar-out-of-office.md) - Create an Out of Office event
     - [gog calendar propose-time](gog-calendar-propose-time.md) - Generate URL to propose a new meeting time (browser-only feature)
@@ -203,9 +203,12 @@ Generated pages: 780.
     - [gog calendar time](gog-calendar-time.md) - Show server time
     - [gog calendar unsubscribe](gog-calendar-unsubscribe.md) - Remove a calendar from your calendar list
     - [gog calendar update](gog-calendar-update.md) - Update an event
+    - [gog calendar update-calendar](gog-calendar-update-calendar.md) - Update calendar-level settings (summary, description, location, timezone)
     - [gog calendar users](gog-calendar-users.md) - List workspace users (use their email as calendar ID)
     - [gog calendar working-location](gog-calendar-working-location.md) - Set working location (home/office/custom)
   - [gog chat](gog-chat.md) - Google Chat
+    - [gog chat attachments](gog-chat-attachments.md) - Message attachments (read-only download)
+      - [gog chat attachments download](gog-chat-attachments-download.md) - Download a message's attachments read-only (spaces.messages.get + media.download)
     - [gog chat dm](gog-chat-dm.md) - Direct messages
       - [gog chat dm send](gog-chat-dm-send.md) - Send a direct message
       - [gog chat dm space](gog-chat-dm-space.md) - Find or create a DM space
@@ -351,6 +354,7 @@ Generated pages: 780.
     - [gog docs delete-tab](gog-docs-delete-tab.md) - Delete a tab from a Google Doc
     - [gog docs edit](gog-docs-edit.md) - Find and replace text in a Google Doc
     - [gog docs export](gog-docs-export.md) - Export a Google Doc (pdf|docx|txt|md|html)
+    - [gog docs fetch](gog-docs-fetch.md) - Fetch a list of Docs into resumable, private JSON snapshots (all tabs)
     - [gog docs find-range](gog-docs-find-range.md) - Find text and print Docs API UTF-16 index ranges
     - [gog docs find-replace](gog-docs-find-replace.md) - Find and replace text. Supports plain text or markdown with images; use --first for a single occurrence.
     - [gog docs footer](gog-docs-footer.md) - List, create, or delete document footers
@@ -369,6 +373,7 @@ Generated pages: 780.
     - [gog docs info](gog-docs-info.md) - Get Google Doc metadata
     - [gog docs insert](gog-docs-insert.md) - Insert text at a specific position
     - [gog docs insert-date-chip](gog-docs-insert-date-chip.md) - Insert a native date smart chip
+    - [gog docs insert-dropdown](gog-docs-insert-dropdown.md) - Insert a native dropdown smart chip from an existing dropdown definition
     - [gog docs insert-file-chip](gog-docs-insert-file-chip.md) - Insert a native Drive file smart chip
     - [gog docs insert-footnote](gog-docs-insert-footnote.md) - Insert and populate a footnote
     - [gog docs insert-horizontal-rule](gog-docs-insert-horizontal-rule.md) - Insert a paragraph-border horizontal rule
@@ -377,6 +382,7 @@ Generated pages: 780.
     - [gog docs insert-person](gog-docs-insert-person.md) - Insert a native person smart chip
     - [gog docs insert-section-break](gog-docs-insert-section-break.md) - Insert a continuous or next-page section break
     - [gog docs insert-table](gog-docs-insert-table.md) - Insert a native table at a specific position (or end-of-doc with --at-end), optionally populated via --values-json
+    - [gog docs list-dropdowns](gog-docs-list-dropdowns.md) - List dropdown definitions and their options
     - [gog docs list-tabs](gog-docs-list-tabs.md) - List all tabs in a Google Doc
     - [gog docs named-range](gog-docs-named-range.md) - Manage named ranges
       - [gog docs named-range create](gog-docs-named-range-create.md) - Create a named range
@@ -392,8 +398,10 @@ Generated pages: 780.
     - [gog docs section-columns](gog-docs-section-columns.md) - Set the column count for a document section
     - [gog docs sed](gog-docs-sed.md) - Regex find/replace (sed-style: s/pattern/replacement/g)
     - [gog docs structure](gog-docs-structure.md) - Show document structure with numbered paragraphs
-    - [gog docs suggestions](gog-docs-suggestions.md) - List pending text suggestions
+    - [gog docs suggestions](gog-docs-suggestions.md) - List and propose pending text suggestions
+      - [gog docs suggestions insert](gog-docs-suggestions-insert.md) - Propose a plain-text insertion as a pending suggestion
       - [gog docs suggestions list](gog-docs-suggestions-list.md) - List pending text insertions and deletions
+    - [gog docs sync](gog-docs-sync.md) - Synchronize a Markdown manifest with explicitly managed document tabs
     - [gog docs table-column](gog-docs-table-column.md) - Insert or delete native table columns
       - [gog docs table-column delete](gog-docs-table-column-delete.md) - Delete a native table column
       - [gog docs table-column insert](gog-docs-table-column-insert.md) - Insert a native table column
@@ -695,6 +703,7 @@ Generated pages: 780.
     - [gog sheets format](gog-sheets-format.md) - Apply cell formatting to a range
     - [gog sheets freeze](gog-sheets-freeze.md) - Freeze rows and columns on a sheet
     - [gog sheets get](gog-sheets-get.md) - Get values from a range
+    - [gog sheets import](gog-sheets-import.md) - Import CSV or TSV into an existing sheet (literal text by default)
     - [gog sheets insert](gog-sheets-insert.md) - Insert empty rows or columns into a sheet
     - [gog sheets links](gog-sheets-links.md) - Get or set cell hyperlinks
       - [gog sheets links get](gog-sheets-links-get.md) - Get cell hyperlinks from a range
@@ -711,6 +720,7 @@ Generated pages: 780.
     - [gog sheets number-format](gog-sheets-number-format.md) - Apply number format to a range
     - [gog sheets raw](gog-sheets-raw.md) - Dump raw Google Sheets API response as JSON (Spreadsheets.Get; lossless; for scripting and LLM consumption)
     - [gog sheets read-format](gog-sheets-read-format.md) - Read cell formatting from a range
+    - [gog sheets reconcile](gog-sheets-reconcile.md) - Preview cell differences, optionally apply literal values and verify them
     - [gog sheets rename-tab](gog-sheets-rename-tab.md) - Rename a tab/sheet in a spreadsheet
     - [gog sheets reorder-tab](gog-sheets-reorder-tab.md) - Move a tab/sheet to a specific 0-based position in the spreadsheet
     - [gog sheets resize-columns](gog-sheets-resize-columns.md) - Resize sheet columns
@@ -725,6 +735,7 @@ Generated pages: 780.
     - [gog sheets unmerge](gog-sheets-unmerge.md) - Unmerge cells in a range
     - [gog sheets update](gog-sheets-update.md) - Update values in a range
     - [gog sheets update-note](gog-sheets-update-note.md) - Set or clear a cell note
+    - [gog sheets upsert](gog-sheets-upsert.md) - Match string keys and update only explicitly selected columns
     - [gog sheets validation](gog-sheets-validation.md) - Manage cell data validation rules
       - [gog sheets validation clear](gog-sheets-validation-clear.md) - Clear data validation rules; fully selected table dropdown columns become text columns
       - [gog sheets validation get](gog-sheets-validation-get.md) - Get data validation rules from a range

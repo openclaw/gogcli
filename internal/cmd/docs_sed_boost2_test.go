@@ -11,10 +11,6 @@ import (
 	"github.com/openclaw/gogcli/internal/docssed"
 )
 
-// =============================================================================
-// processCellExprs coverage
-// =============================================================================
-
 func TestProcessCellExprs_RowOp(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
 	svc, cleanup := newSedTestServer(t, doc)
@@ -100,10 +96,6 @@ func TestProcessCellExprs_TableRef(t *testing.T) {
 	assert.Equal(t, 1, count)
 }
 
-// =============================================================================
-// runManualInner coverage — more paths
-// =============================================================================
-
 func TestRunManualInner_NoMatch(t *testing.T) {
 	doc := buildDoc(para(plain("hello world")))
 	svc, cleanup := newSedTestServer(t, doc)
@@ -115,27 +107,6 @@ func TestRunManualInner_NoMatch(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, 0, count)
 	assert.Nil(t, bulletReqs)
-}
-
-func TestRunManualInner_SimpleReplace(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "hello world\n"}, StartIndex: 1, EndIndex: 13},
-				},
-			}, StartIndex: 1, EndIndex: 13},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	expr := sedExpr{pattern: "hello", replacement: "goodbye"}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
 }
 
 func TestRunManualInnerInvalidPatternFailsBeforeFetch(t *testing.T) {
@@ -171,156 +142,31 @@ func TestFindDocMatches_UTF16Offsets(t *testing.T) {
 	assert.Equal(t, "foo", actions[0].Replacement.Text)
 }
 
-func TestRunManualInner_WithFormatting(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "hello world\n"}, StartIndex: 1, EndIndex: 13},
-				},
-			}, StartIndex: 1, EndIndex: 13},
-		}},
+func TestRunManualInnerReplacements(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+		expr       sedExpr
+		want       int
+	}{
+		{"simple", "hello world", sedExpr{pattern: "hello", replacement: "goodbye"}, 1},
+		{"formatting", "hello world", sedExpr{pattern: "hello", replacement: "**goodbye**"}, 1},
+		{"heading", "Title", sedExpr{pattern: "Title", replacement: "## Section"}, 1},
+		{"image", "LOGO", sedExpr{pattern: "LOGO", replacement: "!(https://example.com/logo.png)"}, 1},
+		{"global", "foo bar foo baz foo", sedExpr{pattern: "foo", replacement: "**qux**", global: true}, 3},
+		{"delete", "remove THIS word", sedExpr{pattern: "THIS "}, 1},
+		{"nth", "aaa bbb aaa ccc aaa", sedExpr{pattern: "aaa", replacement: "XXX", nthMatch: 2, global: true}, 1},
+		{"bullet", "item", sedExpr{pattern: "item", replacement: "- First bullet"}, 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := buildDoc(para(plain(tc.text)))
+			svc, cleanup := newSedTestServer(t, doc)
+			defer cleanup()
+			count, _, err := (&DocsSedCmd{}).runManualInner(t.Context(), svc, doc.DocumentId, tc.expr)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, count)
+		})
 	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	expr := sedExpr{pattern: "hello", replacement: "**goodbye**"}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
 }
-
-func TestRunManualInner_WithHeading(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "Title\n"}, StartIndex: 1, EndIndex: 7},
-				},
-			}, StartIndex: 1, EndIndex: 7},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	expr := sedExpr{pattern: "Title", replacement: "## Section"}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-}
-
-func TestRunManualInner_ImageReplace(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "LOGO\n"}, StartIndex: 1, EndIndex: 6},
-				},
-			}, StartIndex: 1, EndIndex: 6},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	expr := sedExpr{pattern: "LOGO", replacement: "!(https://example.com/logo.png)"}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-}
-
-func TestRunManualInner_GlobalMultiMatch(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "foo bar foo baz foo\n"}, StartIndex: 1, EndIndex: 21},
-				},
-			}, StartIndex: 1, EndIndex: 21},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	expr := sedExpr{pattern: "foo", replacement: "**qux**", global: true}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 3, count)
-}
-
-func TestRunManualInner_DeleteMatch(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "remove THIS word\n"}, StartIndex: 1, EndIndex: 18},
-				},
-			}, StartIndex: 1, EndIndex: 18},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	expr := sedExpr{pattern: "THIS ", replacement: ""}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-}
-
-func TestRunManualInner_NthMatch(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "aaa bbb aaa ccc aaa\n"}, StartIndex: 1, EndIndex: 21},
-				},
-			}, StartIndex: 1, EndIndex: 21},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	expr := sedExpr{pattern: "aaa", replacement: "XXX", nthMatch: 2, global: true}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-}
-
-func TestRunManualInner_BulletList(t *testing.T) {
-	doc := &docs.Document{
-		DocumentId: "test-doc",
-		Body: &docs.Body{Content: []*docs.StructuralElement{
-			{Paragraph: &docs.Paragraph{
-				Elements: []*docs.ParagraphElement{
-					{TextRun: &docs.TextRun{Content: "item\n"}, StartIndex: 1, EndIndex: 6},
-				},
-			}, StartIndex: 1, EndIndex: 6},
-		}},
-	}
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-
-	cmd := &DocsSedCmd{}
-	expr := sedExpr{pattern: "item", replacement: "- First bullet"}
-	count, _, err := cmd.runManualInner(context.Background(), svc, "test-doc", expr)
-	assert.NoError(t, err)
-	assert.Equal(t, 1, count)
-}
-
-// =============================================================================
-// runManual coverage
-// =============================================================================
 
 func TestRunManual_Simple(t *testing.T) {
 	doc := &docs.Document{
@@ -343,10 +189,6 @@ func TestRunManual_Simple(t *testing.T) {
 	err := cmd.runManual(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
-
-// =============================================================================
-// Integration: Run with various expression combos through the top-level
-// =============================================================================
 
 func TestSedIntegration_PositionalAppend(t *testing.T) {
 	doc := &docs.Document{
@@ -473,10 +315,6 @@ func TestSedIntegration_ImagePatternDelete(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// classifyExprForBatch coverage
-// =============================================================================
-
 func TestClassifyExprForBatch_Extended(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -506,10 +344,6 @@ func TestClassifyExprForBatch_Extended(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// Wildcard table cell replace
-// =============================================================================
-
 func TestRunTableCellReplace_WildcardRow(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
 	svc, cleanup := newSedTestServer(t, doc)
@@ -529,10 +363,6 @@ func TestRunTableCellReplace_WildcardRow(t *testing.T) {
 	assert.NoError(t, err)
 }
 
-// =============================================================================
-// fetchDoc coverage
-// =============================================================================
-
 func TestFetchDoc(t *testing.T) {
 	doc := buildDoc(para(plain("hello")))
 	svc, cleanup := newSedTestServer(t, doc)
@@ -544,10 +374,6 @@ func TestFetchDoc(t *testing.T) {
 	assert.NotNil(t, docsSvc)
 	assert.NotNil(t, gotDoc)
 }
-
-// =============================================================================
-// runInsertAroundMatch — more branches (insert before, with image)
-// =============================================================================
 
 func TestRunInsertAroundMatch_InsertWithFormatting(t *testing.T) {
 	doc := &docs.Document{
@@ -568,8 +394,8 @@ func TestRunInsertAroundMatch_InsertWithFormatting(t *testing.T) {
 	u := sedTestUI()
 
 	// Test insert with bold formatting
-	expr, _ := parseAICommand("i/target/**bold text**/", 'i')
-	err := cmd.runInsertCommand(ctx, u, "", "test-doc", expr)
+	expr := mustParseSedCommand(t, "i/target/**bold text**/")
+	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
 
@@ -590,14 +416,10 @@ func TestRunInsertAroundMatch_AppendWithTable(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, _ := parseAICommand("a/target/|2x3|/", 'a')
-	err := cmd.runAppendCommand(ctx, u, "", "test-doc", expr)
+	expr := mustParseSedCommand(t, "a/target/|2x3|/")
+	err := cmd.runSingle(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
-
-// =============================================================================
-// runTableMerge coverage
-// =============================================================================
 
 func TestRunTableMerge(t *testing.T) {
 	doc := buildDocWithTable("", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
@@ -614,27 +436,6 @@ func TestRunTableMerge(t *testing.T) {
 	err := cmd.runTableMerge(ctx, u, "", "test-doc-id", expr)
 	assert.NoError(t, err)
 }
-
-// =============================================================================
-// Table ops: replacement with pipe-table content
-// =============================================================================
-
-func TestRunTableOp_NegativeIndex(t *testing.T) {
-	doc := buildDocWithTable("", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
-	svc, cleanup := newSedTestServer(t, doc)
-	defer cleanup()
-	ctx := mockDocsContext(t, svc)
-
-	cmd := &DocsSedCmd{}
-	u := sedTestUI()
-	expr := sedExpr{tableRef: -1, replacement: ""}
-	err := cmd.runTableOp(ctx, u, "", "test-doc-id", expr)
-	assert.NoError(t, err)
-}
-
-// =============================================================================
-// runDeleteCommand — more paths
-// =============================================================================
 
 func TestRunDeleteCommand_GlobalFlag(t *testing.T) {
 	doc := &docs.Document{
@@ -664,17 +465,13 @@ func TestRunDeleteCommand_GlobalFlag(t *testing.T) {
 
 	cmd := &DocsSedCmd{}
 	u := sedTestUI()
-	expr, err := parseDCommand("d/match/")
+	expr, err := parseFullExpr("d/match/")
 	require.NoError(t, err)
 	expr.global = true
 
 	err = cmd.runDeleteCommand(ctx, u, "", "test-doc", expr)
 	assert.NoError(t, err)
 }
-
-// =============================================================================
-// Integration: batch with cell + native mixed
-// =============================================================================
 
 func TestSedIntegration_BatchMixedCellAndNative(t *testing.T) {
 	doc := buildDocWithTable("hello world", 2, 2, [][]string{{"a", "b"}, {"c", "d"}}, "")
@@ -697,10 +494,6 @@ func TestSedIntegration_BatchMixedCellAndNative(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotEmpty(t, captured)
 }
-
-// =============================================================================
-// helpers coverage — buildTextStyleRequests branches
-// =============================================================================
 
 func TestBuildTextStyleRequests_AllFormats(t *testing.T) {
 	tests := []struct {
@@ -751,10 +544,6 @@ func TestBuildParagraphStyleRequests_AllFormats(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// parseSedExpr — more edge cases for coverage
-// =============================================================================
-
 func TestParseSedExpr_CellRefWithPattern(t *testing.T) {
 	expr, err := parseFullExpr("s/|1|A1:hello/world/")
 	require.NoError(t, err)
@@ -773,10 +562,6 @@ func TestParseSedExpr_TableRef(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, expr.tableRef)
 }
-
-// =============================================================================
-// canBatchCell
-// =============================================================================
 
 func TestCanBatchCell_MoreCases(t *testing.T) {
 	tests := []struct {
@@ -822,10 +607,6 @@ func TestCanBatchCell_MoreCases(t *testing.T) {
 	}
 }
 
-// =============================================================================
-// findDocActions coverage — multiple paragraphs, table content
-// =============================================================================
-
 func TestFindDocMatches_AcrossElements(t *testing.T) {
 	doc := buildDoc(
 		para(bold("Hello "), plain("world")),
@@ -846,16 +627,6 @@ func TestFindDocMatches_InTable(t *testing.T) {
 	actions := findDocActions(doc, planner)
 	assert.Equal(t, 1, len(actions))
 }
-
-// =============================================================================
-// classifyMatch coverage
-// =============================================================================
-
-// classifyMatch is tested indirectly through runManualInner tests above.
-
-// =============================================================================
-// Integration tests for RunBatch with image expressions
-// =============================================================================
 
 func TestSedIntegration_BatchWithImageReplacement(t *testing.T) {
 	doc := buildDoc(para(plain("LOGO here and text")))

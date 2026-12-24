@@ -23,7 +23,7 @@ gog forms (form) questions add (create,new) --title=STRING <formId> [flags]
 | `--batch` | `string` |  | Queue requests in a Forms batch instead of submitting |
 | `--client` | `string` |  | OAuth client name (selects stored credentials + token bucket) |
 | `--color` | `string` | auto | Color output: auto\|always\|never |
-| `--correct` | `[]string` |  | Correct answer value for quiz grading (repeat for multiple accepted/checkbox answers) |
+| `--correct` | `[]string` |  | Correct answer value for quiz grading (repeat for multiple accepted/checkbox answers; commas are preserved) |
 | `--description` | `string` |  | Question description/help text |
 | `--disable-commands` | `string` |  | Comma-separated list of disabled commands; dot paths allowed |
 | `-n`<br>`--dry-run`<br>`--dryrun`<br>`--noop`<br>`--preview` | `bool` |  | Do not make changes; print intended actions and exit successfully |
@@ -39,7 +39,7 @@ gog forms (form) questions add (create,new) --title=STRING <formId> [flags]
 | `--index` | `int` | -1 | Position to insert (0-based, default append) |
 | `-j`<br>`--json`<br>`--machine` | `bool` | false | Output JSON to stdout (best for scripting) |
 | `--no-input`<br>`--non-interactive`<br>`--noninteractive` | `bool` |  | Never prompt; fail instead (useful for CI) |
-| `-o`<br>`--option` | `[]string` |  | Choice options (for radio/checkbox/dropdown, repeat for each) |
+| `-o`<br>`--option` | `[]string` |  | Choice option (for radio/checkbox/dropdown; repeat for each; commas are preserved) |
 | `-p`<br>`--plain`<br>`--tsv` | `bool` | false | Output stable, parseable text to stdout (TSV; no colors) |
 | `--points` | `int` |  | Positive quiz points for the question when --correct is set |
 | `--quota-project` | `string` |  | Google Cloud project to bill for API usage (sent as X-Goog-User-Project; some APIs require it with --access-token or ADC) |

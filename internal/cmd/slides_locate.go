@@ -54,11 +54,7 @@ func (c *SlidesLocateCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return usage("--occurrence must be > 0")
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := slidesService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}
@@ -258,11 +254,7 @@ func slidesTextSegments(content *slides.TextContent) []slidesTextSegment {
 		boundaries[byteOffset] = apiIndex
 		for _, r := range runContent {
 			text.WriteRune(r)
-			if r > 0xffff {
-				apiIndex += int64(len(utf16.Encode([]rune{r})))
-			} else {
-				apiIndex++
-			}
+			apiIndex += int64(utf16.RuneLen(r))
 			boundaries[text.Len()] = apiIndex
 		}
 		lastEnd = element.EndIndex

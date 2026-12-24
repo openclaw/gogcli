@@ -87,16 +87,7 @@ func (c *CalendarUsersCmd) Run(ctx context.Context, flags *RootFlags) error {
 				Name:  primaryName(p),
 			})
 		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"users":         items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "users", items, nextPageToken, c.FailEmpty)
 	}
 
 	if len(peopleList) == 0 {

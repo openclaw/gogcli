@@ -31,72 +31,39 @@ func resolveRecurringSeriesID(ctx context.Context, svc *calendar.Service, calend
 	return "", fmt.Errorf("event %s is not a recurring event", eventID)
 }
 
-func resolveRecurringParentEvent(ctx context.Context, svc *calendar.Service, calendarID, eventID string) (string, []string, error) {
-	eventID = strings.TrimSpace(eventID)
-	if eventID == "" {
-		return "", nil, fmt.Errorf("event ID required")
-	}
-
-	parentID, err := resolveRecurringSeriesID(ctx, svc, calendarID, eventID)
-	if err != nil {
-		return "", nil, err
-	}
-	parent, err := svc.Events.Get(calendarID, parentID).Context(ctx).Do()
-	if err != nil {
-		return "", nil, err
-	}
-	if len(parent.Recurrence) == 0 {
-		return "", nil, fmt.Errorf("event %s is not a recurring event", eventID)
-	}
-	if resolvedID := strings.TrimSpace(parent.Id); resolvedID != "" {
-		parentID = resolvedID
-	}
-	return parentID, parent.Recurrence, nil
-}
-
-func resolveRecurringInstanceID(ctx context.Context, svc *calendar.Service, calendarID, recurringEventID, originalStart string) (string, error) {
-	originalStart = strings.TrimSpace(originalStart)
-	if originalStart == "" {
-		return "", fmt.Errorf("original start time required")
-	}
-
-	timeMin, timeMax, err := originalStartRange(originalStart)
+func resolveRecurringInstanceID(ctx context.Context, svc *calendar.Service, calendarID, seriesID, originalStart string) (string, error) {
+	instance, err := recurringInstance(ctx, svc, calendarID, seriesID, originalStart, false)
 	if err != nil {
 		return "", err
 	}
+	return instance.Id, nil
+}
 
-	call := svc.Events.Instances(calendarID, recurringEventID).
-		ShowDeleted(false).
-		TimeMin(timeMin).
-		TimeMax(timeMax)
-
+func recurringInstance(ctx context.Context, svc *calendar.Service, calendarID, seriesID, originalStart string, includeCancelled bool) (*calendar.Event, error) {
+	originalStart = strings.TrimSpace(originalStart)
+	if _, _, err := originalStartRange(originalStart); err != nil {
+		return nil, err
+	}
+	call := svc.Events.Instances(calendarID, seriesID).ShowDeleted(includeCancelled).OriginalStart(originalStart)
 	var guard pageTokenGuard
-	pageToken := ""
-	for {
-		if err := guard.check(pageToken); err != nil {
-			return "", err
+	for page := ""; ; {
+		if err := guard.check(page); err != nil {
+			return nil, err
 		}
-		resp, err := call.Context(ctx).Do()
+		resp, err := call.PageToken(page).Context(ctx).Do()
 		if err != nil {
-			return "", err
+			return nil, err
 		}
 		for _, item := range resp.Items {
-			if matchesOriginalStart(item, originalStart) {
-				return item.Id, nil
+			if matchesOriginalStart(item, originalStart) && item.Id != "" && (includeCancelled || item.Status != "cancelled") {
+				return item, nil
 			}
 		}
-		if resp.NextPageToken == "" {
-			break
+		page = resp.NextPageToken
+		if page == "" {
+			return nil, fmt.Errorf("no instance found for original start %q", originalStart)
 		}
-		pageToken = resp.NextPageToken
-		call = svc.Events.Instances(calendarID, recurringEventID).
-			ShowDeleted(false).
-			TimeMin(timeMin).
-			TimeMax(timeMax).
-			PageToken(resp.NextPageToken)
 	}
-
-	return "", fmt.Errorf("no instance found for original start %q", originalStart)
 }
 
 func matchesOriginalStart(event *calendar.Event, originalStart string) bool {
@@ -104,17 +71,25 @@ func matchesOriginalStart(event *calendar.Event, originalStart string) bool {
 		return false
 	}
 	originalStart = strings.TrimSpace(originalStart)
-	if event.OriginalStartTime != nil {
-		if event.OriginalStartTime.DateTime == originalStart || event.OriginalStartTime.Date == originalStart {
-			return true
-		}
+	slot := event.OriginalStartTime
+	if slot == nil || slot.DateTime == "" && slot.Date == "" {
+		slot = event.Start
 	}
-	if event.Start != nil {
-		if event.Start.DateTime == originalStart || event.Start.Date == originalStart {
-			return true
-		}
+	if slot == nil || originalStart == "" {
+		return false
 	}
-	return false
+	if slot.Date != "" {
+		return slot.Date == originalStart
+	}
+	if slot.DateTime == originalStart {
+		return true
+	}
+	want, err := time.Parse(time.RFC3339Nano, originalStart)
+	if err != nil {
+		return false
+	}
+	got, err := time.Parse(time.RFC3339Nano, slot.DateTime)
+	return err == nil && got.Equal(want)
 }
 
 func originalStartRange(originalStart string) (string, string, error) {

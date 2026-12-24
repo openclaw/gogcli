@@ -1,13 +1,12 @@
-# SEDMAT v9 — Table Cell Operations
-# ===================================
-# Run AFTER v9_test.sed. Tables are numbered in document order:
+# SEDMAT v10 — Table Cell Operations
+# Run AFTER v10_test.sed. Tables are numbered in document order:
 #   Table 1: 3x2 pipe table (Col A/Col B)
 #   Table 2: 4x3 pipe table (Feature/Status/Notes)
 #   Table 3: 3x4 explicit empty table
 #   Table 4: 4x3 merge test table
 #   Table 5: 3x3 cell ops table
 #
-# Usage: gog docs sed <docId> -a <acct> -f testdata/v9_table_ops.sed
+# Usage: gog docs sed <docId> -a <acct> -f testdata/v10_table_ops.sed
 
 # ============================================================
 # TABLE 3: Fill cells + append row + append column

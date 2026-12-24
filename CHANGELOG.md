@@ -1,14 +1,238 @@
 # Changelog
 
-## 0.45.1 - Unreleased
+## 0.51.1 - Unreleased
 
 - Auth: add operation-specific policy and scope diagnostics with opt-in metadata probes that never execute the requested write. Recognize Drive read-only grants for Docs and Sheets reads. ([#1234](https://github.com/openclaw/gogcli/pull/1234)) — thanks @ryo-touch.
 
-- CI: use macOS 27 runners for Darwin checks and release preflight while enforcing the macOS 15.0 deployment target.
-- Dependencies: update Vitest and Cloudflare Workers types within the worker’s 24-hour release cooldown.
-- Gmail: add `--note-html` and `--note-html-file` to forwards and preserve plain-note line breaks in HTML output. (#1215) — thanks @malob.
+## 0.51.0 - 2026-12-23
 
+**Highlights:** In v0.5.0 through v0.50.1, editing “this and future events” in a recurring Calendar series (`gog calendar update --scope future`) could delete the edited event and every later event. This release fixes the bug. Updating won’t restore events already lost. Automatic reauthorization now preserves read-only and file-scoped access.
+
+**Before you update:** `gog gmail watch serve --verify-oidc` now requires both `--oidc-email` and `--oidc-audience`. Without both flags, the server won’t start.
+
+```bash
+gog gmail watch serve --verify-oidc \
+  --oidc-email push@project.iam.gserviceaccount.com \
+  --oidc-audience https://mail.example.com/gmail-pubsub
+```
+
+### New in Sheets: `import`, `upsert` and `reconcile`
+
+- Sheets: import CSV and TSV as literal values into bounded ranges, optionally matching headers to preserve other columns. (#1229) Thanks @ryo-touch.
+- Sheets: preview keyed upserts and apply only selected columns after checking for changes and generated results. (#1230) Thanks @ryo-touch.
+- Sheets: preview, apply and verify value differences with formula-aware conflict and clear checks. (#1231) Thanks @ryo-touch.
+
+### More new features
+
+- Docs: save resumable, private JSON snapshots of document lists, including nested tabs. (#1232) Thanks @ryo-touch.
+- Docs: preview and sync Markdown into managed tabs with persistent ID bindings and remote-edit checks. (#1233) Thanks @ryo-touch.
+- Docs: propose plain-text insertions at a pinned revision and preview pending suggestions. (#1355) Thanks @MuncleUscles.
+- Chat: list attachment metadata and download uploads with collision checks and safe output names. (#1320) Thanks @voska.
+- Gmail: preview batch label changes by query with a required message limit and verify the selected IDs before applying. (#1199) Thanks @carlosprados.
+- Drive: return available revision and checksum fields from the guarded upload response with `--include-committed-revision`. (#1345, #1346) Thanks @nomadonwheels196.
+
+### Fixes
+
+- Calendar: keep later occurrences when editing this and future events. Preserve the remaining count, timezone and exceptions, and shorten a series in one request when deleting.
+- Calendar: match recurring updates and deletions by the original instant across different UTC offsets. (#1391) Thanks @kvnloo.
+- Calendar: clear incompatible time fields when switching between timed and all-day events. (#1348, #1349) Thanks @finn-atlas.
+- Auth: preserve read-only and file-scoped grants during automatic reauthorization.
+- Gmail: require the push service account and audience with `watch serve --verify-oidc`.
+- Auth: `gog auth add` asks Google to show the account chooser for the requested email in browser, manual, and remote sign-ins, and explains how to retry if you choose a different account. (#1431)
+- Gmail: split `batch modify` into requests of at most 1,000 IDs and report partial progress if a later request fails. (#1209) Thanks @i098.
+- Gmail: accept web view links and bare view identifiers for the corresponding thread or message. (#1327) Thanks @srnnkls.
+- Gmail: allow quoted draft creation and updates to replace missing inline images with visible placeholders and warnings. (#1342) Thanks @pedro-pscunha.
+- Gmail and Chat: keep message headers and table cells on one line and preserve body layout in text output.
+- CLI: match both Gmail settings command spellings in runtime command lists.
+
+## 0.50.1 - 2026-12-22
+
+**Highlights:** An empty `--account` could permanently delete a Drive file under the default account with `--force --permanent`. This safety fix stops the command before account selection. `gmail search --newest` also rejects incomplete cursors and stops on repeated page tokens.
+
+The `--force --permanent` combination was affected from v0.11.0 through v0.50.0. Earlier releases deleted files permanently without `--permanent`. An empty `--account` could fall back to `GOG_ACCOUNT` as early as v0.1.0 or to a saved default account starting in v0.5.3.
+
+**For scripts:** To use a default, omit the option instead of passing an empty value. If a specific account is required, stop the script when the account is blank. Missing, empty and whitespace-only values now exit with code 2 unless the command explicitly accepts them. See the [automation guide](https://github.com/openclaw/gogcli/blob/v0.50.1/docs/automation.md) for the rule and each command’s `--help` or [command reference](https://github.com/openclaw/gogcli/tree/v0.50.1/docs/commands) for fields you can still clear. For example, `gog tasks update LIST TASK --notes ''` clears the notes.
+
+- CLI: reject blank options and targets before running commands. An empty `--account` could permanently delete a Drive file under the default account. Help takes precedence over malformed arguments, including in the safety profile build helper. Options accept negative numbers and dash-leading text with a space. (#1428)
+- Gmail: reject incomplete `search --newest` cursors before fetching mail and stop when a scan encounters a repeated message page token.
+- Backup: reduce memory use when formatting large JSONL shards with `backup cat --pretty`.
+- Docs: rewrite the README around real example output, reorganize the documentation site with every guide in the menu, and move the OAuth service table to its own page. Maintainer notes and generator markers no longer appear on published pages.
+- Docs: show the full Homebrew install command on narrow phones. (#1427)
+- Development: update Wrangler and Vite for tracking worker checks. (#1424)
+- Wait seven days before Dependabot proposes new Go module and GitHub Actions versions.
+- Development: use the small AWS Crabbox class and automatic root disk sizing for routine checks.
+
+## 0.50.0 - 2026-12-21
+
+**Highlights:** Prevent duplicate Gmail sends after server errors, request mailbox access without settings permissions, and sort Chat spaces by recent activity. This release also includes Go and Node.js security fixes.
+
+- Gmail: stop `send`, `reply`, `forward`, `drafts send`, `drafts create`/`reply`/`forward`, `import`, and `api call` on the matching Gmail methods from replaying the whole request after a Gmail server error (5xx), which could deliver the same email twice or leave a duplicate draft; rate-limit and auth retries, and resumable-upload chunk recovery, are unchanged. (#1383, #1384) Thanks @thomaswillner.
+- Auth: request Gmail mailbox modification without settings scopes with `--gmail-scope modify`, including on reauthorization and service accounts. (#1390) Thanks @ellingtonsp.
+- Chat: show `lastActiveTime` when available and sort spaces newest first with `chat spaces list --all --sort recent`. (#1379) Thanks @Atcold.
+- Gmail and Chat: keep commas in attachment paths for sends and Gmail draft changes. Repeat `--attach` once per file instead of using comma lists. Empty values preserve existing draft attachments. (#1388) Thanks @remote-controlled-man.
+- Chat: add stable `senderName` and `senderType` identifiers to message and thread JSON, so scripts can distinguish senders independently of display names. (#1373) Thanks @speedxy.
+- Sheets: quote whole-tab A1 references to distinguish tab titles from cells and named ranges. (#1389) Thanks @remote-controlled-man.
+- Contacts: prefer an exact match on any email address over an earlier prefix match in `contacts get`. (#1393) Thanks @remote-controlled-man.
+- Forms: keep commas inside repeated `forms add-question --option` and `--correct` values, so choices like "Yes, no problem" are no longer split into separate options. (#1372) Thanks @giuseppebisemi.
+- Chat: upload `.md` files as `text/markdown` while keeping content detection for other attachments. (#1394) Thanks @Mathuv.
+- Docs: accept all-image selectors such as `!(*)` in `docs sed --dry-run` while still reporting malformed text patterns.
+- Search Console: normalize deprecated `searchType` inputs to `type` without sending both fields, and preserve the API's `scope` in JSON requests. (#1385) Thanks @adameq.
+- Dependencies: refresh Google and MCP clients, networking and telemetry libraries, Go build tooling, and tracking-worker tooling and security overrides; retain the Go 1.26 minimum and worker's 24-hour release cooldown. Build with Go 1.27.5 and test the minimum series with Go 1.26.12.
+- Dependencies: update Google clients, MCP, Markdown parsing, tracking worker tooling, and CI actions while keeping Go 1.26 support and the worker’s 24-hour release cooldown.
+- CI: use Node 26.15.1 for tracking worker checks and the documentation build to pick up the JSON.parse security fix (#1392). Thanks @joshavant.
+- CI: finish the Pages build/upload job before starting deployment, avoiding intermittent missing-artifact failures in the same-job workflow.
+
+## 0.49.0 - 2026-12-09
+
+**Highlights:** Sort Gmail searches by newest matching messages, download Drive files through bounded MCP artifacts, and use Calendar labels and Docs dropdowns, with auth recovery improvements and tracking-worker security updates.
+
+- Gmail: add opt-in `search --newest` ordering by matching messages, with cross-page thread deduplication and matching-message dates. (#1211) Thanks @Username2481632.
+- MCP: add explicitly selected Drive downloads and exports with server-owned paths, byte limits, expiry, and artifact receipts. (#1275) Thanks @pkyIntelligence.
+- Calendar: list event labels and assign or clear them on events with `--label`, preserving other event fields. (#1363) Thanks @victorcheeney.
+- Docs: list dropdown definitions and insert a selected option from an existing definition, with tab and batch support. (#1351) Thanks @lmjabreu.
+- Auth: add `auth add --no-include-granted-scopes` to recover consent flows that hang when Google merges prior grants; remote exchange guidance preserves the option. (#1334) Thanks @ericlu-sys.
+- Auth: add opt-in `auth setup --personal` guidance for Google Cloud single-account Desktop OAuth clients. (#1360) Thanks @woodmanlegion.
+- Contacts: accept repeated `--phone` and `--email` values on create/update; updates replace the full list and a single empty value clears it. (#1291) Thanks @dericknwq.
+- Auth: persist explicit Gmail scope presets for service accounts and validate them against a supplied DWD scope list before saving. (#1204) Thanks @eduard-k.
+- Gmail: preserve byte offsets when parsing malformed Content-Type headers, preventing incorrect charset decoding and panics. (#1356) Thanks @aminbaa.
+- Gmail: isolate quoted HTML document bodies in replies and forwards; preserve body-level inline presentation while omitting global stylesheets that could restyle the new message. (#1350) Thanks @KLIEBHAN.
+- Docs: clear inherited terminal-paragraph lists before Markdown replacement, and include the last paragraph in whole-segment `format --no-bullets`. (#1333) Thanks @alexnayko.
+- Build: refresh the tracking worker security overrides, Node/pnpm pins, and Dockerfile frontend without changing the Go minimum. (#1344)
+- Docs: explain in the README that Google's Workspace AI Tools Addendum requires agent-driven tools to use Google's MCP servers instead of the REST APIs from February 1, 2027, why gog cannot be maintained under those rules, and what changes for people who drive gog from an agent. (#1361)
+
+## 0.48.3 - 2026-12-05
+
+**Highlights:** Recover missing service-account keys with clearer instructions, with updated encryption and Google API clients.
+
+- When a service-account key is missing from the keyring, `gog auth service-account status` now shows how to restore it with `gog auth service-account set <email> --key <service-account.json> --keyring`. (#1352) Thanks @mvanhorn.
+- Dependencies: update the Go encryption, JOSE, MCP, and Google clients while preserving the Go 1.26 source minimum and existing X25519 backup key format.
+- Use the shared Crabbox skill for maintainer proof instead of a vendored workflow copy; document installation and preserve repository approval rules. (#1362)
+
+## 0.48.2 - 2026-11-28
+
+**Highlights:** Large Gmail searches now wait out Google's per-minute quota instead of failing, and automatic reauthorization no longer stalls at a Google Ads passkey prompt.
+
+- Reliability: concurrent Google API requests share one rate-limit pause (at most 8s without `Retry-After`) and give up after 12 rate-limit responses or a 2-minute budget instead of six retries, so large Gmail searches no longer fail when one request runs out of retries. (#1357)
+- Auth: automatic reauthorization no longer replays a stored Google Ads (`adwords`) grant unless the failing command needs Ads, so an old Ads grant cannot trigger Google's passkey gate; restore it with `gog auth add <email> --services user,ads`. (#1353)
+- Dependencies: refresh the MCP and Google API clients, networking libraries, and tracking-worker tooling while preserving the Go 1.26 minimum, 24-hour worker cooldown, and security overrides. (#1343)
+
+## 0.48.1 - 2026-11-15
+
+**Highlights:** Safer Gmail replies exclude every send-as alias, Calendar queries and recurring updates handle edge cases correctly, and Go security updates address GO-2026-6859.
+
+- Security: build with Go 1.27.4 and test the minimum series on Go 1.26.11 to address GO-2026-6859, preserving the Go 1.26.0 source minimum.
+- Dependencies: refresh Google clients, networking libraries, and tracking-worker tools while retaining the 24-hour worker cooldown and security overrides.
+
+- Calendar: reject empty or inverted RFC3339 free/busy windows, resolve calendar names containing `@` consistently, and reject malformed nonblank attendee clears. (#1328, #1329, #1330) — thanks @privatenumber and @pkyIntelligence.
+- Calendar: read search and team event pages up to `--max`, truncate the parent series for future-instance updates, and warn about unavailable free/busy calendars with stable row ordering. (#1311, #1317, #1322) — thanks @saariuslystoned.
+- Gmail: exclude all send-as aliases from reply-all and default auto-replies; stop default auto-replies when alias discovery fails, and preserve Cc-only reply-all recipients. (#1318, #1325) — thanks @saariuslystoned.
+- Gmail: forward HTML-only originals in the plain-text part and read every watch history page before advancing the cursor. (#1312, #1321) — thanks @saariuslystoned.
+- Sheets: preserve numeric JSON tokens in append requests and keep multiline cells on one line in text output. (#1316, #1331) — thanks @saariuslystoned and @pkyIntelligence.
+- Output: return empty arrays for Drive labels, Drive/Docs comments, and Sheets notes and links, including `--results-only`. (#1314, #1326) — thanks @saariuslystoned.
+- Drive: accept commas in label field flags and download or export a shortcut's target. (#1315, #1319) — thanks @saariuslystoned.
+- Tasks: send explicit empty titles and notes when clearing them, and reject an empty status. (#1313) — thanks @saariuslystoned.
+- Contacts: document and apply Google's 30-result search ceiling, warning when a larger limit is requested. (#1323) — thanks @saariuslystoned.
+- AdSense: show report warnings and truncation hints on stderr in table output. (#1324) — thanks @saariuslystoned.
+- Sites: preserve requested false booleans in site metadata JSON. (#1308) — thanks @SebTardif.
+- Agent skills: describe when to use each service and distinguish overlapping workflows; explain browser consent without requiring an unshipped skill. (#1335) — thanks @henkisdabro.
+
+- Docs: use placeholder accounts in Gmail auto-reply, Drive audit, and live-testing examples. (#1332) — thanks @vyctorbrzezowski.
+
+## 0.48.0 - 2026-11-05
+
+**Highlights:** New backups stay local until you configure a remote; existing configurations keep working. Store service-account keys in the keyring, search Gmail IDs efficiently, and use environment-backed watch tokens, with Calendar fixes and security dependency updates.
+
+The backup changes in #1303 and #1304 preserve existing saved remotes and Git origins. Gmail attachment behavior after delivery (#1300) is contributor-reported; local MIME regression tests pass. Automatic reauthorization (#1278) has synthetic regression coverage but was not tested with a live consent flow.
+
+- Backup: keep new backups local until a remote is configured; preserve saved remotes and existing Git origins, and explain local-only operation. (#1287) — thanks @NasAndNora.
+
+- Backup: allow a locally initialized backup to acquire its first configured remote without replacing an existing origin. (#1287) — thanks @NasAndNora.
+
+- Auth: add optional `auth service-account set --keyring` storage with migration back to files, isolated configuration references, and cleanup on rotation or unset; existing key files remain supported. (#1294) — thanks @tommyjoseph.
+
+- Gmail: give every outgoing attachment a unique, stable `X-Attachment-Id`, including duplicate files, while preserving inline Content-ID references. (#1299, #1300) — thanks @zupolgec.
+
+- Auth: retain the command runtime and OAuth client dependencies during automatic reauthorization, preserving cancellation and the stored service/scope grant. (#1277, #1278) — thanks @TheAngryPit.
+
+- Calendar: reject empty or inverted time windows before querying, keep successful historical search ranges unchanged, and extend far-future searches from their explicit start. (#1280, #1298) — thanks @remote-controlled-man and @privatenumber.
+
+- Gmail: treat a whitespace-only `text/plain` part as missing when choosing a message body, so `gmail get`, `gmail thread get` and `--sanitize-content` output fall back to the HTML part instead of returning an empty body (seen in Meetup notifications). (#1279) — thanks @Flamefork.
+
+- Release: require SSH-signed annotated tags authorized by the committed signer policy before builds and publication; preserve tagless dry runs.
+
+- CI: run CodeQL weekly and on pull requests or manual dispatch, retaining Actions, Go, and JavaScript analysis without duplicate scans on every main push.
+
+- Dependencies: refresh MCP, Google API/gRPC and networking libraries plus tracking-worker tooling; retain the documented Go minimum, patched build toolchain, release cooldown, and security overrides. (#1274)
+
+- Dependencies: refresh Google clients, MCP, Kong, Markdown/YAML libraries, and tracking-worker tools; update the workerd security pin while retaining Go 1.26, the patched build toolchain, and the 24-hour worker cooldown. (#1302)
+
+- Gmail: add `--ids-only` to `gmail messages search` and `gmail search` to return IDs from the list call without one detail request per result, for bulk jobs that pipe into `gmail batch modify`. (#1257) — thanks @jatinbansal1998.
+
+- Gmail: add `watch serve --token-env` and `--hook-token-env` to read tokens from named environment variables, preserving literal flags and stored-hook defaults. (#1292) — thanks @mmaps.
+
+- Google APIs: raise the rate-limit retry budget from three to six backoffs (63s to just under 94.5s in total) so per-minute quotas such as Gmail's "Units per minute per user" can refill before a command fails. (#1257) — thanks @jatinbansal1998.
+
+- Calendar: honor explicitly empty event summaries, locations, and attendee lists in update requests, while preserving omitted fields. (#1268) — thanks @pkyIntelligence.
+
+- Calendar: accept `primary` and unlisted email-like IDs in `--cal` and `--calendars` while retaining named-calendar resolution. (#1283, #1297) — thanks @goutamadwant.
+
+- Calendar: reject a single page token across multiple calendars before fetching events; retain single-calendar continuation and `--all-pages`. (#1281, #1285) — thanks @goutamadwant.
+
+- Calendar: sort all-day events in their calendar timezone, including partial responses and display-timezone overrides. (#1284, #1286) — thanks @goutamadwant.
+
+- Calendar: include camelCase `calendarId` on multi-calendar JSON events while retaining the existing `CalendarID` key for scripts. (#1282, #1290) — thanks @i098.
+
+- MCP: add optional `page` continuation tokens to `gmail_search` and `calendar_events`, preserving bounded reads and existing CLI pagination. (#1269, #1270) — thanks @pkyIntelligence.
+
+- Docs: preserve API 404 causes so missing documents exit with the documented `not_found` code 5 while keeping the existing error message. (#1288, #1289) — thanks @HardMax71.
+
+## 0.47.1 - 2026-10-26
+
+**Highlights:** Preserve Gmail text direction and narrowed Calendar grants, fix headless Linux authentication, and reject compromised certificates in the tracking worker.
+
+- Gmail: give the author's own text its direction in HTML (`dir="auto"` on each line of converted plain text, once around given HTML, and on the signature) so right-to-left text reads correctly and English keeps its direction when a right-to-left reply quotes it; whole HTML documents go in as given. (#1255) — thanks @malob.
+
+- Auth: use the encrypted file backend on headless Linux when D-Bus is explicitly disabled, instead of falling through to an uninitialized password store. (#1258) — thanks @pkyIntelligence.
+
+- Auth: preserve Calendar read-only scope selections during automatic reauthorization instead of requesting previously granted broader access. (#1259) — thanks @pkyIntelligence.
+
+- Security: update the tracking worker's workerd runtime to reject compromised eMudhra certificate chains. (#1264) — thanks @joshavant.
+
+- Dependencies: update Google IAM, GAX, enterprise certificate support, Workers types, Wrangler, and oxlint-tsgolint while retaining Go 1.26 and the tracking worker’s 24-hour release cooldown.
+
+## 0.47.0 - 2026-10-23
+
+**Highlights:** Opt-in HTML Gmail bodies, selected search headers, and calendar settings updates, with OAuth error redaction and certificate trust fixes.
+
+- Gmail: add opt-in `--html-from-text` (or `GOG_GMAIL_HTML_FROM_TEXT`) to generate an escaped HTML alternative for plain send, reply, and draft bodies; preserve plain-text defaults and explicit HTML. (#1251) — thanks @mathieu-ships.
+- Gmail: expose up to 50 selected headers in message-search JSON and MCP with `--headers`, reusing existing reads and preserving sanitization and untrusted-content wrapping. (#1190, #1249) — thanks @obokaman-com.
+- Calendar: add `update-calendar` to inspect or patch calendar-level names, descriptions, locations, and timezones, with field validation, offline previews, and explicit optional-field clearing. (#1245) — thanks @sorenisanerd.
+- Auth: omit OAuth provider descriptions, URLs, and response bodies from command errors, per-item results, backup diagnostics, health checks, and watch/verbose logs; retain fixed recovery guidance, authentication exit codes, and both Calendar/Zoom rollback causes. (#1243) — thanks @pkyIntelligence.
+- Security: upgrade Alpine's default CA packages in Docker image build and runtime stages to reject the compromised eMudhra certificate chains. (#1244) — thanks @joshavant.
+- Auth: make Google Ads (`ads`) an explicit opt-in instead of part of the default `user`/`all-user` set; Google can gate the Ads scope behind mandatory passkey enrollment, which blocked ordinary reauth. Request it with `--services user,ads`.
+- Dependencies: update Pub/Sub, Google API and x/tools plus Cloudflare Workers types and Wrangler; retain Go 1.26 and the tracking worker’s 24-hour release cooldown.
+- Gmail: retry 403 rate limits with the existing bounded backoff and stop remaining detail fetches when a search fails; preserve error bodies and open the watch circuit on 403 rate limits. (#1241, #1242) — thanks @xyrolle.
+- Gmail: leave quoted search operators to Gmail instead of silently narrowing results with label filters. (#1247) — thanks @SebTardif.
+- Gmail: include nonempty Cc and Bcc headers in thread text output. (#1248) — thanks @alexpriest.
+- Gmail: preserve the direction of reply and forward headers beside right-to-left text, and add Gmail's quote classes without altering plain text or quoted content. (#1250) — thanks @malob.
+- Drive: preserve requested false booleans in list/search JSON, including grouped fields, slash paths, and wildcards; keep conditionally absent fields omitted. (#1246) — thanks @SebTardif.
+
+## 0.46.0 - 2026-10-20
+
+**Highlights:** Safely re-encrypt auth stores, route Google API calls through credential-free relays, and compose richer Gmail forwards, with Go security fixes.
+
+- Auth: add `gog auth rekey <outdir>` to write and verify a separate re-encrypted directory while leaving the live keyring untouched; hold the store lock throughout, publish only complete fsynced output, and retain the old directory during installation. (#1224) — thanks @sorenisanerd.
+- Google APIs: add `GOG_GOOGLE_API_BASE_URL` to send `*.googleapis.com` requests to a test server, emulator, proxy, or relay that adds credentials outside gog; requests keep path and query, pass the original host as `X-Forwarded-Host`, carry no gog credentials, and refuse cross-origin redirects. (#1225, #1226) — thanks @km-tr.
+- Gmail: add `--note-html` and `--note-html-file` to forwards and preserve plain-note line breaks in HTML output. (#1215) — thanks @malob.
 - Auth: accept `gog auth <email>` as shorthand for `gog auth add <email>`; bare `gog auth` and mistyped subcommands keep their existing errors. (#1221)
+- Gmail: lay out the forwarded-message header block the way Gmail Web does: plain text with the sender's name in bold, `Name <email>` (or `<email>`) for the sender and each recipient with addresses linked in HTML, and two blank lines before the original body. (#1236) — thanks @malob.
+- Drive: preserve requested top-level false booleans in `drive get --json`, including the default `starred` and `hasThumbnail` fields; keep conditionally absent fields omitted. (#1223) — thanks @postoso.
+- Security: build release binaries and Docker images with Go 1.27.3 and test the minimum series with Go 1.26.10 to address the crypto/x509 vulnerability GO-2026-6809, while preserving the Go 1.26 minimum.
+- CI: use macOS 27 runners for Darwin checks and release preflight while enforcing the macOS 15.0 deployment target.
+- Dependencies: refresh the Google API client and generated API definitions while retaining the Go 1.26 minimum and the tracking worker's 24-hour release cooldown.
+- Dependencies: refresh the Google API client, golangci-lint, Cloudflare Workers types, Wrangler, PostCSS, and Undici while retaining Go 1.26, pnpm 11, and the worker’s 24-hour release cooldown.
+- Dependencies: update Vitest and Cloudflare Workers types within the worker’s 24-hour release cooldown.
+- Dependencies: refresh Wrangler, Cloudflare Workers types, Oxlint, and Oxfmt within the tracking worker's 24-hour release cooldown.
 
 ## 0.45.0 - 2026-10-16
 

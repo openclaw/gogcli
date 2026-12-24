@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 
@@ -17,6 +18,7 @@ import (
 )
 
 type DriveDownloadCmd struct {
+	MaxBytes  int64          `name:"max-bytes" help:"Maximum download bytes (0 for unlimited); requires file output without --overwrite or --tab"`
 	FileID    string         `arg:"" name:"fileId" help:"File ID"`
 	Output    OutputPathFlag `embed:""`
 	Format    string         `name:"format" help:"Export format for Google Docs files: pdf|csv|xlsx|pptx|txt|png|docx|md (default: inferred)"`
@@ -25,6 +27,12 @@ type DriveDownloadCmd struct {
 }
 
 func (c *DriveDownloadCmd) Run(ctx context.Context, flags *RootFlags) error {
+	if c.MaxBytes < 0 {
+		return usage("--max-bytes must be nonnegative")
+	}
+	if c.MaxBytes > 0 && (c.Overwrite || c.Tab != "" || isStdoutPath(c.Output.Path)) {
+		return usage("--max-bytes requires file output without --overwrite or --tab")
+	}
 	fileID := normalizeGoogleID(strings.TrimSpace(c.FileID))
 	if fileID == "" {
 		return usage("empty fileId")
@@ -80,23 +88,24 @@ func (c *DriveDownloadCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return dryRunErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := driveService(ctx, account)
+	_, svc, err := requireDriveService(ctx, flags)
 	if err != nil {
 		return err
 	}
 
 	meta, err := svc.Files.Get(fileID).
 		SupportsAllDrives(true).
-		Fields("id, name, mimeType").
+		Fields("id, name, mimeType, shortcutDetails(targetId)").
 		Context(ctx).
 		Do()
 	if err != nil {
 		return err
+	}
+	if meta.MimeType == driveMimeShortcut {
+		meta, err = driveShortcutTarget(ctx, svc, meta)
+		if err != nil {
+			return err
+		}
 	}
 	if meta.Name == "" {
 		return errors.New("file has no name")
@@ -110,7 +119,7 @@ func (c *DriveDownloadCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	downloadedPath, size, err := downloadDriveFile(ctx, svc, meta, destPath, c.Format, c.Overwrite)
+	downloadedPath, size, err := downloadDriveFileBounded(ctx, svc, meta, destPath, c.Format, c.Overwrite, c.MaxBytes)
 	if err != nil {
 		return err
 	}
@@ -130,7 +139,33 @@ func (c *DriveDownloadCmd) Run(ctx context.Context, flags *RootFlags) error {
 	return nil
 }
 
+// driveShortcutTarget returns the metadata of the file a shortcut points to.
+// A shortcut has no content of its own, and Drive exports only Docs Editors
+// files, so downloading the shortcut itself cannot succeed.
+func driveShortcutTarget(ctx context.Context, svc *drive.Service, shortcut *drive.File) (*drive.File, error) {
+	if shortcut.ShortcutDetails == nil || strings.TrimSpace(shortcut.ShortcutDetails.TargetId) == "" {
+		return nil, fmt.Errorf("shortcut %s has no target", shortcut.Id)
+	}
+	targetID := strings.TrimSpace(shortcut.ShortcutDetails.TargetId)
+	target, err := svc.Files.Get(targetID).
+		SupportsAllDrives(true).
+		Fields("id, name, mimeType").
+		Context(ctx).
+		Do()
+	if err != nil {
+		return nil, fmt.Errorf("shortcut %s points to %s, which could not be read: %w", shortcut.Id, targetID, err)
+	}
+	return target, nil
+}
+
 func downloadDriveFile(ctx context.Context, svc *drive.Service, meta *drive.File, destPath string, format string, overwrite bool) (string, int64, error) {
+	return downloadDriveFileBounded(ctx, svc, meta, destPath, format, overwrite, 0)
+}
+
+func downloadDriveFileBounded(ctx context.Context, svc *drive.Service, meta *drive.File, destPath, format string, overwrite bool, maxBytes int64) (string, int64, error) {
+	if maxBytes < 0 || (maxBytes > 0 && (overwrite || isStdoutPath(destPath))) {
+		return "", 0, usage("bounded downloads require new file output")
+	}
 	isGoogleDoc := strings.HasPrefix(meta.MimeType, "application/vnd.google-apps.")
 	normalizedFormat := strings.ToLower(strings.TrimSpace(format))
 	if normalizedFormat == formatAuto {
@@ -177,7 +212,11 @@ func downloadDriveFile(ctx context.Context, svc *drive.Service, meta *drive.File
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		body, _ := io.ReadAll(resp.Body)
+		var errorBody io.Reader = resp.Body
+		if maxBytes > 0 {
+			errorBody = io.LimitReader(resp.Body, 8192)
+		}
+		body, _ := io.ReadAll(errorBody)
 		return "", 0, fmt.Errorf("download failed: %s: %s", resp.Status, strings.TrimSpace(string(body)))
 	}
 
@@ -186,6 +225,9 @@ func downloadDriveFile(ctx context.Context, svc *drive.Service, meta *drive.File
 		return stdoutPath, n, copyErr
 	}
 
+	if maxBytes > 0 && resp.ContentLength > maxBytes {
+		return "", 0, fmt.Errorf("download exceeds --max-bytes %d", maxBytes)
+	}
 	f, outPath, err := openUserOutputFile(outPath, outputFileOptions{
 		Overwrite: overwrite,
 		FileMode:  0o600,
@@ -196,6 +238,26 @@ func downloadDriveFile(ctx context.Context, svc *drive.Service, meta *drive.File
 	}
 	defer f.Close()
 
+	if maxBytes > 0 {
+		n, copyErr := io.Copy(f, io.LimitReader(resp.Body, maxBytes))
+		if copyErr == nil {
+			var probe [1]byte
+			extra, readErr := io.ReadFull(resp.Body, probe[:])
+			if extra > 0 {
+				copyErr = fmt.Errorf("download exceeds --max-bytes %d", maxBytes)
+			} else if readErr != io.EOF {
+				copyErr = readErr
+			}
+		}
+		if closeErr := f.Close(); copyErr == nil {
+			copyErr = closeErr
+		}
+		if copyErr != nil {
+			_ = os.Remove(outPath)
+			return "", 0, copyErr
+		}
+		return outPath, n, nil
+	}
 	n, err := io.Copy(f, resp.Body)
 	if err != nil {
 		return "", 0, err

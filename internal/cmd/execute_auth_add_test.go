@@ -3,6 +3,7 @@ package cmd
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"testing"
 	"time"
 
@@ -15,14 +16,15 @@ import (
 func TestExecute_AuthAdd_JSON(t *testing.T) {
 	store := newMemSecretsStore()
 
-	var gotOpts googleauth.AuthorizeOptions
+	var authorizedScopes []string
 	runtime := &app.Runtime{Auth: app.AuthOperations{
 		OpenSecretsStore:     func() (secrets.Store, error) { return store, nil },
 		EnsureKeychainAccess: func(context.Context) error { return nil },
 		AuthorizeGoogle: func(_ context.Context, opts googleauth.AuthorizeOptions) (string, error) {
-			gotOpts = opts
-			gotOpts.Services = append([]googleauth.Service{}, opts.Services...)
-			gotOpts.Scopes = append([]string{}, opts.Scopes...)
+			if len(opts.Services) != 2 || !slices.Contains(opts.Services, googleauth.ServiceCalendar) || !slices.Contains(opts.Services, googleauth.ServiceGmail) {
+				t.Fatalf("authorized services = %v", opts.Services)
+			}
+			authorizedScopes = slices.Clone(opts.Scopes)
 			return "rt", nil
 		},
 		FetchAuthorizedIdentity: func(context.Context, string, string, []string, time.Duration) (googleauth.Identity, error) {
@@ -45,7 +47,7 @@ func TestExecute_AuthAdd_JSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(result.stdout), &parsed); err != nil {
 		t.Fatalf("json parse: %v\nout=%q", err, result.stdout)
 	}
-	if !parsed.Stored || parsed.Email != "a@b.com" || len(parsed.Services) != 2 {
+	if !parsed.Stored || parsed.Email != "a@b.com" || !slices.Equal(parsed.Services, []string{"calendar", "gmail"}) {
 		t.Fatalf("unexpected: %#v", parsed)
 	}
 
@@ -53,9 +55,22 @@ func TestExecute_AuthAdd_JSON(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetToken: %v", err)
 	}
-	if tok.RefreshToken != "rt" {
-		t.Fatalf("unexpected token: %#v", tok)
+	if tok.RefreshToken != "rt" || !slices.Equal(tok.Services, parsed.Services) {
+		t.Fatalf("unexpected stored grant for %v", tok.Services)
 	}
-
-	_ = gotOpts // keep for future assertions; ensures auth add actually called authorizeGoogle.
+	wantScopes := []string{
+		"email",
+		"https://www.googleapis.com/auth/calendar",
+		"https://www.googleapis.com/auth/gmail.modify",
+		"https://www.googleapis.com/auth/gmail.settings.basic",
+		"https://www.googleapis.com/auth/gmail.settings.sharing",
+		"https://www.googleapis.com/auth/userinfo.email",
+		"openid",
+	}
+	if !slices.Equal(authorizedScopes, wantScopes) {
+		t.Fatalf("authorized scopes %v, want %v", authorizedScopes, wantScopes)
+	}
+	if !slices.Equal(tok.Scopes, authorizedScopes) {
+		t.Fatalf("stored scopes %v, authorized %v", tok.Scopes, authorizedScopes)
+	}
 }

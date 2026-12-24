@@ -14,7 +14,6 @@ import (
 
 	"google.golang.org/api/docs/v1"
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 )
@@ -72,23 +71,9 @@ func TestDocsCreateCopyCat_JSON(t *testing.T) {
 	srv := httptest.NewServer(docsCreateCopyCatHandler())
 	defer srv.Close()
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	docSvc := newMockDocsService(t, srv)
 	flags := &RootFlags{Account: "a@b.com"}
 	var stdout, stderr bytes.Buffer
 	ctx := withDriveTestOperations(newCmdRuntimeJSONOutputContext(t, &stdout, &stderr), svc, nil, export)
@@ -149,23 +134,9 @@ func TestDocsCreate_Pageless(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	driveSvc := driveServiceFromServer(t, srv)
 
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	docSvc := newMockDocsService(t, srv)
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newDocsJSONContextWithDrive(t, driveSvc), docSvc)
 
@@ -344,14 +315,7 @@ func newTabsTestServer(t *testing.T) (*docs.Service, func()) {
 		http.NotFound(w, r)
 	}))
 
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	docSvc := newMockDocsService(t, srv)
 
 	return docSvc, srv.Close
 }
@@ -412,14 +376,7 @@ func newDocsContentTestServer(t *testing.T, title, tabID, tabTitle string, conte
 		_ = json.NewEncoder(w).Encode(response)
 	}))
 
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	docSvc := newMockDocsService(t, srv)
 
 	return docSvc, srv.Close
 }
@@ -589,14 +546,7 @@ func TestDocsCat_RejectsTabWithAllTabs(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	docSvc := newMockDocsService(t, srv)
 
 	result := runDocsCatCommand(t, docSvc, []string{"doc1", "--tab", "Overview", "--all-tabs"}, false)
 	if result.err == nil || !strings.Contains(result.err.Error(), "--tab and --all-tabs cannot be used together") {
@@ -1102,14 +1052,7 @@ func TestDocsCat_BackwardCompatibility(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	docSvc := newMockDocsService(t, srv)
 	result := runDocsCatCommand(t, docSvc, []string{"doc1"}, false)
 	if result.err != nil {
 		t.Fatalf("cat: %v", result.err)
@@ -1134,14 +1077,7 @@ func TestDocsCat_TabSendsIncludeTabsContent(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	docSvc := newMockDocsService(t, srv)
 	_ = runDocsCatCommand(t, docSvc, []string{"doc1", "--tab", "Overview"}, false)
 
 	if !gotIncludeTabs {
@@ -1162,23 +1098,9 @@ func TestDocsCreateCopyCat_Text(t *testing.T) {
 	srv := httptest.NewServer(docsCreateCopyCatHandler())
 	defer srv.Close()
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	docSvc := newMockDocsService(t, srv)
 	flags := &RootFlags{Account: "a@b.com"}
 	var stdout, stderr bytes.Buffer
 	ctx := withDriveTestOperations(newCmdRuntimeOutputContext(t, &stdout, &stderr), svc, nil, export)

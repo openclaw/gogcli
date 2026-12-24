@@ -261,7 +261,8 @@ func (app *ManagerApplication) handleAuthStart(w http.ResponseWriter, r *http.Re
 		Scopes:       scopes,
 	}
 
-	authURL := cfg.AuthCodeURL(state, pkceAuthURLParams(app.opts.ForceConsent, true, codeVerifier)...)
+	opts := AuthorizeOptions{ForceConsent: app.opts.ForceConsent}
+	authURL := cfg.AuthCodeURL(state, opts.authURLParams(codeVerifier)...)
 	http.Redirect(w, r, authURL, http.StatusFound)
 }
 
@@ -312,11 +313,9 @@ func (app *ManagerApplication) handleAuthUpgrade(w http.ResponseWriter, r *http.
 		Scopes:       scopes,
 	}
 
-	// Always force consent for upgrades to ensure user sees all scopes
-	// Add login_hint to pre-select the account
+	opts := AuthorizeOptions{ForceConsent: true}
 	authURL := cfg.AuthCodeURL(state,
-		append(pkceAuthURLParams(true, true, codeVerifier),
-			oauth2.SetAuthURLParam("login_hint", email))...)
+		append(opts.authURLParams(codeVerifier), oauth2.SetAuthURLParam("login_hint", email))...)
 
 	http.Redirect(w, r, authURL, http.StatusFound) //nolint:gosec // provider URL is fixed; login_hint is query-escaped
 }

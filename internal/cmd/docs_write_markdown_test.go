@@ -15,7 +15,6 @@ import (
 
 	"google.golang.org/api/docs/v1"
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/docsmarkdown"
 )
@@ -53,14 +52,7 @@ func TestDocsWrite_MarkdownReplaceUsesDriveUpdate(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/drive/v3/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDriveService: %v", err)
-	}
+	driveSvc := newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/drive/v3/", drive.NewService)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestServiceFactory(
@@ -110,14 +102,7 @@ func TestDocsWrite_MarkdownReplaceNormalizesEmptyTableHeaderForDrive(t *testing.
 	}))
 	defer srv.Close()
 
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/drive/v3/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDriveService: %v", err)
-	}
+	driveSvc := newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/drive/v3/", drive.NewService)
 
 	markdown := "|     |     |\n|-----|-----|\n| Label A | Value A |\n| Label B | Value B |\n"
 	flags := &RootFlags{Account: "a@b.com"}
@@ -166,22 +151,8 @@ func TestDocsWrite_MarkdownReplaceRewritesHeadingSlugLinks(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/drive/v3/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDriveService: %v", err)
-	}
-	docsSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	driveSvc := newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/drive/v3/", drive.NewService)
+	docsSvc := newMockDocsService(t, srv)
 
 	markdown := "# Executive Summary\n\n[Jump](#executive-summary)\n"
 	flags := &RootFlags{Account: "a@b.com"}
@@ -234,22 +205,8 @@ func TestDocsWrite_MarkdownReplaceStripsExplicitHeadingAnchors(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/drive/v3/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDriveService: %v", err)
-	}
-	docsSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	driveSvc := newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/drive/v3/", drive.NewService)
+	docsSvc := newMockDocsService(t, srv)
 
 	markdown := "# Files {#attachments}\n\n[Jump](#attachments)\n"
 	flags := &RootFlags{Account: "a@b.com"}
@@ -273,11 +230,11 @@ func TestDocsWrite_MarkdownReplaceStripsExplicitHeadingAnchors(t *testing.T) {
 }
 
 func TestDocsWrite_MarkdownImagesInsertedAfterDriveUpdate(t *testing.T) {
-	origRetryDelays := docsImageInsertRetryDelays
+	origRetryDelays := imageInsertRetryDelays
 	t.Cleanup(func() {
-		docsImageInsertRetryDelays = origRetryDelays
+		imageInsertRetryDelays = origRetryDelays
 	})
-	docsImageInsertRetryDelays = []time.Duration{0}
+	imageInsertRetryDelays = []time.Duration{0}
 
 	var uploadBody string
 	var sawDocsGet bool
@@ -331,22 +288,8 @@ func TestDocsWrite_MarkdownImagesInsertedAfterDriveUpdate(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/drive/v3/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDriveService: %v", err)
-	}
-	docsSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	driveSvc := newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/drive/v3/", drive.NewService)
+	docsSvc := newMockDocsService(t, srv)
 
 	markdown := strings.Join([]string{
 		"# Images",
@@ -429,26 +372,12 @@ func TestDocsWrite_MarkdownLocalImagesReturnActionableError(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/drive/v3/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDriveService: %v", err)
-	}
-	docsSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDocsService: %v", err)
-	}
+	driveSvc := newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/drive/v3/", drive.NewService)
+	docsSvc := newMockDocsService(t, srv)
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newDocsJSONContextWithDrive(t, driveSvc), docsSvc)
-	err = runKong(t, &DocsWriteCmd{}, []string{"doc1", "--file", mdFile, "--replace", "--markdown"}, ctx, flags)
+	err := runKong(t, &DocsWriteCmd{}, []string{"doc1", "--file", mdFile, "--replace", "--markdown"}, ctx, flags)
 	if err == nil {
 		t.Fatal("expected local markdown image error")
 	}
@@ -463,7 +392,7 @@ func TestDocsWrite_MarkdownLocalImagesReturnActionableError(t *testing.T) {
 func TestDocsWrite_MarkdownAppendUsesDocsFormatting(t *testing.T) {
 	var batchRequests [][]*docs.Request
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/documents/"):
@@ -483,8 +412,7 @@ func TestDocsWrite_MarkdownAppendUsesDocsFormatting(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(
@@ -524,7 +452,7 @@ func TestDocsWrite_MarkdownAppendUsesDocsFormatting(t *testing.T) {
 }
 
 func TestInsertPreparedDocsMarkdownAtReturnsContentBounds(t *testing.T) {
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost || !strings.Contains(r.URL.Path, ":batchUpdate") {
 			http.NotFound(w, r)
 
@@ -533,8 +461,7 @@ func TestInsertPreparedDocsMarkdownAtReturnsContentBounds(t *testing.T) {
 
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"documentId": "doc1"})
-	}))
-	defer cleanup()
+	})
 
 	result, err := insertPreparedDocsMarkdownAt(
 		context.Background(),
@@ -560,7 +487,7 @@ func TestDocsWrite_MarkdownAppendRewritesExplicitHeadingAnchorLinks(t *testing.T
 	var batchRequests [][]*docs.Request
 	var getCalls int
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(path, "/v1/documents/"):
@@ -589,8 +516,7 @@ func TestDocsWrite_MarkdownAppendRewritesExplicitHeadingAnchorLinks(t *testing.T
 			http.NotFound(w, r)
 			return
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(
@@ -628,7 +554,7 @@ func TestDocsWrite_MarkdownAppendRewritesExplicitHeadingAnchorLinks(t *testing.T
 func TestDocsWrite_MarkdownAppendStartsStyledBlocksOnFreshParagraph(t *testing.T) {
 	var batchRequests [][]*docs.Request
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			w.Header().Set("Content-Type", "application/json")
@@ -647,8 +573,7 @@ func TestDocsWrite_MarkdownAppendStartsStyledBlocksOnFreshParagraph(t *testing.T
 			http.NotFound(w, r)
 			return
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(

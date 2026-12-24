@@ -5,18 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"google.golang.org/api/option"
 	"google.golang.org/api/people/v1"
 )
 
 var errUnexpectedContactsServiceCall = errors.New("unexpected contacts service call")
 
 func TestExecute_ContactsList_JSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "/people/me/connections") {
 			http.NotFound(w, r)
 			return
@@ -37,17 +35,8 @@ func TestExecute_ContactsList_JSON(t *testing.T) {
 			},
 			"nextPageToken": "npt",
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 
 	result := executeWithPeopleContactsTestService(t, []string{"--json", "--account", "a@b.com", "contacts", "list", "--max", "1"}, svc)
 	if result.err != nil {
@@ -103,7 +92,7 @@ func TestExecute_ContactsInvalidMaxFailsBeforeService(t *testing.T) {
 
 func TestExecute_ContactsGet_ByEmail_JSON(t *testing.T) {
 	var queries []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "people:searchContacts") {
 			http.NotFound(w, r)
 			return
@@ -127,17 +116,8 @@ func TestExecute_ContactsGet_ByEmail_JSON(t *testing.T) {
 				},
 			},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 
 	result := executeWithPeopleContactsTestService(t, []string{"--json", "--account", "a@b.com", "contacts", "get", "ada@example.com"}, svc)
 	if result.err != nil {
@@ -158,6 +138,45 @@ func TestExecute_ContactsGet_ByEmail_JSON(t *testing.T) {
 	}
 	if got, want := strings.Join(queries, ","), ",ada@example.com"; got != want {
 		t.Fatalf("search queries = %q, want %q", got, want)
+	}
+}
+
+func TestExecute_ContactsGet_PrefersExactSecondaryEmail(t *testing.T) {
+	svc, closeServer := newGoogleTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Query().Get("query") == "" {
+			_, _ = w.Write([]byte(`{}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"results":[
+			{"person":{"resourceName":"people/prefix","emailAddresses":[{"value":"ada@example.com.au"}]}},
+			{"person":{"resourceName":"people/exact","emailAddresses":[
+				{"value":"work@example.org","metadata":{"primary":true}},
+				{"value":"Ada@example.com"}
+			]}}
+		]}`))
+	}), people.NewService)
+	defer closeServer()
+
+	for _, tt := range []struct{ query, want string }{
+		{"ada@example.com", "people/exact"},
+		{"ada@example.co", "people/prefix"},
+	} {
+		t.Run(tt.query, func(t *testing.T) {
+			result := executeWithPeopleContactsTestService(t, []string{"--json", "--account", "a@b.com", "contacts", "get", tt.query}, svc)
+			if result.err != nil {
+				t.Fatalf("Execute: %v", result.err)
+			}
+			var parsed struct {
+				Contact people.Person `json:"contact"`
+			}
+			if err := json.Unmarshal([]byte(result.stdout), &parsed); err != nil {
+				t.Fatal(err)
+			}
+			if got := parsed.Contact.ResourceName; got != tt.want {
+				t.Fatalf("got %q, want %q", got, tt.want)
+			}
+		})
 	}
 }
 

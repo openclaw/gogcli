@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"fmt"
-	"html"
 	"net/mail"
 	"strings"
 	"time"
@@ -14,17 +13,17 @@ import (
 	"github.com/openclaw/gogcli/internal/mailmime"
 )
 
-// buildReplyAllRecipients constructs To and Cc lists for a reply-all.
+// buildReplyAllRecipients constructs To and Cc lists for a reply-all,
+// leaving out every one of selfEmails.
 // Per RFC 5322: if Reply-To header is present, use it instead of From.
-func buildReplyAllRecipients(info *replyInfo, selfEmail string) (to, cc []string) {
-	recipients, err := buildReplyRecipients(info, []string{selfEmail}, true, nil, nil, nil, nil)
+func buildReplyAllRecipients(info *replyInfo, selfEmails ...string) (to, cc []string) {
+	recipients, err := buildReplyRecipients(info, selfEmails, true, nil, nil, nil, nil)
 	if err != nil {
 		return nil, nil
 	}
 	return formatMailboxes(recipients.To), formatMailboxes(recipients.Cc)
 }
 
-// replyInfo contains all information extracted from the original message for replying.
 type replyInfo struct {
 	InReplyTo           string
 	References          string
@@ -49,14 +48,6 @@ func (info *replyInfo) hasQuotableText() bool {
 	return info != nil && (info.Body != "" || info.BodyHTML != "")
 }
 
-func replyHeaders(ctx context.Context, svc *gmail.Service, replyToMessageID string) (inReplyTo string, references string, threadID string, err error) {
-	info, err := fetchReplyInfo(ctx, svc, replyToMessageID, "", false, "")
-	if err != nil {
-		return "", "", "", err
-	}
-	return info.InReplyTo, info.References, info.ThreadID, nil
-}
-
 func fetchReplyInfo(ctx context.Context, svc *gmail.Service, replyToMessageID string, threadID string, includeQuoteBodies bool, missingInlineImages string) (*replyInfo, error) {
 	replyToMessageID = strings.TrimSpace(replyToMessageID)
 	threadID = strings.TrimSpace(threadID)
@@ -72,18 +63,13 @@ func fetchReplyInfo(ctx context.Context, svc *gmail.Service, replyToMessageID st
 		if msg == nil {
 			return nil, fmt.Errorf("fetch message %s: empty response", replyToMessageID)
 		}
-		// A draft has never been delivered, so nothing can thread against its
-		// Message-Id. Refuse rather than emit a reference to a message that
-		// does not exist for any recipient.
+		// An unsent draft has no delivered Message-ID for recipients to thread against.
 		if hasLabel(msg.LabelIds, "DRAFT") {
 			return nil, fmt.Errorf("reply target message %s is a draft; cannot reply to an unsent message", replyToMessageID)
 		}
-		info := replyInfoFromMessage(msg, includeQuoteBodies)
-		if includeQuoteBodies {
-			err = prepareReplyInlineResources(ctx, svc, msg, info, missingInlineImages)
-			if err != nil {
-				return nil, fmt.Errorf("preserve quoted inline images: %w", err)
-			}
+		info, err := prepareReplyInfo(ctx, svc, msg, includeQuoteBodies, missingInlineImages)
+		if err != nil {
+			return nil, err
 		}
 		if info.InReplyTo == "" {
 			return nil, fmt.Errorf("reply target message %s has no Message-ID header; cannot set In-Reply-To/References", replyToMessageID)
@@ -101,7 +87,7 @@ func fetchReplyInfo(ctx context.Context, svc *gmail.Service, replyToMessageID st
 
 	// Only sent or received messages are valid reply parents; a draft in the
 	// thread (including this draft's own previous revision) is not.
-	msg := selectLatestThreadMessage(nonDraftMessages(thread.Messages))
+	msg := selectLatestThreadMessage(thread.Messages)
 	if msg == nil {
 		return nil, fmt.Errorf("thread %s has no sent or received message to reply to (drafts cannot be reply targets)", threadID)
 	}
@@ -118,15 +104,22 @@ func fetchReplyInfo(ctx context.Context, svc *gmail.Service, replyToMessageID st
 		msg = fullMsg
 	}
 
-	info := replyInfoFromMessage(msg, includeQuoteBodies)
-	if includeQuoteBodies {
-		err = prepareReplyInlineResources(ctx, svc, msg, info, missingInlineImages)
-		if err != nil {
-			return nil, fmt.Errorf("preserve quoted inline images: %w", err)
-		}
+	info, err := prepareReplyInfo(ctx, svc, msg, includeQuoteBodies, missingInlineImages)
+	if err != nil {
+		return nil, err
 	}
 	if info.ThreadID == "" {
 		info.ThreadID = thread.Id
+	}
+	return info, nil
+}
+
+func prepareReplyInfo(ctx context.Context, svc *gmail.Service, msg *gmail.Message, includeQuoteBodies bool, missingInlineImages string) (*replyInfo, error) {
+	info := replyInfoFromMessage(msg, includeQuoteBodies)
+	if includeQuoteBodies {
+		if err := prepareReplyInlineResources(ctx, svc, msg, info, missingInlineImages); err != nil {
+			return nil, fmt.Errorf("preserve quoted inline images: %w", err)
+		}
 	}
 	return info, nil
 }
@@ -175,9 +168,6 @@ func replyInfoFromMessage(msg *gmail.Message, includeQuoteBodies bool) *replyInf
 	}
 
 	messageID := headerValue(msg.Payload, "Message-ID")
-	if messageID == "" {
-		messageID = headerValue(msg.Payload, "Message-Id")
-	}
 	info.InReplyTo = messageID
 	info.References = strings.TrimSpace(headerValue(msg.Payload, "References"))
 	if info.References == "" {
@@ -188,37 +178,16 @@ func replyInfoFromMessage(msg *gmail.Message, includeQuoteBodies bool) *replyInf
 	return info
 }
 
-// nonDraftMessages drops draft messages from a thread. Reply headers may only
-// ever point at a message that was actually sent or received.
-func nonDraftMessages(messages []*gmail.Message) []*gmail.Message {
-	out := make([]*gmail.Message, 0, len(messages))
+// Prefer the newest dated non-draft. Keep the first eligible message on
+// ties or when the thread has no positive timestamps.
+func selectLatestThreadMessage(messages []*gmail.Message) *gmail.Message {
+	var selected *gmail.Message
 	for _, msg := range messages {
 		if msg == nil || hasLabel(msg.LabelIds, "DRAFT") {
 			continue
 		}
-		out = append(out, msg)
-	}
-	return out
-}
-
-func selectLatestThreadMessage(messages []*gmail.Message) *gmail.Message {
-	var selected *gmail.Message
-	var selectedDate int64
-	hasDate := false
-	for _, msg := range messages {
-		if msg == nil {
-			continue
-		}
-		if msg.InternalDate <= 0 {
-			if selected == nil && !hasDate {
-				selected = msg
-			}
-			continue
-		}
-		if !hasDate || msg.InternalDate > selectedDate {
-			selectedDate = msg.InternalDate
+		if selected == nil || (msg.InternalDate > 0 && msg.InternalDate > selected.InternalDate) {
 			selected = msg
-			hasDate = true
 		}
 	}
 	return selected
@@ -266,17 +235,6 @@ func parseEmailAddressesFallback(header string) []string {
 	return result
 }
 
-func filterOutSelf(addresses []string, selfEmail string) []string {
-	selfLower := strings.ToLower(selfEmail)
-	result := make([]string, 0, len(addresses))
-	for _, addr := range addresses {
-		if strings.ToLower(addr) != selfLower {
-			result = append(result, addr)
-		}
-	}
-	return result
-}
-
 // deduplicateAddresses removes duplicate recipients, keeping the first
 // occurrence. It keys on the canonical bare address so a formatted mailbox
 // ("Bob" <a@x.com>) and a bare a@x.com (in any case) count as one recipient.
@@ -291,11 +249,6 @@ func deduplicateAddresses(addresses []string) []string {
 		}
 	}
 	return result
-}
-
-func escapeTextToHTML(value string) string {
-	value = html.EscapeString(value)
-	return strings.ReplaceAll(value, "\n", "<br>\n")
 }
 
 func applyQuoteToBodies(plainBody string, htmlBody string, quote bool, info *replyInfo, loc *time.Location) (string, string) {
@@ -325,7 +278,8 @@ func applyQuoteToBodies(plainBody string, htmlBody string, quote bool, info *rep
 
 	quoteHTML := formatQuotedMessageHTMLWithContent(info.FromAddr, info.Date, quoteContent, loc)
 
-	return outPlain, reply.htmlVersion() + quoteHTML
+	replyHTML := reply.htmlVersion()
+	return outPlain, replyHTML + breakAfter(replyHTML) + quoteHTML
 }
 
 // formatQuotedMessage formats the original message as a quoted reply.
@@ -336,7 +290,7 @@ func formatQuotedMessage(from, date, body string, loc *time.Location) string {
 
 	var sb strings.Builder
 	sb.WriteString("\n\n")
-	sb.WriteString(formatQuoteAttribution(formatQuoteDate(date, loc), formatQuoteSender(from)))
+	sb.WriteString(formatQuoteAttribution(formatQuoteDate(date, loc), formatQuoteMailbox(from)))
 	sb.WriteString("\n")
 
 	lines := strings.Split(body, "\n")
@@ -349,18 +303,24 @@ func formatQuotedMessage(from, date, body string, loc *time.Location) string {
 	return sb.String()
 }
 
+// formatQuotedMessageHTMLWithContent renders a reply's HTML quote: the
+// attribution line, then the original body inside Gmail's blockquote.
+// Gmail Web keeps one gmail_quote_container per message, its outermost, and
+// removes the class from a message it quotes; a nested one renders the same,
+// so ordinary fragment markup is retained. Full documents are reduced to a
+// body fragment so their body attributes cannot affect the new message.
 func formatQuotedMessageHTMLWithContent(from, date, htmlContent string, loc *time.Location) string {
-	attribution := formatQuoteAttribution(html.EscapeString(formatQuoteDate(date, loc)), formatQuoteSenderHTML(from))
-	return fmt.Sprintf(`<br><br><div class="gmail_quote"><div class="gmail_attr">%s</div><blockquote class="gmail_quote" style="margin:0 0 0 .8ex;border-left:1px #ccc solid;padding-left:1ex">%s</blockquote></div>`,
-		attribution,
-		htmlContent)
+	attribution := formatQuoteAttribution(isolateTextDirection(formatQuoteDate(date, loc)), formatQuoteMailboxHTML(from, plainName))
+	return gmailQuoteOpen + attribution + "</div>" +
+		`<blockquote class="gmail_quote" style="margin:0 0 0 .8ex;border-left:1px #ccc solid;padding-left:1ex">` +
+		quoteHTMLContent(htmlContent) + "</blockquote></div>"
 }
 
 // formatQuoteAttribution renders the line that introduces a quoted reply. With
 // both a date and a sender it is Gmail Web's "On " + date + " " + sender +
 // " wrote:"; without a date it falls back to sender + " wrote:", and without a
 // sender to "Original message:". date and sender arrive already rendered (and
-// escaped, for HTML).
+// escaped and direction-isolated, for HTML), with a missing value empty.
 func formatQuoteAttribution(date, sender string) string {
 	switch {
 	case date != "" && sender != "":
@@ -370,81 +330,4 @@ func formatQuoteAttribution(date, sender string) string {
 	default:
 		return "Original message:"
 	}
-}
-
-// parseQuoteSender splits a From header into its display name and address.
-// ok is false when the value is not a single parseable mailbox.
-func parseQuoteSender(from string) (name, address string, ok bool) {
-	addr, err := mail.ParseAddress(strings.TrimSpace(from))
-	if err != nil {
-		return "", "", false
-	}
-	// ParseAddress unquotes a quoted local part ("john smith"@example.com). A
-	// nameless Address's String is "<addr-spec>" with the local part re-quoted
-	// where needed, so trimming the brackets leaves a valid addr-spec.
-	address = strings.TrimSuffix(strings.TrimPrefix((&mail.Address{Address: addr.Address}).String(), "<"), ">")
-	return strings.TrimSpace(addr.Name), address, true
-}
-
-// formatQuoteSender renders a From header the way Gmail shows a sender in a
-// quote attribution: "Name <email>" with a display name, "<email>" without
-// one. A value that is not a single parseable mailbox is returned trimmed and
-// otherwise unchanged.
-func formatQuoteSender(from string) string {
-	name, address, ok := parseQuoteSender(from)
-	if !ok {
-		return strings.TrimSpace(from)
-	}
-	if name == "" {
-		return "<" + address + ">"
-	}
-	return name + " <" + address + ">"
-}
-
-// formatQuoteSenderHTML is formatQuoteSender for HTML: the same text, escaped,
-// with a parsed address linked via mailto:. A value that does not parse is
-// escaped but not linked.
-func formatQuoteSenderHTML(from string) string {
-	name, address, ok := parseQuoteSender(from)
-	if !ok {
-		return html.EscapeString(strings.TrimSpace(from))
-	}
-	link := `&lt;<a href="` + html.EscapeString(mailtoURI(address)) + `">` + html.EscapeString(address) + `</a>&gt;`
-	if name == "" {
-		return link
-	}
-	return html.EscapeString(name) + " " + link
-}
-
-// mailtoURI returns a mailto: URI for an addr-spec (RFC 6068). Both sides of
-// the final "@" are percent-encoded except for unreserved characters and "+".
-// Otherwise characters that are valid in a mailbox would change the link: "?"
-// would start header fields, "#" a fragment that cuts the address short, and
-// "," or a quoted "@" would split it. "+" stays raw so plus-addressed hrefs
-// remain readable.
-func mailtoURI(addrSpec string) string {
-	at := strings.LastIndexByte(addrSpec, '@')
-	if at < 0 {
-		// A parsed addr-spec always has an "@"; escape anything else whole
-		// rather than slicing at -1.
-		return "mailto:" + mailtoEscape(addrSpec)
-	}
-	return "mailto:" + mailtoEscape(addrSpec[:at]) + "@" + mailtoEscape(addrSpec[at+1:])
-}
-
-func mailtoEscape(s string) string {
-	const hexDigits = "0123456789ABCDEF"
-	var b strings.Builder
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case 'a' <= c && c <= 'z', 'A' <= c && c <= 'Z', '0' <= c && c <= '9', strings.IndexByte("-._~+", c) >= 0:
-			b.WriteByte(c)
-		default:
-			b.WriteByte('%')
-			b.WriteByte(hexDigits[c>>4])
-			b.WriteByte(hexDigits[c&0x0f])
-		}
-	}
-	return b.String()
 }

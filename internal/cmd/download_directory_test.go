@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/googleapi"
 )
@@ -70,7 +69,7 @@ func TestDownloadResolversHonorNewDirectoryIntent(t *testing.T) {
 
 func TestDriveDownloadAndExportsHonorHomeDirectoryIntent(t *testing.T) {
 	home := setDownloadTestHome(t)
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		fileID := filepath.Base(r.URL.Path)
 		mimeType := "text/plain"
 		if fileID == "doc1" {
@@ -79,12 +78,7 @@ func TestDriveDownloadAndExportsHonorHomeDirectoryIntent(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{"id": fileID, "name": "../report.txt", "mimeType": mimeType})
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(), option.WithoutAuthentication(), option.WithHTTPClient(srv.Client()), option.WithEndpoint(srv.URL+"/"))
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 	download := func(context.Context, *drive.Service, string) (*http.Response, error) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("proof"))}, nil
 	}

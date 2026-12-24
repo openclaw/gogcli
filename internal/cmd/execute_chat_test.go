@@ -1,11 +1,15 @@
 package cmd
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -393,7 +397,7 @@ func TestExecute_ChatMessagesSearch_JSON_AllPages(t *testing.T) {
 						"text":          "project one decision",
 						"formattedText": "**project one** decision",
 						"createTime":    "2026-08-30T12:00:00Z",
-						"sender":        map[string]any{"displayName": "Ada"},
+						"sender":        map[string]any{"name": "users/123", "displayName": "Ada", "type": "HUMAN"},
 						"thread":        map[string]any{"name": "spaces/aaa/threads/t1"},
 					},
 					"read": false,
@@ -448,6 +452,13 @@ func TestExecute_ChatMessagesSearch_JSON_AllPages(t *testing.T) {
 	}
 	if !strings.Contains(got.Results[0].Sender, "EXTERNAL_UNTRUSTED_CONTENT") || !strings.Contains(got.Results[0].Sender, "Ada") {
 		t.Fatalf("sender was not wrapped as untrusted content: %q", got.Results[0].Sender)
+	}
+	// The sender's identity comes from the API, not from text the sender wrote: it stays unwrapped.
+	if got.Results[0].SenderName != "users/123" || got.Results[0].SenderType != "HUMAN" {
+		t.Fatalf("sender identity = %q, %q", got.Results[0].SenderName, got.Results[0].SenderType)
+	}
+	if got.Results[1].SenderName != "" || got.Results[1].SenderType != "" {
+		t.Fatalf("a result without a sender has no sender identity: %#v", got.Results[1])
 	}
 	if got.Results[1].Space != "spaces/bbb" || got.Results[1].Read == nil || !*got.Results[1].Read || got.Results[1].SpaceMuteSetting != "UNMUTED" {
 		t.Fatalf("unexpected second result: %#v", got.Results[1])
@@ -572,7 +583,7 @@ func TestExecute_ChatMessagesList_JSONPreservesMentionAndReactionMetadata(t *tes
 				{
 					"name":   "spaces/aaa/messages/mentioned",
 					"text":   "@Ada hello",
-					"sender": map[string]any{"name": "users/123", "displayName": senderDisplayName},
+					"sender": map[string]any{"name": "users/123", "displayName": senderDisplayName, "type": "HUMAN"},
 					"annotations": []map[string]any{
 						{
 							"type": "USER_MENTION", "startIndex": 0, "length": 4,
@@ -615,6 +626,8 @@ func TestExecute_ChatMessagesList_JSONPreservesMentionAndReactionMetadata(t *tes
 			Messages []struct {
 				Resource               string                       `json:"resource"`
 				Sender                 string                       `json:"sender"`
+				SenderName             string                       `json:"senderName"`
+				SenderType             string                       `json:"senderType"`
 				Annotations            []*chat.Annotation           `json:"annotations"`
 				EmojiReactionSummaries []*chat.EmojiReactionSummary `json:"emojiReactionSummaries"`
 			} `json:"messages"`
@@ -633,6 +646,13 @@ func TestExecute_ChatMessagesList_JSONPreservesMentionAndReactionMetadata(t *tes
 			}
 		} else if sender != senderDisplayName {
 			t.Fatalf("unwrapped sender = %q, want %q", sender, senderDisplayName)
+		}
+		// The sender's identity is the API's, not text the sender wrote: it is never wrapped, so a script can match on it.
+		if got.Messages[0].SenderName != "users/123" || got.Messages[0].SenderType != "HUMAN" {
+			t.Fatalf("sender identity = %q, %q", got.Messages[0].SenderName, got.Messages[0].SenderType)
+		}
+		if got.Messages[1].SenderName != "" || got.Messages[1].SenderType != "" {
+			t.Fatalf("a message without a sender has no sender identity: %#v", got.Messages[1])
 		}
 		if user.Name != "users/123" {
 			t.Fatalf("mentioned user = %q", user.Name)
@@ -682,7 +702,7 @@ func TestExecute_ChatMessagesSend_JSON(t *testing.T) {
 		if wrapUntrusted {
 			args = append(args, "--wrap-untrusted")
 		}
-		args = append(args, "chat", "messages", "send", "spaces/aaa", "--text", "hello", "--thread", "t1")
+		args = append(args, "chat", "messages", "send", "spaces/aaa", "--text", "hello", "--thread", "t1", "--attach=")
 		result := executeWithChatTestService(t, args, svc)
 		if result.err != nil {
 			t.Fatalf("Execute: %v", result.err)
@@ -714,7 +734,7 @@ func TestExecute_ChatMessagesSend_JSON(t *testing.T) {
 
 func TestExecute_ChatMessagesSend_WithAttachment(t *testing.T) {
 	dir := t.TempDir()
-	imgPath := filepath.Join(dir, "pic.png")
+	imgPath := filepath.Join(dir, "Photo, final.png")
 	if err := os.WriteFile(imgPath, []byte("\x89PNG\r\n\x1a\nfake"), 0o600); err != nil {
 		t.Fatalf("write temp image: %v", err)
 	}
@@ -803,6 +823,50 @@ func TestExecute_ChatMessagesSend_AttachmentOnlyNoText(t *testing.T) {
 	}
 }
 
+func TestUploadChatAttachments_MarkdownContentType(t *testing.T) {
+	dir := t.TempDir()
+	mdPath := filepath.Join(dir, "rca.md")
+	if err := os.WriteFile(mdPath, []byte("# Title\n\n- item\n"), 0o600); err != nil {
+		t.Fatalf("write markdown file: %v", err)
+	}
+	imagePath := filepath.Join(dir, "pic.jpg")
+	if err := os.WriteFile(imagePath, []byte("\x89PNG\r\n\x1a\nfake"), 0o600); err != nil {
+		t.Fatalf("write image file: %v", err)
+	}
+
+	var gotMediaTypes []string
+	svc := newChatTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, params, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+		if err != nil {
+			t.Errorf("parse upload content type: %v", err)
+			return
+		}
+		parts := multipart.NewReader(r.Body, params["boundary"])
+		if _, metaErr := parts.NextPart(); metaErr != nil {
+			t.Errorf("read metadata part: %v", metaErr)
+			return
+		}
+		media, err := parts.NextPart()
+		if err != nil {
+			t.Errorf("read media part: %v", err)
+			return
+		}
+		gotMediaTypes = append(gotMediaTypes, media.Header.Get("Content-Type"))
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"attachmentDataRef": map[string]any{"attachmentUploadToken": "tok"},
+		})
+	}))
+
+	if _, err := uploadChatAttachments(context.Background(), svc, "spaces/aaa", []string{mdPath, imagePath}); err != nil {
+		t.Fatalf("uploadChatAttachments: %v", err)
+	}
+	want := []string{"text/markdown", "image/png"}
+	if !slices.Equal(gotMediaTypes, want) {
+		t.Fatalf("media part content types = %q, want %q", gotMediaTypes, want)
+	}
+}
+
 func TestExecute_ChatMessagesSend_NoTextNoAttachFails(t *testing.T) {
 	result := executeWithChatTestServiceFactory(
 		t,
@@ -872,7 +936,7 @@ func TestExecute_ChatThreadsList_JSONWrapsSender(t *testing.T) {
 			"messages": []map[string]any{{
 				"name": "spaces/aaa/messages/m1", "text": "hello",
 				"thread": map[string]any{"name": "spaces/aaa/threads/t1"},
-				"sender": map[string]any{"name": "users/123", "displayName": senderDisplayName},
+				"sender": map[string]any{"name": "users/123", "displayName": senderDisplayName, "type": "HUMAN"},
 			}},
 		})
 	})
@@ -887,8 +951,10 @@ func TestExecute_ChatThreadsList_JSONWrapsSender(t *testing.T) {
 		}
 		var got struct {
 			Threads []struct {
-				Thread string `json:"thread"`
-				Sender string `json:"sender"`
+				Thread     string `json:"thread"`
+				Sender     string `json:"sender"`
+				SenderName string `json:"senderName"`
+				SenderType string `json:"senderType"`
 			} `json:"threads"`
 		}
 		if err := json.Unmarshal([]byte(result.stdout), &got); err != nil {
@@ -896,6 +962,9 @@ func TestExecute_ChatThreadsList_JSONWrapsSender(t *testing.T) {
 		}
 		if len(got.Threads) != 1 || got.Threads[0].Thread != "spaces/aaa/threads/t1" {
 			t.Fatalf("unexpected threads: %#v", got.Threads)
+		}
+		if got.Threads[0].SenderName != "users/123" || got.Threads[0].SenderType != "HUMAN" {
+			t.Fatalf("sender identity = %q, %q", got.Threads[0].SenderName, got.Threads[0].SenderType)
 		}
 		sender := got.Threads[0].Sender
 		if wrapUntrusted {

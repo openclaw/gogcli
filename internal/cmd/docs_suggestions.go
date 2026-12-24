@@ -12,7 +12,8 @@ import (
 )
 
 type DocsSuggestionsCmd struct {
-	List DocsSuggestionsListCmd `cmd:"" name:"list" aliases:"ls" help:"List pending text insertions and deletions"`
+	List   DocsSuggestionsListCmd   `cmd:"" name:"list" aliases:"ls" help:"List pending text insertions and deletions"`
+	Insert DocsSuggestionsInsertCmd `cmd:"" name:"insert" help:"Propose a plain-text insertion as a pending suggestion"`
 }
 
 type DocsSuggestionsListCmd struct {
@@ -50,7 +51,7 @@ func (c *DocsSuggestionsListCmd) Run(ctx context.Context, flags *RootFlags) erro
 	doc, err := call.Do()
 	if err != nil {
 		if isDocsNotFound(err) {
-			return fmt.Errorf("doc not found or not a Google Doc (id=%s)", id)
+			return docsNotFoundError(id, err)
 		}
 		return err
 	}

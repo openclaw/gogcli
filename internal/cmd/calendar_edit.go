@@ -36,6 +36,7 @@ type CalendarCreateCmd struct {
 	Reminders             []string `name:"reminder" xor:"reminders" help:"Custom reminders as method:duration (e.g., popup:30m, email:1d). Can be repeated (max 5)."`
 	NoReminders           bool     `name:"no-reminders" xor:"reminders" help:"Disable all event reminders"`
 	ColorId               string   `name:"event-color" help:"Event color ID (1-11). Use 'gog calendar colors' to see available colors."`
+	Label                 string   `name:"label" help:"Event label name or ID. Use 'gog calendar labels' to see the calendar's labels."`
 	Visibility            string   `name:"visibility" help:"Event visibility: default, public, private, confidential"`
 	Transparency          string   `name:"transparency" help:"Show as busy (opaque) or free (transparent). Aliases: busy, free"`
 	SendUpdates           string   `name:"send-updates" help:"Notification mode: all, externalOnly, none (default: none)"`
@@ -92,6 +93,7 @@ func calendarCreateInputFromCommand(c *CalendarCreateCmd) calendarCreateInput {
 		Reminders:             c.Reminders,
 		NoReminders:           c.NoReminders,
 		ColorID:               c.ColorId,
+		Label:                 c.Label,
 		Visibility:            c.Visibility,
 		Transparency:          c.Transparency,
 		SendUpdates:           c.SendUpdates,
@@ -154,6 +156,12 @@ func (c *CalendarCreateCmd) Run(ctx context.Context, flags *RootFlags, kctx *kon
 		return err
 	}
 
+	if plan.Label != "" {
+		if labelErr := mutation.applyEventLabel(ctx, plan.Event, plan.Label); labelErr != nil {
+			return labelErr
+		}
+	}
+
 	var zoomMeeting *zoom.Meeting
 	if plan.WithZoom {
 		zoomMeeting, err = createZoomMeetingForEvent(ctx, plan.Event)
@@ -171,8 +179,7 @@ func (c *CalendarCreateCmd) Run(ctx context.Context, flags *RootFlags, kctx *kon
 	if err != nil {
 		if zoomMeeting != nil {
 			if cancelErr := cancelZoomMeeting(ctx, zoomMeetingID(zoomMeeting), "delete"); cancelErr != nil {
-				rollbackErr := fmt.Errorf("calendar insert failed and Zoom meeting rollback failed: %w", errors.Join(err, cancelErr))
-				return errfmt.NewUserFacingError(rollbackErr.Error(), rollbackErr)
+				return errfmt.NewContextError("calendar insert failed and Zoom meeting rollback failed; a Zoom meeting may remain. Inspect Zoom and remove it if needed:", err, cancelErr)
 			}
 		}
 		return err
@@ -202,6 +209,7 @@ type CalendarUpdateCmd struct {
 	Reminders             []string `name:"reminder" xor:"reminders" help:"Custom reminders as method:duration (e.g., popup:30m, email:1d). Can be repeated (max 5). Set empty to restore calendar defaults."`
 	NoReminders           bool     `name:"no-reminders" xor:"reminders" help:"Disable all event reminders"`
 	ColorId               string   `name:"event-color" help:"Event color ID (1-11, or empty to clear)"`
+	Label                 string   `name:"label" help:"Event label name or ID (set empty to clear). Use 'gog calendar labels' to see the calendar's labels."`
 	Visibility            string   `name:"visibility" help:"Event visibility: default, public, private, confidential"`
 	Transparency          string   `name:"transparency" help:"Show as busy (opaque) or free (transparent). Aliases: busy, free"`
 	GuestsCanInviteOthers *bool    `name:"guests-can-invite" help:"Allow guests to invite others"`
@@ -252,6 +260,7 @@ func calendarUpdateFieldsFromKong(kctx *kong.Context) calendarUpdateFields {
 		Recurrence:            flagProvided(kctx, "rrule"),
 		Reminders:             flagProvided(kctx, "reminder"),
 		ColorID:               flagProvided(kctx, "event-color"),
+		Label:                 flagProvided(kctx, "label"),
 		Visibility:            flagProvided(kctx, "visibility"),
 		Transparency:          flagProvided(kctx, "transparency"),
 		GuestsCanInviteOthers: flagProvided(kctx, "guests-can-invite"),
@@ -301,6 +310,7 @@ func calendarUpdateInputFromCommand(c *CalendarUpdateCmd) calendarUpdateInput {
 		Reminders:             c.Reminders,
 		NoReminders:           c.NoReminders,
 		ColorID:               c.ColorId,
+		Label:                 c.Label,
 		Visibility:            c.Visibility,
 		Transparency:          c.Transparency,
 		GuestsCanInviteOthers: c.GuestsCanInviteOthers,
@@ -358,6 +368,12 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 
 	patch := plan.Patch
 	changed := plan.Changed
+	if fields.Label {
+		if labelErr := mutation.applyEventLabel(ctx, patch, plan.Label); labelErr != nil {
+			return labelErr
+		}
+		changed = true
+	}
 
 	// For --add-attendee, fetch current event to preserve existing attendees with metadata.
 	if plan.WantsAddAttendee {
@@ -400,10 +416,11 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 		}
 	}
 
-	targetEventID, parentRecurrence, err := applyUpdateScope(ctx, mutation.svc, mutation.calendarID, plan.EventID, plan.Scope, plan.OriginalStartTime, patch)
+	scoped, err := resolveRecurringScopeResolution(ctx, mutation.svc, mutation.calendarID, plan.EventID, plan.Scope, plan.OriginalStartTime)
 	if err != nil {
 		return err
 	}
+	targetEventID := scoped.TargetEventID
 	if patch.ConferenceData != nil && !fields.RegenerateMeet && !fields.zoomMutation() {
 		existing, getErr := mutation.svc.Events.Get(mutation.calendarID, targetEventID).Context(ctx).Do()
 		if getErr != nil {
@@ -417,6 +434,13 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 			}
 		}
 	}
+	if plan.Scope == scopeFuture {
+		updated, splitErr := mutation.updateFuture(ctx, scoped, patch, plan.SendUpdates)
+		if splitErr != nil {
+			return splitErr
+		}
+		return mutation.writeEvent(ctx, updated)
+	}
 	if plan.RecurrenceProvided {
 		if enrichErr := ensureRecurringPatchDateTimes(ctx, mutation.svc, mutation.calendarID, targetEventID, patch); enrichErr != nil {
 			return enrichErr
@@ -427,16 +451,10 @@ func (c *CalendarUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *
 	if err != nil {
 		if c.createdZoomMeetingID != "" {
 			if cancelErr := cancelZoomMeeting(ctx, c.createdZoomMeetingID, "delete"); cancelErr != nil {
-				rollbackErr := fmt.Errorf("calendar update failed and Zoom meeting rollback failed: %w", errors.Join(err, cancelErr))
-				return errfmt.NewUserFacingError(rollbackErr.Error(), rollbackErr)
+				return errfmt.NewContextError("calendar update failed and Zoom meeting rollback failed; a Zoom meeting may remain. Inspect Zoom and remove it if needed:", err, cancelErr)
 			}
 		}
 		return err
-	}
-	if plan.Scope == scopeFuture {
-		if err := truncateParentRecurrence(ctx, mutation.svc, mutation.calendarID, plan.EventID, parentRecurrence, plan.OriginalStartTime, plan.SendUpdates); err != nil {
-			return err
-		}
 	}
 	return mutation.writeEvent(ctx, updated)
 }
@@ -479,6 +497,9 @@ func (c *CalendarUpdateCmd) prepareZoomConferencePatch(
 		return patch, changed, fmt.Errorf("failed to fetch current event for conference data: %w", err)
 	}
 
+	if scope == scopeFuture && !(fields.WithZoom && eventConferenceProvider(existing) == conferenceProviderZoom) {
+		return patch, changed, usage("change Zoom meetings separately from future edits; use --scope all on the master for the whole series")
+	}
 	switch {
 	case fields.WithZoom:
 		provider := eventConferenceProvider(existing)
@@ -524,7 +545,7 @@ func (c *CalendarUpdateCmd) prepareZoomConferencePatch(
 		if meetingID, ok := extractZoomMeetingID(existing); ok {
 			if err := cancelZoomMeeting(ctx, meetingID, "delete"); err != nil && !errors.Is(err, zoom.ErrMeetingNotFound) {
 				if mutation.u != nil {
-					mutation.u.Err().Linef("warning\tfailed to delete Zoom meeting %s: %v", meetingID, err)
+					mutation.u.Err().Linef("warning\tfailed to delete Zoom meeting %s: %v", meetingID, errfmt.Format(err))
 				}
 			}
 		} else {
@@ -545,44 +566,6 @@ func (c *CalendarUpdateCmd) prepareZoomConferencePatch(
 		return patch, true, nil
 	}
 	return patch, changed, nil
-}
-
-func applyUpdateScope(ctx context.Context, svc *calendar.Service, calendarID, eventID, scope, originalStartTime string, patch *calendar.Event) (string, []string, error) {
-	resolution, err := resolveRecurringScopeResolution(ctx, svc, calendarID, eventID, scope, originalStartTime)
-	if err != nil {
-		return "", nil, err
-	}
-
-	if scope == scopeFuture {
-		parentRecurrence := resolution.ParentRecurrence
-		recurrenceOverride := len(patch.Recurrence) > 0
-		if !recurrenceOverride {
-			for _, field := range patch.ForceSendFields {
-				if field == "Recurrence" {
-					recurrenceOverride = true
-					break
-				}
-			}
-		}
-		if !recurrenceOverride {
-			patch.Recurrence = parentRecurrence
-		}
-	}
-
-	return resolution.TargetEventID, resolution.ParentRecurrence, nil
-}
-
-func truncateParentRecurrence(ctx context.Context, svc *calendar.Service, calendarID, eventID string, parentRecurrence []string, originalStartTime, sendUpdates string) error {
-	truncated, err := truncateRecurrence(parentRecurrence, originalStartTime)
-	if err != nil {
-		return err
-	}
-	call := svc.Events.Patch(calendarID, eventID, &calendar.Event{Recurrence: truncated}).Context(ctx)
-	if sendUpdates != "" {
-		call = call.SendUpdates(sendUpdates)
-	}
-	_, err = call.Do()
-	return err
 }
 
 func resolveRecurringScope(scopeValue, originalStartTime string) (string, error) {
@@ -662,18 +645,13 @@ func (c *CalendarDeleteCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	if err := mutation.deleteEvent(ctx, resolution.TargetEventID, sendUpdates); err != nil {
-		return err
-	}
 	if scope == scopeFuture {
-		truncated, truncateErr := truncateRecurrence(resolution.ParentRecurrence, c.OriginalStartTime)
-		if truncateErr != nil {
-			return truncateErr
-		}
-		_, patchErr := mutation.patchEvent(ctx, resolution.ParentEventID, &calendar.Event{Recurrence: truncated}, sendUpdates)
-		if patchErr != nil {
-			return patchErr
-		}
+		err = mutation.endFuture(ctx, resolution, sendUpdates)
+	} else {
+		err = mutation.deleteEvent(ctx, resolution.TargetEventID, sendUpdates)
+	}
+	if err != nil {
+		return err
 	}
 	return writeResult(ctx, u,
 		kv("deleted", true),

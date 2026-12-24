@@ -132,16 +132,10 @@ func (c *GmailGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 			return err
 		}
 		u.Out().Println("")
-		u.Out().Println(string(decoded))
+		u.Out().Println(string(gmailRawOutput(ctx, decoded)))
 		return nil
 	case gmailFormatMetadata, gmailFormatFull:
-		header := func(name string) string {
-			value := headerValue(msg.Payload, name)
-			if c.SanitizeContent {
-				return sanitizeGmailText(value)
-			}
-			return value
-		}
+		header := gmailDisplayHeaders(msg.Payload, c.SanitizeContent)
 		u.Out().Linef("from\t%s", header("From"))
 		u.Out().Linef("to\t%s", header("To"))
 		u.Out().Linef("cc\t%s", header("Cc"))
@@ -149,7 +143,7 @@ func (c *GmailGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 		u.Out().Linef("subject\t%s", header("Subject"))
 		u.Out().Linef("date\t%s", header("Date"))
 		if unsubscribe != "" && !c.SanitizeContent {
-			u.Out().Linef("unsubscribe\t%s", unsubscribe)
+			u.Out().Linef("unsubscribe\t%s", messageField(unsubscribe))
 		}
 		attachments := attachmentOutputs(collectAttachments(msg.Payload), c.UseIndexedAttachmentIDs)
 		if len(attachments) > 0 {
@@ -164,7 +158,7 @@ func (c *GmailGetCmd) Run(ctx context.Context, flags *RootFlags) error {
 					body = sanitizeGmailBody(displayBody, isHTML)
 				}
 				u.Out().Println("")
-				u.Out().Println(body)
+				u.Out().Println(formatMessageText(body, true))
 			}
 		}
 		return nil

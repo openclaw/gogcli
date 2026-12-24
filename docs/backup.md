@@ -3,26 +3,37 @@ summary: "Encrypted Google account backups"
 read_when:
   - Adding a new gog backup service adapter
   - Changing encrypted backup layout, manifest fields, or age identity handling
-  - Debugging backup-gog push, status, or verify
+  - Debugging backup push, status, or verify
 ---
 
 # Encrypted Backups
 
 `gog backup` writes Google account data into a Git repository as age-encrypted
-JSONL gzip shards. The intended repository is private, for example
-`https://github.com/steipete/backup-gog`, but service payloads are encrypted
-before Git sees them.
+JSONL gzip shards. Backups stay local by default: there is no built-in remote.
+Service payloads are encrypted before Git sees them. Choose a private repository
+you control if you want to push backups.
 
 ## Commands
 
-Initialize local config, create an age identity if needed, seed the backup repo,
-and print the public recipient:
+Initialize local config, create an age identity if needed, seed the local backup
+repo, and print the public recipient:
 
 ```bash
-gog backup init \
-  --repo ~/Projects/backup-gog \
-  --remote https://github.com/steipete/backup-gog.git
+gog backup init --repo ~/Projects/backup-gog
 ```
+
+To enable pushing, explicitly configure your own remote:
+
+```bash
+gog backup init --remote https://github.com/your-account/your-private-backup.git
+```
+
+`init` and `push` commit locally and explain that no upload happened when no
+remote is configured. Existing backup configurations keep working after an
+upgrade: explicitly saved remotes and existing Git `origin` URLs continue to
+work without rewriting them. Configuring a remote after local
+initialization adds `origin` only when it is missing. Checkpoint pushes follow
+the same rule.
 
 Back up all supported services:
 
@@ -238,7 +249,9 @@ For each shard, `gog backup push`:
 `gog backup verify` decrypts each shard with the local age identity, gunzips it,
 checks the plaintext SHA-256 hash from the manifest, and verifies row counts.
 `gog backup cat` and `gog backup export` use the same verification path before
-returning plaintext.
+returning plaintext. With `backup cat --pretty`, gog formats each nonblank JSONL
+row into one output buffer. If a row is invalid, the command fails before
+writing any formatted output.
 
 Encrypted shard headers are limited to 2 MiB and 1024 recipient stanzas. Reads
 reject shards exceeding either limit; this bounds header parsing without limiting

@@ -6,31 +6,6 @@ import (
 	"github.com/openclaw/gogcli/internal/docssed"
 )
 
-func parseSedExpr(raw string) (pattern, replacement string, global bool, err error) {
-	expression, err := docssed.ParseSubstitution(raw)
-	if err != nil {
-		return "", "", false, err
-	}
-	return expression.Pattern, expression.Replacement, expression.Global, nil
-}
-
-func parseSedExprWithCell(raw string) (pattern, replacement string, global bool, cellRef *tableCellRef, err error) {
-	expression, err := docssed.ParseSubstitution(raw)
-	if err != nil {
-		return "", "", false, nil, err
-	}
-	pattern = expression.Pattern
-	cellRef = parseTableCellRef(pattern)
-	if cellRef != nil {
-		if cellRef.subPattern != "" {
-			pattern = cellRef.subPattern
-		} else {
-			pattern = ""
-		}
-	}
-	return pattern, expression.Replacement, expression.Global, cellRef, nil
-}
-
 func parseMarkdownReplacement(replacement string) (text string, formats []string) {
 	parsed := docssed.ParseMarkdownReplacement(replacement)
 	return parsed.Text, parsed.Formats
@@ -73,29 +48,6 @@ func sedExprFromSemantic(expression docssed.Expression) sedExpr {
 		}
 	}
 	return converted
-}
-
-func parseAddress(raw string) (*sedAddress, string, error) {
-	return docssed.ParseAddress(raw)
-}
-
-func parseNthFlag(raw string) int {
-	return docssed.NthFlag(raw)
-}
-
-func parseDCommand(raw string) (sedExpr, error) {
-	expression, err := docssed.ParseDelete(raw)
-	return sedExprFromCore(expression), err
-}
-
-func parseAICommand(raw string, command byte) (sedExpr, error) {
-	expression, err := docssed.ParseInsertAppend(raw, docssed.Command(command))
-	return sedExprFromCore(expression), err
-}
-
-func parseYCommand(raw string) (sedExpr, error) {
-	expression, err := docssed.ParseTransliterate(raw)
-	return sedExprFromCore(expression), err
 }
 
 func sedExprFromCore(expression docssed.Expression) sedExpr {

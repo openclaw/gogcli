@@ -14,22 +14,8 @@ import (
 )
 
 func TestManualAuthURL_ReusesState(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origState := randomStateFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		randomStateFn = origState
-	})
-
+	useTestOAuthClient(t)
 	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
-	oauthEndpoint = oauth2EndpointForTest("http://example.com")
 	stateCalls := 0
 	randomStateFn = func() (string, error) {
 		stateCalls++
@@ -41,6 +27,7 @@ func TestManualAuthURL_ReusesState(t *testing.T) {
 	}
 
 	res1, err := ManualAuthURL(context.Background(), AuthorizeOptions{
+		LoginHint:        "first@example.com",
 		Scopes:           []string{"s1"},
 		Manual:           true,
 		ManualStateStore: stateStore,
@@ -50,6 +37,7 @@ func TestManualAuthURL_ReusesState(t *testing.T) {
 	}
 
 	res2, err := ManualAuthURL(context.Background(), AuthorizeOptions{
+		LoginHint:        testLoginHint,
 		Scopes:           []string{"s1"},
 		Manual:           true,
 		ManualStateStore: stateStore,
@@ -57,6 +45,13 @@ func TestManualAuthURL_ReusesState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ManualAuthURL second: %v", err)
 	}
+
+	u, err := url.Parse(res2.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	checkAccountParams(t, u.Query(), testLoginHint, "select_account")
 
 	state1 := authURLState(t, res1.URL)
 
@@ -75,24 +70,8 @@ func TestManualAuthURL_ReusesState(t *testing.T) {
 }
 
 func TestManualAuthURL_UsesPKCEAndPersistsVerifier(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origState := randomStateFn
-	origVerifier := generateVerifierFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		randomStateFn = origState
-		generateVerifierFn = origVerifier
-	})
-
+	useTestOAuthClient(t)
 	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
-	oauthEndpoint = oauth2EndpointForTest("http://example.com")
 	randomStateFn = func() (string, error) { return "state1", nil }
 	generateVerifierFn = func() string { return testCodeVerifier }
 
@@ -137,24 +116,8 @@ func TestManualAuthURL_UsesPKCEAndPersistsVerifier(t *testing.T) {
 }
 
 func TestManualAuthURL_UsesRedirectURIOverride(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origState := randomStateFn
-	origManualRedirect := manualRedirectURIFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		randomStateFn = origState
-		manualRedirectURIFn = origManualRedirect
-	})
-
+	useTestOAuthClient(t)
 	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
-	oauthEndpoint = oauth2EndpointForTest("http://example.com")
 	randomStateFn = func() (string, error) { return "state1", nil }
 	manualRedirectURIFn = func(context.Context) (string, error) {
 		t.Fatal("manualRedirectURIFn should not be called when redirect-uri is provided")
@@ -177,24 +140,8 @@ func TestManualAuthURL_UsesRedirectURIOverride(t *testing.T) {
 }
 
 func TestManualAuthURL_ChangesStateWhenRedirectURIOverrideChanges(t *testing.T) {
-	origRead := readClientCredentials
-	origEndpoint := oauthEndpoint
-	origState := randomStateFn
-	origManualRedirect := manualRedirectURIFn
-
-	t.Cleanup(func() {
-		readClientCredentials = origRead
-		oauthEndpoint = origEndpoint
-		randomStateFn = origState
-		manualRedirectURIFn = origManualRedirect
-	})
-
+	useTestOAuthClient(t)
 	stateStore := newTestManualStateStore(t)
-
-	readClientCredentials = func(string) (config.ClientCredentials, error) {
-		return config.ClientCredentials{ClientID: "id", ClientSecret: "secret"}, nil
-	}
-	oauthEndpoint = oauth2EndpointForTest("http://example.com")
 	stateCalls := 0
 	randomStateFn = func() (string, error) {
 		stateCalls++

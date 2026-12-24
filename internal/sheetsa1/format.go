@@ -40,9 +40,11 @@ func SheetPrefix(sheetTitle string) string {
 		return sheetTitle + "!"
 	}
 
-	escaped := strings.ReplaceAll(sheetTitle, "'", "''")
+	return quoteSheetTitle(sheetTitle) + "!"
+}
 
-	return "'" + escaped + "'!"
+func quoteSheetTitle(title string) string {
+	return "'" + strings.ReplaceAll(title, "'", "''") + "'"
 }
 
 func FormatCell(sheetTitle string, row, column int) string {
@@ -75,6 +77,11 @@ func FormatGridRange(sheetTitle string, gridRange *sheets.GridRange) string {
 	endColumnSet := gridRange.EndColumnIndex > 0
 
 	if !startRowSet && !startColumnSet && !endRowSet && !endColumnSet {
+		// A bare title can resolve to a cell or a named range.
+		if sheetTitle != "" {
+			return quoteSheetTitle(sheetTitle)
+		}
+
 		return strings.TrimSuffix(sheetPrefix, "!")
 	}
 

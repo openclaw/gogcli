@@ -1,23 +1,37 @@
 import { describe, expect, it } from "vitest";
 import worker from "./index";
+import type { Env, OpenRecord } from "./types";
 import { encrypt, encryptWithVersion, importKey } from "./crypto";
 
 const testKey = "MDEyMzQ1Njc4OTAxMjM0NTY3ODkwMTIzNDU2Nzg5MDE=";
 
-interface OpenRow {
-  tracking_id: string;
-  recipient: string;
-  subject_hash: string;
-  sent_at: string;
-  opened_at: string;
+interface OpenRow extends OpenRecord {
   ip: string;
   user_agent: string;
-  is_bot?: number;
-  bot_type?: string | null;
-  city?: string | null;
-  region?: string | null;
-  country?: string | null;
-  timezone?: string | null;
+}
+
+function openRow(overrides: Partial<OpenRow>): OpenRow {
+  const now = new Date().toISOString();
+  return {
+    tracking_id: "open",
+    recipient: "recipient@example.com",
+    subject_hash: "hash",
+    sent_at: now,
+    opened_at: now,
+    ip: "203.0.113.10",
+    user_agent: "Mozilla/5.0",
+    is_bot: 0,
+    bot_type: null,
+    city: null,
+    region: null,
+    country: null,
+    timezone: null,
+    ...overrides,
+  };
+}
+
+function testEnv(db: FakeD1): Env {
+  return { DB: db as unknown as D1Database, TRACKING_KEY: testKey, ADMIN_KEY: "admin" };
 }
 
 class FakeD1 {
@@ -75,15 +89,17 @@ class FakeStatement {
 
     const [trackingId, recipient, subjectHash, sentAt, openedAt, ip, userAgent] = this.params;
 
-    this.db.rows.push({
-      tracking_id: String(trackingId),
-      recipient: String(recipient),
-      subject_hash: String(subjectHash),
-      sent_at: String(sentAt),
-      opened_at: String(openedAt),
-      ip: String(ip),
-      user_agent: String(userAgent),
-    });
+    this.db.rows.push(
+      openRow({
+        tracking_id: String(trackingId),
+        recipient: String(recipient),
+        subject_hash: String(subjectHash),
+        sent_at: String(sentAt),
+        opened_at: String(openedAt),
+        ip: String(ip),
+        user_agent: String(userAgent),
+      }),
+    );
   }
 
   async all(): Promise<{ results: OpenRow[] }> {
@@ -94,15 +110,14 @@ class FakeStatement {
       };
     }
 
-    return { results: [] };
+    if (this.sql.includes("WHERE tracking_id = ?")) {
+      return { results: this.db.rows.filter((row) => row.tracking_id === this.params[0]) };
+    }
+    throw new Error("Unexpected query");
   }
 }
 
-async function pixelRequest(
-  blob: string,
-  ip = "203.0.113.10",
-  userAgent = "Mozilla/5.0",
-): Promise<Request> {
+function pixelRequest(blob: string, ip = "203.0.113.10", userAgent = "Mozilla/5.0"): Request {
   return new Request(`https://tracker.example.com/p/${blob}.gif`, {
     headers: {
       "CF-Connecting-IP": ip,
@@ -128,11 +143,11 @@ async function encryptedVersionedBlob(): Promise<string> {
 describe("tracking worker pixel rate limiting", () => {
   it("deduplicates repeated opens for the same tracking id, ip, and user agent", async () => {
     const db = new FakeD1();
-    const env = { DB: db as unknown as D1Database, TRACKING_KEY: testKey, ADMIN_KEY: "admin" };
+    const env = testEnv(db);
     const blob = await encryptedBlob();
 
-    await worker.fetch(await pixelRequest(blob), env);
-    await worker.fetch(await pixelRequest(blob), env);
+    await worker.fetch(pixelRequest(blob), env);
+    await worker.fetch(pixelRequest(blob), env);
 
     expect(db.rows).toHaveLength(1);
   });
@@ -140,15 +155,14 @@ describe("tracking worker pixel rate limiting", () => {
   it("records versioned tracking pixels with versioned Worker keys", async () => {
     const db = new FakeD1();
     const env = {
-      DB: db as unknown as D1Database,
+      ...testEnv(db),
       TRACKING_KEY: "wrong-current-key",
       TRACKING_KEY_V2: testKey,
       TRACKING_CURRENT_KEY_VERSION: "2",
-      ADMIN_KEY: "admin",
     };
     const blob = await encryptedVersionedBlob();
 
-    await worker.fetch(await pixelRequest(blob), env);
+    await worker.fetch(pixelRequest(blob), env);
 
     expect(db.rows).toHaveLength(1);
     expect(db.rows[0].recipient).toBe("to@example.com");
@@ -156,21 +170,13 @@ describe("tracking worker pixel rate limiting", () => {
 
   it("silently skips inserts after the per-IP hourly cap", async () => {
     const db = new FakeD1();
-    const env = { DB: db as unknown as D1Database, TRACKING_KEY: testKey, ADMIN_KEY: "admin" };
+    const env = testEnv(db);
     const blob = await encryptedBlob();
     for (let i = 0; i < 100; i++) {
-      db.rows.push({
-        tracking_id: `old-${i}`,
-        recipient: "old@example.com",
-        subject_hash: "old",
-        sent_at: new Date().toISOString(),
-        opened_at: new Date().toISOString(),
-        ip: "203.0.113.10",
-        user_agent: `ua-${i}`,
-      });
+      db.rows.push(openRow({ tracking_id: `old-${i}`, user_agent: `ua-${i}` }));
     }
 
-    const response = await worker.fetch(await pixelRequest(blob, "203.0.113.10", "new-ua"), env);
+    const response = await worker.fetch(pixelRequest(blob, "203.0.113.10", "new-ua"), env);
 
     expect(response.headers.get("Content-Type")).toBe("image/gif");
     expect(db.rows).toHaveLength(100);
@@ -180,25 +186,9 @@ describe("tracking worker pixel rate limiting", () => {
 describe("tracking worker retention", () => {
   it("purges opens older than 90 days from scheduled cron", async () => {
     const db = new FakeD1();
-    const env = { DB: db as unknown as D1Database, TRACKING_KEY: testKey, ADMIN_KEY: "admin" };
-    db.rows.push({
-      tracking_id: "old",
-      recipient: "old@example.com",
-      subject_hash: "old",
-      sent_at: new Date().toISOString(),
-      opened_at: "2020-01-01T00:00:00.000Z",
-      ip: "203.0.113.10",
-      user_agent: "old-ua",
-    });
-    db.rows.push({
-      tracking_id: "fresh",
-      recipient: "fresh@example.com",
-      subject_hash: "fresh",
-      sent_at: new Date().toISOString(),
-      opened_at: new Date().toISOString(),
-      ip: "203.0.113.10",
-      user_agent: "fresh-ua",
-    });
+    const env = testEnv(db);
+    db.rows.push(openRow({ tracking_id: "old", opened_at: "2020-01-01T00:00:00.000Z" }));
+    db.rows.push(openRow({ tracking_id: "fresh" }));
 
     await worker.scheduled({} as ScheduledEvent, env);
 
@@ -207,17 +197,9 @@ describe("tracking worker retention", () => {
 
   it("clamps admin opens limit", async () => {
     const db = new FakeD1();
-    const env = { DB: db as unknown as D1Database, TRACKING_KEY: testKey, ADMIN_KEY: "admin" };
+    const env = testEnv(db);
     for (let i = 0; i < 600; i++) {
-      db.rows.push({
-        tracking_id: `open-${i}`,
-        recipient: "recipient@example.com",
-        subject_hash: "hash",
-        sent_at: new Date().toISOString(),
-        opened_at: new Date().toISOString(),
-        ip: "203.0.113.10",
-        user_agent: `ua-${i}`,
-      });
+      db.rows.push(openRow({ tracking_id: `open-${i}`, user_agent: `ua-${i}` }));
     }
 
     const response = await worker.fetch(
@@ -229,5 +211,37 @@ describe("tracking worker retention", () => {
     const body = (await response.json()) as { opens: unknown[] };
 
     expect(body.opens).toHaveLength(500);
+  });
+});
+
+describe("open responses", () => {
+  it("includes timezone only on per-message locations and counts human opens", async () => {
+    const db = new FakeD1();
+    const env = testEnv(db);
+    const blob = await encryptedBlob();
+    const location = { city: "Paris", region: "Île-de-France", country: "FR" };
+    const event = openRow({ tracking_id: blob, ...location, timezone: "Europe/Paris" });
+    db.rows.push(openRow({ tracking_id: blob, is_bot: 1, bot_type: "prefetch" }), event);
+    const response = await worker.fetch(new Request(`https://tracker.example.com/q/${blob}`), env);
+    const human = {
+      at: event.opened_at,
+      is_bot: false,
+      bot_type: null,
+      location: { ...location, timezone: event.timezone },
+    };
+    expect(await response.json()).toMatchObject({
+      total_opens: 2,
+      human_opens: 1,
+      first_human_open: human,
+      opens: [{ is_bot: true, bot_type: "prefetch", location: null }, human],
+    });
+    const admin = await worker.fetch(
+      new Request("https://tracker.example.com/opens", {
+        headers: { Authorization: "Bearer admin" },
+      }),
+      env,
+    );
+    const body = await admin.json<{ opens: { location: unknown }[] }>();
+    expect(body.opens.map((row) => row.location)).toEqual([null, location]);
   });
 });

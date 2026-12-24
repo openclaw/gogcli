@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"regexp"
 	"strings"
 	"sync"
@@ -210,9 +211,17 @@ type threadItem struct {
 }
 
 func fetchThreadDetails(ctx context.Context, svc *gmail.Service, threads []*gmail.Thread, idToName map[string]string, oldest bool, loc *time.Location) ([]threadItem, error) {
+	return fetchThreadDetailsSelected(ctx, svc, threads, idToName, oldest, loc, nil)
+}
+
+func fetchThreadDetailsSelected(ctx context.Context, svc *gmail.Service, threads []*gmail.Thread, idToName map[string]string, oldest bool, loc *time.Location, selected map[string]string) ([]threadItem, error) {
 	if len(threads) == 0 {
 		return nil, nil
 	}
+
+	// The first failure fails the whole listing, so stop the remaining fetches.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 
 	const maxConcurrency = 10
 	sem := make(chan struct{}, maxConcurrency)
@@ -274,6 +283,19 @@ func fetchThreadDetails(ctx context.Context, svc *gmail.Service, threads []*gmai
 			if oldest {
 				dateMsg = oldestMessageByDate(fullThread)
 			}
+			if selectedID := selected[threadID]; selectedID != "" {
+				dateMsg = nil
+				for _, msg := range fullThread.Messages {
+					if msg != nil && msg.Id == selectedID {
+						dateMsg = msg
+						break
+					}
+				}
+				if dateMsg == nil {
+					results <- result{index: idx, err: fmt.Errorf("matching message %s is no longer in thread %s; restart the search", selectedID, threadID)}
+					return
+				}
+			}
 			if dateMsg != nil {
 				item.Date = formatGmailDateInLocation(headerValue(dateMsg.Payload, "Date"), loc)
 				item.InternalDateISO = formatGmailDateISO(dateMsg.InternalDate, loc)
@@ -294,6 +316,7 @@ func fetchThreadDetails(ctx context.Context, svc *gmail.Service, threads []*gmai
 		if r.err != nil {
 			if firstErr == nil {
 				firstErr = r.err
+				cancel()
 			}
 			continue
 		}

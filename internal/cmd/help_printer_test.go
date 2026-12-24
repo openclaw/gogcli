@@ -3,7 +3,6 @@ package cmd
 import (
 	"bytes"
 	"io"
-	"os"
 	"strings"
 	"testing"
 
@@ -12,35 +11,26 @@ import (
 )
 
 func TestHelpColorMode(t *testing.T) {
-	orig := os.Getenv("GOG_COLOR")
-	t.Cleanup(func() { _ = os.Setenv("GOG_COLOR", orig) })
-
-	_ = os.Setenv("GOG_COLOR", "always")
-	if mode := helpColorMode([]string{"--plain"}); mode != "always" {
-		t.Fatalf("expected env override, got %q", mode)
-	}
-
-	_ = os.Setenv("GOG_COLOR", "")
-	if mode := helpColorMode([]string{"--json"}); mode != "never" {
-		t.Fatalf("expected json to force never, got %q", mode)
-	}
-
-	if mode := helpColorMode([]string{"--color", "always"}); mode != "always" {
-		t.Fatalf("expected always, got %q", mode)
+	for _, tc := range []struct {
+		env  string
+		args []string
+		want string
+	}{
+		{"always", []string{"--plain"}, "always"},
+		{"", []string{"--json"}, "never"},
+		{"", []string{"--color", "always"}, "always"},
+		{"", []string{"--color=never"}, "never"},
+		{"", nil, "auto"},
+	} {
+		t.Setenv("GOG_COLOR", tc.env)
+		if got := helpColorMode(tc.args); got != tc.want {
+			t.Errorf("GOG_COLOR=%q args=%v: got %q, want %q", tc.env, tc.args, got, tc.want)
+		}
 	}
 }
 
 func TestInjectBuildLine(t *testing.T) {
-	origVersion := version
-	origCommit := commit
-	t.Cleanup(func() {
-		version = origVersion
-		commit = origCommit
-	})
-
-	version = "1.2.3"
-	commit = "abc"
-
+	setTestVersion(t, "1.2.3", "abc", "")
 	in := "Usage: gog\nFlags:\n"
 	out := injectBuildLine(in)
 	if !bytes.Contains([]byte(out), []byte("Build: 1.2.3 (abc)")) {
@@ -116,10 +106,7 @@ func TestColorizeCommandSummaryLine(t *testing.T) {
 }
 
 func TestGuessColumnsEnv(t *testing.T) {
-	orig := os.Getenv("COLUMNS")
-	t.Cleanup(func() { _ = os.Setenv("COLUMNS", orig) })
-
-	_ = os.Setenv("COLUMNS", "123")
+	t.Setenv("COLUMNS", "123")
 	if got := guessColumns(&bytes.Buffer{}); got != 123 {
 		t.Fatalf("expected 123, got %d", got)
 	}
@@ -132,60 +119,52 @@ func TestHelpProfile(t *testing.T) {
 }
 
 func TestHelpProfileNoColorEnv(t *testing.T) {
-	orig := os.Getenv("NO_COLOR")
-	t.Cleanup(func() { _ = os.Setenv("NO_COLOR", orig) })
-
-	_ = os.Setenv("NO_COLOR", "1")
+	t.Setenv("NO_COLOR", "1")
 	if got := helpProfile(io.Discard, "always"); got != termenv.Ascii {
 		t.Fatalf("expected ascii profile with NO_COLOR")
 	}
 }
 
 func TestHelpProfileAlways(t *testing.T) {
-	orig, hadOrig := os.LookupEnv("NO_COLOR")
-	origCLIColor, hadCLIColor := os.LookupEnv("CLICOLOR")
-	origCLIColorForce, hadCLIColorForce := os.LookupEnv("CLICOLOR_FORCE")
-	t.Cleanup(func() {
-		if hadOrig {
-			_ = os.Setenv("NO_COLOR", orig)
-		} else {
-			_ = os.Unsetenv("NO_COLOR")
-		}
-		if hadCLIColor {
-			_ = os.Setenv("CLICOLOR", origCLIColor)
-		} else {
-			_ = os.Unsetenv("CLICOLOR")
-		}
-		if hadCLIColorForce {
-			_ = os.Setenv("CLICOLOR_FORCE", origCLIColorForce)
-		} else {
-			_ = os.Unsetenv("CLICOLOR_FORCE")
-		}
-	})
-
-	_ = os.Unsetenv("NO_COLOR")
-	_ = os.Unsetenv("CLICOLOR")
-	_ = os.Unsetenv("CLICOLOR_FORCE")
+	unsetEnv(t, "NO_COLOR")
+	unsetEnv(t, "CLICOLOR")
+	unsetEnv(t, "CLICOLOR_FORCE")
 	if got := helpProfile(io.Discard, "always"); got != termenv.TrueColor {
 		t.Fatalf("expected truecolor profile")
 	}
 }
 
 func TestHelpOptionsEnv(t *testing.T) {
-	orig := os.Getenv("GOG_HELP")
-	t.Cleanup(func() { _ = os.Setenv("GOG_HELP", orig) })
-
-	_ = os.Setenv("GOG_HELP", "full")
+	t.Setenv("GOG_HELP", "full")
 	if opts := helpOptions(); opts.NoExpandSubcommands {
 		t.Fatalf("expected full help to expand subcommands")
 	}
 }
 
+func TestHelpProfileAutoDefault(t *testing.T) {
+	t.Setenv("NO_COLOR", "")
+
+	if got := helpProfile(io.Discard, ""); got != termenv.Ascii {
+		t.Fatalf("expected ascii profile for auto, got %v", got)
+	}
+}
+
 func TestColorizeHelp(t *testing.T) {
-	in := "Usage: gog\nAutomation:\nCommands:\n  foo [flags]\n"
-	out := colorizeHelp(in, termenv.TrueColor)
-	if out == in {
-		t.Fatalf("expected colorized output")
+	in := "Usage: gog\nFlags:\nArguments:\nAutomation:\nBuild: dev\nConfig:\nRead\nCommands:\n  foo [flags]\n    does thing\n"
+	if out := colorizeHelp(in, termenv.Ascii); out != in {
+		t.Fatalf("unexpected ASCII help: %q", out)
+	}
+	if out := colorizeHelp(in, termenv.TrueColor); out == in {
+		t.Fatal("expected colorized output")
+	}
+}
+
+func TestColorizeCommandSummaryLineEdges(t *testing.T) {
+	mark := func(s string) string { return "[" + s + "]" }
+	for _, line := range []string{"foo [flags]", "  ", "   arg"} {
+		if got := colorizeCommandSummaryLine(line, mark, mark); got != line {
+			t.Errorf("changed %q to %q", line, got)
+		}
 	}
 }
 

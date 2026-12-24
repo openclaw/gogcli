@@ -43,7 +43,6 @@ type ClassroomCoursesListCmd struct {
 }
 
 func (c *ClassroomCoursesListCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	if c.Max <= 0 {
 		return usage("max must be > 0")
 	}
@@ -86,36 +85,7 @@ func (c *ClassroomCoursesListCmd) Run(ctx context.Context, flags *RootFlags) err
 	if err != nil {
 		return err
 	}
-	courses = nonNilClassroomItems(courses)
-
-	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"courses":       courses,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(courses) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
-	}
-
-	if len(courses) == 0 {
-		u.Err().Println("No courses")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(
-		ctx,
-		stdoutWriter(ctx),
-		compactClassroomRows(courses),
-		classroomCourseColumns(),
-	); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeClassroomPagedList(ctx, "courses", courses, nextPageToken, "No courses", c.FailEmpty, false, classroomCourseColumns())
 }
 
 type ClassroomCoursesGetCmd struct {

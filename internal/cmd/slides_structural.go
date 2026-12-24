@@ -77,11 +77,7 @@ func (c *SlidesNewSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return queueErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	slidesSvc, err := slidesService(ctx, account)
+	_, slidesSvc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}
@@ -172,11 +168,7 @@ func (c *SlidesDuplicateSlideCmd) Run(ctx context.Context, flags *RootFlags) err
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	slidesSvc, err := slidesService(ctx, account)
+	_, slidesSvc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}
@@ -250,11 +242,7 @@ func (c *SlidesMoveSlideCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	slidesSvc, err := slidesService(ctx, account)
+	_, slidesSvc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}

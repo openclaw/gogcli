@@ -13,10 +13,9 @@ import (
 
 func TestDocsHeaderCreatePopulatesReturnedSegment(t *testing.T) {
 	t.Parallel()
-	svc, calls, cleanup := newDocsCreateAndPopulateService(t, map[string]any{
+	svc, calls := newDocsCreateAndPopulateService(t, map[string]any{
 		"createHeader": map[string]any{"headerId": "header-1"},
 	})
-	defer cleanup()
 
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 	if err := runKong(t, &DocsHeaderCreateCmd{}, []string{"doc1", "--text", "Header text"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
@@ -31,11 +30,11 @@ func TestDocsHeaderCreatePopulatesReturnedSegment(t *testing.T) {
 	}
 }
 
-func newDocsCreateAndPopulateService(t *testing.T, createReply map[string]any) (*docs.Service, *[][]*docs.Request, func()) {
+func newDocsCreateAndPopulateService(t *testing.T, createReply map[string]any) (*docs.Service, *[][]*docs.Request) {
 	t.Helper()
 
 	var calls [][]*docs.Request
-	svc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method != http.MethodPost || !strings.HasSuffix(r.URL.Path, ":batchUpdate") {
 			http.NotFound(w, r)
@@ -51,8 +50,8 @@ func newDocsCreateAndPopulateService(t *testing.T, createReply map[string]any) (
 			response["replies"] = []any{createReply}
 		}
 		_ = json.NewEncoder(w).Encode(response)
-	}))
-	return svc, &calls, cleanup
+	})
+	return svc, &calls
 }
 
 func TestDocsHeaderCreateTargetsFirstSectionOfSelectedTab(t *testing.T) {
@@ -71,7 +70,7 @@ func TestDocsHeaderCreateTargetsFirstSectionOfSelectedTab(t *testing.T) {
 		},
 	}}
 	var wireBody []byte
-	svc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet:
@@ -89,8 +88,7 @@ func TestDocsHeaderCreateTargetsFirstSectionOfSelectedTab(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 	if err := runKong(t, &DocsHeaderCreateCmd{}, []string{"doc1", "--tab", "Second"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
@@ -121,7 +119,7 @@ func TestDocsSegmentTextCommandsPropagateSegmentID(t *testing.T) {
 		},
 	}
 	var batches [][]*docs.Request
-	svc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet:
@@ -136,8 +134,8 @@ func TestDocsSegmentTextCommandsPropagateSegmentID(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
+
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 	flags := &RootFlags{Account: "a@b.com"}
 
@@ -182,7 +180,7 @@ func TestDocsHeaderListAndDelete(t *testing.T) {
 		"header-1": {HeaderId: "header-1", Content: []*docs.StructuralElement{{EndIndex: 4}}},
 	}}
 	var deleted *docs.DeleteHeaderRequest
-	svc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet:
@@ -197,8 +195,7 @@ func TestDocsHeaderListAndDelete(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	var output bytes.Buffer
 	jsonCtx := withDocsTestService(newCmdRuntimeJSONOutputContext(t, &output, io.Discard), svc)

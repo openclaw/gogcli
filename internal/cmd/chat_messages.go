@@ -109,6 +109,8 @@ type chatMessageSearchItem struct {
 	Resource         string `json:"resource"`
 	Space            string `json:"space,omitempty"`
 	Sender           string `json:"sender,omitempty"`
+	SenderName       string `json:"senderName,omitempty"`
+	SenderType       string `json:"senderType,omitempty"`
 	Text             string `json:"text,omitempty"`
 	FormattedText    string `json:"formattedText,omitempty"`
 	CreateTime       string `json:"createTime,omitempty"`
@@ -128,6 +130,8 @@ func compactChatSearchRows(results []*googleapi.ChatSearchResult, includeRead bo
 			Resource:         msg.Name,
 			Space:            chatMessageSpace(msg),
 			Sender:           chatMessageSender(msg),
+			SenderName:       chatMessageSenderName(msg),
+			SenderType:       chatMessageSenderType(msg),
 			Text:             chatMessageText(msg),
 			FormattedText:    msg.FormattedText,
 			CreateTime:       msg.CreateTime,
@@ -224,11 +228,14 @@ func (c *ChatMessagesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 		type item struct {
 			Resource               string                       `json:"resource"`
 			Sender                 string                       `json:"sender,omitempty"`
+			SenderName             string                       `json:"senderName,omitempty"`
+			SenderType             string                       `json:"senderType,omitempty"`
 			Text                   string                       `json:"text,omitempty"`
 			CreateTime             string                       `json:"createTime,omitempty"`
 			Thread                 string                       `json:"thread,omitempty"`
 			Annotations            []*chat.Annotation           `json:"annotations,omitempty"`
 			EmojiReactionSummaries []*chat.EmojiReactionSummary `json:"emojiReactionSummaries,omitempty"`
+			Attachments            []*chatAttachmentItem        `json:"attachments,omitempty"`
 		}
 		items := make([]item, 0, len(messages))
 		for _, msg := range messages {
@@ -260,13 +267,17 @@ func (c *ChatMessagesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 			items = append(items, item{
 				Resource:               msg.Name,
 				Sender:                 chatMessageSender(msg),
+				SenderName:             chatMessageSenderName(msg),
+				SenderType:             chatMessageSenderType(msg),
 				Text:                   chatMessageText(msg),
 				CreateTime:             msg.CreateTime,
 				Thread:                 chatMessageThread(msg),
 				Annotations:            mentions,
 				EmojiReactionSummaries: reactions,
+				Attachments:            compactChatAttachments(msg.Attachment),
 			})
 		}
+		ctx = outfmt.WithUntrustedContentKeys(ctx, "contentName", "contentType")
 		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
 			"messages":      items,
 			"nextPageToken": nextPageToken,
@@ -287,7 +298,7 @@ func (c *ChatMessagesListCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err := outfmt.WriteTable(
 		ctx,
 		stdoutWriter(ctx),
-		compactChatRows(messages),
+		compactRows(messages),
 		chatMessageColumns(),
 	); err != nil {
 		return err
@@ -300,7 +311,7 @@ type ChatMessagesSendCmd struct {
 	Space  string   `arg:"" name:"space" help:"Space name (spaces/...)"`
 	Text   string   `name:"text" help:"Message text (required unless --attach is provided)"`
 	Thread string   `name:"thread" help:"Reply to thread (spaces/.../threads/...)"`
-	Attach []string `name:"attach" help:"Attachment file path, e.g. an image (repeatable)"`
+	Attach []string `name:"attach" sep:"none" help:"Attachment file path, e.g. an image (repeatable)"`
 }
 
 func (c *ChatMessagesSendCmd) Run(ctx context.Context, flags *RootFlags) error {
@@ -309,7 +320,7 @@ func (c *ChatMessagesSendCmd) Run(ctx context.Context, flags *RootFlags) error {
 		Space:       c.Space,
 		Text:        c.Text,
 		Thread:      c.Thread,
-		Attachments: c.Attach,
+		Attachments: nonEmptyAttachmentPaths(c.Attach),
 	})
 	if err != nil {
 		return err

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"google.golang.org/api/chat/v1"
+	gapi "google.golang.org/api/googleapi"
 
 	"github.com/openclaw/gogcli/internal/config"
 )
@@ -167,6 +168,24 @@ func chatMessageSender(msg *chat.Message) string {
 	return msg.Sender.Name
 }
 
+// chatMessageSenderName is the sender's resource name (users/{user}), which the
+// sender cannot set, unlike the display name. Scripts that act on who wrote a
+// message should match on this, never on the display name.
+func chatMessageSenderName(msg *chat.Message) string {
+	if msg == nil || msg.Sender == nil {
+		return ""
+	}
+	return msg.Sender.Name
+}
+
+// chatMessageSenderType is HUMAN or BOT, as the Chat API reports it.
+func chatMessageSenderType(msg *chat.Message) string {
+	if msg == nil || msg.Sender == nil {
+		return ""
+	}
+	return msg.Sender.Type
+}
+
 func chatMessageText(msg *chat.Message) string {
 	if msg == nil {
 		return ""
@@ -196,11 +215,6 @@ func chatMessageSpace(msg *chat.Message) string {
 		return strings.Join(parts[:2], "/")
 	}
 	return ""
-}
-
-func sanitizeChatText(s string) string {
-	replacer := strings.NewReplacer("\t", " ", "\n", " ", "\r", " ")
-	return replacer.Replace(s)
 }
 
 // expandChatAttachmentPaths resolves user-supplied attachment paths beginning
@@ -235,7 +249,11 @@ func uploadChatAttachments(ctx context.Context, svc *chat.Service, space string,
 			return nil, fmt.Errorf("open attachment %q: %w", path, err)
 		}
 		req := &chat.UploadAttachmentRequest{Filename: filepath.Base(path)}
-		resp, err := svc.Media.Upload(space, req).Media(f).Context(ctx).Do()
+		var mediaOptions []gapi.MediaOption
+		if strings.EqualFold(filepath.Ext(path), extMD) {
+			mediaOptions = append(mediaOptions, gapi.ContentType(mimeTextMarkdown))
+		}
+		resp, err := svc.Media.Upload(space, req).Media(f, mediaOptions...).Context(ctx).Do()
 		closeErr := f.Close()
 		if err != nil {
 			return nil, fmt.Errorf("upload attachment %q: %w", path, err)

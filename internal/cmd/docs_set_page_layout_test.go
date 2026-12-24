@@ -19,7 +19,7 @@ func TestDocsPageLayoutCmd_PagelessDefault(t *testing.T) {
 	var batchRequests [][]*docs.Request
 	var targetDocID string
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, ":batchUpdate"):
 			// Capture the doc ID from the path: /v1/documents/{id}:batchUpdate
@@ -35,8 +35,7 @@ func TestDocsPageLayoutCmd_PagelessDefault(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -71,7 +70,7 @@ func TestDocsPageLayoutCmd_Pages(t *testing.T) {
 
 	var batchRequests [][]*docs.Request
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, ":batchUpdate"):
 			var req docs.BatchUpdateDocumentRequest
@@ -84,8 +83,7 @@ func TestDocsPageLayoutCmd_Pages(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -110,7 +108,7 @@ func TestDocsPageLayoutCmd_TabTitleTargetsResolvedTab(t *testing.T) {
 	t.Parallel()
 
 	var update *docs.UpdateDocumentStyleRequest
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/documents/doc1":
 			w.Header().Set("Content-Type", "application/json")
@@ -137,8 +135,7 @@ func TestDocsPageLayoutCmd_TabTitleTargetsResolvedTab(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -346,7 +343,7 @@ func TestDocsPageLayoutCmd_PageSizeAndMargins(t *testing.T) {
 
 	var batchRequests [][]*docs.Request
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, ":batchUpdate"):
 			var req docs.BatchUpdateDocumentRequest
@@ -359,8 +356,7 @@ func TestDocsPageLayoutCmd_PageSizeAndMargins(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -394,7 +390,7 @@ func TestDocsPageLayoutCmd_NamedPageSizeA3(t *testing.T) {
 
 	var batchRequests [][]*docs.Request
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, ":batchUpdate"):
 			var req docs.BatchUpdateDocumentRequest
@@ -407,8 +403,7 @@ func TestDocsPageLayoutCmd_NamedPageSizeA3(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -444,7 +439,7 @@ func TestDocsPageLayoutCmd_PageSizeWithoutLayoutPreservesMode(t *testing.T) {
 
 	var batchRequests [][]*docs.Request
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodPost && strings.Contains(r.URL.Path, ":batchUpdate"):
 			var req docs.BatchUpdateDocumentRequest
@@ -457,8 +452,7 @@ func TestDocsPageLayoutCmd_PageSizeWithoutLayoutPreservesMode(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)

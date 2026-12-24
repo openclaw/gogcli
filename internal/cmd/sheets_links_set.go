@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"unicode/utf16"
 
 	"google.golang.org/api/sheets/v4"
 
@@ -207,10 +206,10 @@ func resolveLinkCell(s linkCellSpec, idx int) (resolvedCell, error) {
 		var sb strings.Builder
 		runs := make([]*sheets.TextFormatRun, 0, len(s.Runs))
 		uris := make([]string, 0, len(s.Runs))
-		offset := 0
+		var offset int64
 		for _, r := range s.Runs {
 			run := &sheets.TextFormatRun{
-				StartIndex:      int64(offset),
+				StartIndex:      offset,
 				Format:          &sheets.TextFormat{},
 				ForceSendFields: []string{"StartIndex"},
 			}
@@ -220,7 +219,7 @@ func resolveLinkCell(s linkCellSpec, idx int) (resolvedCell, error) {
 			}
 			runs = append(runs, run)
 			sb.WriteString(r.Text)
-			offset += len(utf16.Encode([]rune(r.Text)))
+			offset += utf16Len(r.Text)
 		}
 		text := sb.String()
 		if text == "" {

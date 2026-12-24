@@ -5,14 +5,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 )
 
 func TestDownloadDriveFile_RequiresOverwrite(t *testing.T) {
@@ -50,7 +48,7 @@ func TestDownloadDriveFile_RequiresOverwrite(t *testing.T) {
 
 func TestDownloadDriveFile_NonGoogleDoc(t *testing.T) {
 	body := "hello"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Files.Get(...).Download hits /drive/v3/files/{id}?alt=media
 		if !(strings.Contains(r.URL.Path, "/files/") && r.URL.Query().Get("alt") == "media") {
 			http.NotFound(w, r)
@@ -59,16 +57,7 @@ func TestDownloadDriveFile_NonGoogleDoc(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, body)
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	tmp := t.TempDir()
 	dest := filepath.Join(tmp, "file.bin")
@@ -122,7 +111,7 @@ func TestDownloadDriveFile_NonGoogleDocFormatRejected(t *testing.T) {
 
 func TestDownloadDriveFile_GoogleDocExport(t *testing.T) {
 	body := "exported"
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Files.Export(...).Download hits /drive/v3/files/{id}/export?mimeType=...
 		if !(strings.Contains(r.URL.Path, "/export") && strings.Contains(r.URL.Path, "/files/")) {
 			http.NotFound(w, r)
@@ -131,16 +120,7 @@ func TestDownloadDriveFile_GoogleDocExport(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = io.WriteString(w, body)
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	tmp := t.TempDir()
 	dest := filepath.Join(tmp, "doc.txt")
@@ -213,5 +193,34 @@ func TestDownloadDriveFile_CreatesMissingParentDirs(t *testing.T) {
 	}
 	if string(data) != "x" {
 		t.Fatalf("data=%q, want %q", string(data), "x")
+	}
+}
+
+func TestDownloadDriveFileBounded(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		length     int64
+		wantError  bool
+	}{
+		{"exact", "123", 3, false}, {"empty", "", 0, false}, {"declared oversize", "1234", 4, true}, {"streamed oversize", "1234", -1, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			download := func(context.Context, *drive.Service, string) (*http.Response, error) {
+				return &http.Response{StatusCode: 200, ContentLength: tc.length, Body: io.NopCloser(strings.NewReader(tc.body))}, nil
+			}
+			ctx := withDriveTestOperations(context.Background(), &drive.Service{}, download, nil)
+			dest := filepath.Join(t.TempDir(), "artifact")
+			path, n, err := downloadDriveFileBounded(ctx, &drive.Service{}, &drive.File{Id: "id", MimeType: "application/pdf"}, dest, "", false, 3)
+			if (err != nil) != tc.wantError {
+				t.Fatalf("path=%s n=%d error=%v", path, n, err)
+			}
+			if tc.wantError {
+				if _, err := os.Stat(dest); !os.IsNotExist(err) {
+					t.Fatalf("partial file retained: %v", err)
+				}
+			} else if n != int64(len(tc.body)) {
+				t.Fatalf("size=%d", n)
+			}
+		})
 	}
 }

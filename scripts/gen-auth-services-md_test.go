@@ -9,7 +9,7 @@ import (
 	"github.com/openclaw/gogcli/internal/googleauth"
 )
 
-func TestMainUpdatesReadme(t *testing.T) {
+func TestMainUpdatesDocsPage(t *testing.T) {
 	orig, _ := os.Getwd()
 
 	dir := t.TempDir()
@@ -19,16 +19,20 @@ func TestMainUpdatesReadme(t *testing.T) {
 
 	t.Cleanup(func() { _ = os.Chdir(orig) })
 
-	readme := filepath.Join(dir, "README.md")
-	if err := os.WriteFile(readme, []byte("# Test\n"+startMarker+"\n"+endMarker+"\n"), 0o600); err != nil {
-		t.Fatalf("write README: %v", err)
+	page := filepath.Join(dir, docsPath)
+	if err := os.MkdirAll(filepath.Dir(page), 0o750); err != nil {
+		t.Fatalf("mkdir docs: %v", err)
+	}
+
+	if err := os.WriteFile(page, []byte("# Test\n"+startMarker+"\n"+endMarker+"\n"), 0o600); err != nil {
+		t.Fatalf("write docs page: %v", err)
 	}
 
 	main()
 
-	updated, err := os.ReadFile(readme)
+	updated, err := os.ReadFile(page)
 	if err != nil {
-		t.Fatalf("read README: %v", err)
+		t.Fatalf("read docs page: %v", err)
 	}
 
 	text := string(updated)
@@ -41,22 +45,22 @@ func TestMainUpdatesReadme(t *testing.T) {
 	}
 }
 
-func TestReadmeAuthServicesBlockIsFresh(t *testing.T) {
-	readmePath := filepath.Join("..", "README.md")
+func TestDocsAuthServicesBlockIsFresh(t *testing.T) {
+	pagePath := filepath.Join("..", docsPath)
 
-	data, err := os.ReadFile(readmePath)
+	data, err := os.ReadFile(pagePath)
 	if err != nil {
-		t.Fatalf("read %s: %v", readmePath, err)
+		t.Fatalf("read %s: %v", pagePath, err)
 	}
 
 	got, ok := authServicesBlock(string(data))
 	if !ok {
-		t.Fatalf("missing auth services markers in %s", readmePath)
+		t.Fatalf("missing auth services markers in %s", pagePath)
 	}
 
 	want := strings.TrimRight(googleauth.ServicesMarkdown(googleauth.ServicesInfo()), "\n")
 	if got != want {
-		t.Fatalf("README auth services block is stale; run go run ./scripts/gen-auth-services-md.go")
+		t.Fatalf("docs auth services block is stale; run go run ./scripts/gen-auth-services-md.go")
 	}
 }
 

@@ -21,7 +21,37 @@ Other options (Docker, Windows ZIPs, source builds) are documented on
 
 ## 2. Get an OAuth client
 
-For guided setup, inspect or execute the common `gcloud` path:
+### Option A: One account, Personal mode (no `gcloud`, no consent-screen setup)
+
+Google Cloud's [Personal mode](https://support.google.com/cloud/answer/15544987#personal-mode-onboarding) creates a single-account Desktop OAuth client from one page. It needs no consent-screen branding or test users, isn't subject to the 7-day test-user token expiry, and marks the client "Use this client for an AI-powered agent", which Google's hosted Workspace MCP servers require.
+
+1. Sign the browser into **only** the account you're setting up, or use a private window. The page uses whichever Google Account is active.
+2. Open Google's Personal mode page. gog opens the link Google publishes for Desktop clients:
+
+   ```bash
+   gog auth setup you@gmail.com --personal --open-console
+   ```
+
+3. Choose or create a project, keep "Desktop app" and "Use this client for an AI-powered agent", accept the terms and click **Continue**.
+4. In the "OAuth client created" dialog, click **Download JSON** before closing it. The secret can't be shown again.
+5. Store and authorize in one step. Replace the example path with the downloaded file.
+
+   ```bash
+   gog auth setup you@gmail.com --personal --credentials "$HOME/Downloads/client_secret.json" --login
+   ```
+
+Things to know:
+
+- **One account per client.** Only the Google Account that created the client can authorize it; any other account fails with `client_user_mismatch`. For several accounts, set up each one separately under its own `--client <name>` (see [Auth Clients](auth-clients.md)), or use Option B.
+- **One-time project choice.** A Personal mode project can't later become `External` or `Internal`, and an existing project can't become Personal mode.
+- **One client per machine.** A Personal mode project can hold several clients. Give each machine or agent its own, named for where it runs, by running the page again and choosing the same project. To cut off one machine, run `gog auth remove <email>` there (it deletes the local token only) and delete that machine's client in the Console.
+- **Revoking signs out every machine.** Google keeps one grant per account and project, not per client. Revoking any one token, or removing the app under the account's [third-party connections](https://myaccount.google.com/connections), signs out every machine using that project.
+- **Other APIs.** If a command needs an API the page didn't enable, enable it in the same project.
+- The page isn't in the Console's menus; it's reached through Google's link, which `--personal --open-console` opens.
+
+### Option B: Multi-account or custom project setup (`gcloud` / manual Console)
+
+For guided multi-user or custom project setup, inspect or execute the `gcloud` path:
 
 ```bash
 gog auth setup you@gmail.com --gcloud-project my-gog-project --enable-apis --open-console
@@ -32,7 +62,7 @@ Desktop OAuth client JSON, one command can store it and start authorization:
 
 ```bash
 gog auth setup you@gmail.com --gcloud-project my-gog-project \
-  --credentials ~/Downloads/client_secret_*.json --login
+  --credentials "$HOME/Downloads/client_secret.json" --login
 ```
 
 Use `--dry-run --json --no-input` to inspect the complete plan without creating a project,
@@ -70,12 +100,15 @@ Keep with domain-wide delegation) require a managed domain — see
 
 ## 3. Store the OAuth client
 
+Pass the path to the JSON file you downloaded.
+
 ```bash
-gog auth credentials ~/Downloads/client_secret_*.json
+gog auth credentials set "$HOME/Downloads/client_secret.json"
 ```
 
-The file is copied to your per-user config (`$XDG_CONFIG_HOME/gogcli/` or the
-OS-equivalent) with mode `0600`.
+By default, `gog` stores the client secret in the keyring and writes only the
+client ID to a file with mode `0600` in the [data directory](paths.md#what-goes-where).
+See [OAuth clients](auth-clients.md) for named clients and legacy paths.
 
 ## 4. Authorize an account
 
@@ -83,10 +116,20 @@ OS-equivalent) with mode `0600`.
 gog auth add you@gmail.com --services gmail,calendar,drive,docs,sheets,contacts
 ```
 
-A browser tab opens, you grant the requested scopes, and `gog` stores a
-refresh token in your OS keyring (Keychain on macOS, Secret Service on Linux,
-Credential Manager on Windows). Headless? Add `--manual` for a paste-the-URL
-flow, or `--remote --step 1`/`--step 2` for fully split server runs.
+`gog auth you@gmail.com` is shorthand for `gog auth add you@gmail.com`, with the same flags.
+
+A browser tab opens. Choose the account you named on the command line, or
+select **Use another account** if it isn't listed. Grant the requested access
+when prompted. `gog` checks the address Google returns before saving a refresh
+token in your OS keyring (Keychain on macOS, Secret Service on Linux,
+Credential Manager on Windows).
+
+For a headless machine, use `--manual` to paste the redirect URL or
+`--remote --step 1` and `--step 2` to split the flow across two commands.
+All three flows ask Google to show the account chooser. The authorization
+links printed by `--manual` and remote step 1 include your email address as
+a sign-in hint. Keep them private. If you chose the wrong account, restart
+`gog auth add` with the same services and scopes (from step 1 for `--remote`).
 
 The address must belong to a personal Google Account or a Google Workspace
 account; an ordinary mailbox outside Google cannot complete Google OAuth. Custom
@@ -124,6 +167,13 @@ gog auth manage
 `gog auth login` is an alias of this browser-based account manager. For account
 authorization without automatically opening a browser, use
 `gog auth add you@gmail.com --manual` (consent still happens in a browser).
+
+If Google's consent page hangs after you click **Allow**, retry with
+`gog auth add you@gmail.com --no-include-granted-scopes` and your existing
+`--services` and scope flags. This omits incremental authorization without
+changing the requested service scopes. For `--remote`, use the flag in both
+steps; the printed step 2 command includes it. This option applies to this
+authorization attempt, not future automatic reauthorization.
 Use `gog auth doctor --check --no-input` for unattended health checks instead
 of piping an interactive login flow through `head`.
 
@@ -150,7 +200,7 @@ gog gmail get <messageId> --sanitize-content --json
 
 # Calendar
 gog calendar events --today
-gog calendar create --summary "Review" \
+gog calendar create primary --summary "Review" \
   --from "2026-05-06T10:00:00+02:00" \
   --to   "2026-05-06T10:30:00+02:00"
 

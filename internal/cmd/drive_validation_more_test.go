@@ -7,14 +7,12 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 )
 
 func TestDriveCommands_MissingAccount(t *testing.T) {
@@ -282,7 +280,7 @@ func TestDriveShare_InvalidTargetsFailBeforeDryRun(t *testing.T) {
 
 func TestDriveShare_CommenterRole(t *testing.T) {
 	var sawCommenterRole bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/drive/v3")
 		switch {
 		case r.Method == http.MethodPost && strings.HasSuffix(path, "/permissions"):
@@ -312,21 +310,12 @@ func TestDriveShare_CommenterRole(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDriveService: %v", err)
-	}
+	defer closeDrive()
 
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 	flags := &RootFlags{Account: "a@b.com"}
 
-	err = (&DriveShareCmd{
+	err := (&DriveShareCmd{
 		FileID: "f1",
 		To:     driveShareToUser,
 		Email:  "x@y.com",
@@ -342,7 +331,7 @@ func TestDriveShare_CommenterRole(t *testing.T) {
 
 func TestDriveShare_Notify(t *testing.T) {
 	var sawNotify bool
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/drive/v3")
 		switch {
 		case r.Method == http.MethodPost && strings.HasSuffix(path, "/permissions"):
@@ -370,20 +359,11 @@ func TestDriveShare_Notify(t *testing.T) {
 			return
 		}
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewDriveService: %v", err)
-	}
+	defer closeDrive()
 
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 
-	err = (&DriveShareCmd{
+	err := (&DriveShareCmd{
 		FileID: "f1",
 		To:     driveShareToUser,
 		Email:  "x@y.com",
@@ -428,7 +408,7 @@ func TestDriveDownload_TextOutput(t *testing.T) {
 		}, nil
 	}
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, "/drive/v3/files/") && !strings.HasPrefix(r.URL.Path, "/files/") {
 			http.NotFound(w, r)
 			return
@@ -439,16 +419,7 @@ func TestDriveDownload_TextOutput(t *testing.T) {
 			"mimeType": "text/plain",
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 
 	var outBuf bytes.Buffer
 	ctx := withDriveTestOperations(newCmdRuntimeOutputContext(t, &outBuf, io.Discard), svc, download, nil)
@@ -625,19 +596,10 @@ func TestDriveUpload_ConvertUnsupported(t *testing.T) {
 }
 
 func TestDriveWebLink_Error(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeDrive := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)
 	}))
-	defer srv.Close()
-
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeDrive()
 	if _, err := driveWebLink(context.Background(), svc, "file1"); err == nil {
 		t.Fatalf("expected error")
 	}

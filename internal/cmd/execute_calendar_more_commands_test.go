@@ -1,22 +1,17 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func TestExecute_CalendarMoreCommands_JSON(t *testing.T) {
 	const calendarID = "c1@example.com"
 	const eventID = "e1"
 
-	srv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := r.URL.Path
 		switch {
 		case strings.Contains(path, "/calendars/"+calendarID+"/acl") && r.Method == http.MethodGet:
@@ -77,16 +72,7 @@ func TestExecute_CalendarMoreCommands_JSON(t *testing.T) {
 			return
 		}
 	})))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 
 	commands := []struct {
 		name string

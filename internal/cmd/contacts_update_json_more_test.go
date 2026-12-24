@@ -1,208 +1,97 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
-	"io"
-	"net/http"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/openclaw/gogcli/internal/ui"
+	"github.com/stretchr/testify/require"
+	"google.golang.org/api/people/v1"
 )
 
-func TestContactsUpdate_FromFile_JSON_CanClearFields(t *testing.T) {
-	var gotUpdateFields string
-	var gotURLsPresent bool
-	var gotURLsLen int
-	var gotBioPresent bool
-
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"resourceName": "people/c1",
-				"metadata": map[string]any{
-					"sources": []map[string]any{
-						{"type": "CONTACT", "etag": "etag-cur"},
-					},
-				},
-			})
-			return
-		case strings.Contains(r.URL.Path, ":updateContact") && (r.Method == http.MethodPatch || r.Method == http.MethodPost):
-			gotUpdateFields = r.URL.Query().Get("updatePersonFields")
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatalf("decode body: %v", err)
+func TestContactsUpdateFromJSON(t *testing.T) {
+	const current = `{"resourceName":"people/c1","metadata":{"sources":[
+        {"type":"PROFILE","etag":"fallback"},{"type":"CONTACT","etag":"etag-cur"}]}}`
+	for _, tc := range []struct {
+		name, input, wantErr string
+		ignoreETag           bool
+	}{
+		{"clear", `{"resourceName":"people/c1","etag":"etag-cur","urls":[],"biographies":null}`, "", false},
+		{"unsupported", `{"resourceName":"people/c1","photos":[]}`, "photos", false},
+		{"stale", `{"resourceName":"people/c1","etag":"etag-old","urls":[{"value":"https://example.com"}]}`, "etag mismatch", false},
+		{"ignore stale", `{"contact":{"resourceName":"people/c1","etag":"etag-old","urls":[{"value":"https://example.com"}]}}`, "", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ctx, got := contactWriteContext(t, current, tc.input)
+			args := []string{"people/c1", "--from-file", "-"}
+			if tc.ignoreETag {
+				args = append(args, "--ignore-etag")
 			}
-			if urls, ok := body["urls"]; ok {
-				gotURLsPresent = true
-				if arr, ok := urls.([]any); ok {
-					gotURLsLen = len(arr)
+			err := runKong(t, &ContactsUpdateCmd{}, args, ctx, &RootFlags{Account: "a@b.com"})
+			if tc.wantErr != "" {
+				require.ErrorContains(t, err, tc.wantErr)
+				require.Nil(t, got.person)
+				if tc.name == "unsupported" {
+					require.Empty(t, got.readMask)
 				}
+				return
 			}
-			if _, ok := body["biographies"]; ok {
-				gotBioPresent = true
+			require.NoError(t, err)
+			require.Equal(t, "metadata", got.readMask)
+			require.NotNil(t, got.person)
+			require.Equal(t, "etag-cur", got.person.Etag)
+			if tc.ignoreETag {
+				require.Equal(t, "urls", got.updateMask)
+				require.Len(t, got.person.Urls, 1)
+				require.Equal(t, "https://example.com", got.person.Urls[0].Value)
+				require.Nil(t, got.person.Biographies)
+			} else {
+				require.Equal(t, "biographies,urls", got.updateMask)
+				require.Equal(t, []*people.Url{}, got.person.Urls)
+				require.Equal(t, []*people.Biography{}, got.person.Biographies)
 			}
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
-
-	withStdin(t, `{"resourceName":"people/c1","etag":"etag-cur","urls":[],"biographies":null}`, func() {
-		if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--from-file", "-"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-			t.Fatalf("runKong: %v", err)
-		}
-	})
-
-	// Sorted mask.
-	if gotUpdateFields != "biographies,urls" {
-		t.Fatalf("unexpected updatePersonFields: %q", gotUpdateFields)
-	}
-	if !gotURLsPresent || gotURLsLen != 0 {
-		t.Fatalf("expected urls present as empty list, present=%v len=%d", gotURLsPresent, gotURLsLen)
-	}
-	if !gotBioPresent {
-		t.Fatalf("expected biographies present (clear)")
+		})
 	}
 }
 
-func TestContactsUpdate_FromFile_JSON_UnsupportedFieldErrors(t *testing.T) {
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.NotFound(w, r)
-	}))
-	t.Cleanup(closeSrv)
-	withStdin(t, `{"resourceName":"people/c1","photos":[]}`, func() {
-		err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--from-file", "-"}, withStubPeopleServices(context.Background(), svc), &RootFlags{Account: "a@b.com"})
-		if err == nil || !strings.Contains(err.Error(), "photos") {
-			t.Fatalf("expected unsupported field error mentioning photos, got %v", err)
-		}
-	})
-}
-
-func TestContactsUpdate_FromFile_JSON_ETagMismatch(t *testing.T) {
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"resourceName": "people/c1",
-				"metadata": map[string]any{
-					"sources": []map[string]any{
-						{"type": "CONTACT", "etag": "etag-cur"},
-					},
-				},
-			})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	withStdin(t, `{"resourceName":"people/c1","etag":"etag-old","urls":[{"value":"https://example.com"}]}`, func() {
-		err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--from-file", "-"}, withStubPeopleServices(context.Background(), svc), &RootFlags{Account: "a@b.com"})
-		if err == nil || !strings.Contains(err.Error(), "etag mismatch") {
-			t.Fatalf("expected etag mismatch error, got %v", err)
-		}
-	})
-}
-
-func TestContactsUpdate_FromFile_JSON_IgnoreETagAllowsUpdate(t *testing.T) {
-	var gotETag string
-
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch {
-		case strings.Contains(r.URL.Path, "people/c1") && r.Method == http.MethodGet && !strings.Contains(r.URL.Path, ":"):
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"resourceName": "people/c1",
-				"metadata": map[string]any{
-					"sources": []map[string]any{
-						{"type": "CONTACT", "etag": "etag-cur"},
-					},
-				},
-			})
-			return
-		case strings.Contains(r.URL.Path, ":updateContact") && (r.Method == http.MethodPatch || r.Method == http.MethodPost):
-			var body map[string]any
-			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-				t.Fatalf("decode body: %v", err)
-			}
-			gotETag, _ = body["etag"].(string)
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{"resourceName": "people/c1"})
-			return
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	t.Cleanup(closeSrv)
-	u, err := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if err != nil {
-		t.Fatalf("ui.New: %v", err)
-	}
-	ctx := withStubPeopleServices(ui.WithUI(context.Background(), u), svc)
-
-	withStdin(t, `{"resourceName":"people/c1","etag":"etag-old","urls":[{"value":"https://example.com"}]}`, func() {
-		if err := runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--from-file", "-", "--ignore-etag"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
-			t.Fatalf("runKong: %v", err)
-		}
-	})
-
-	if gotETag != "etag-cur" {
-		t.Fatalf("expected request to use current etag, got %q", gotETag)
+func TestContactsUpdateClearableFields(t *testing.T) {
+	fields := strings.Fields(`addresses biographies birthdays calendarUrls clientData emailAddresses
+        events externalIds genders imClients interests locales locations memberships miscKeywords
+        names nicknames occupations organizations phoneNumbers relations sipAddresses urls userDefined`)
+	for _, key := range fields {
+		t.Run(key, func(t *testing.T) {
+			p, present, err := parseContactsUpdateJSON([]byte(`{"` + key + `":null}`))
+			require.NoError(t, err)
+			mask, err := contactsUpdateMaskFromKeys(present)
+			require.NoError(t, err)
+			require.Equal(t, []string{key}, mask)
+			forceSendEmptyPersonListFields(p, mask)
+			forceSendEmptyPersonListFields(p, mask)
+			require.Len(t, p.ForceSendFields, 1)
+			wire, err := json.Marshal(p)
+			require.NoError(t, err)
+			require.JSONEq(t, `{"`+key+`":[]}`, string(wire))
+		})
 	}
 }
 
 func TestContactsUpdate_FromFile_CantCombineWithFlags(t *testing.T) {
-	svc, closeSrv := newPeopleService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		http.NotFound(w, r)
-	}))
-	t.Cleanup(closeSrv)
-	tmp, err := os.CreateTemp(t.TempDir(), "contact-*.json")
-	if err != nil {
-		t.Fatalf("CreateTemp: %v", err)
-	}
-	if _, writeErr := tmp.WriteString(`{"resourceName":"people/c1","urls":[]}`); writeErr != nil {
-		t.Fatalf("write temp: %v", writeErr)
-	}
-	_ = tmp.Close()
-
-	// Previously covered: --email
-	ctx := withStubPeopleServices(context.Background(), svc)
-	err = runKong(t, &ContactsUpdateCmd{}, []string{"people/c1", "--from-file", tmp.Name(), "--email", "x@example.com"}, ctx, &RootFlags{Account: "a@b.com"})
-	if err == nil || !strings.Contains(err.Error(), "can't combine --from-file") {
-		t.Fatalf("expected combine error for --email, got %v", err)
-	}
-
-	// Flags that were previously missing from the conflict guard: org, title, url, note, address, custom
-	conflictCases := []struct {
-		name  string
-		extra []string
-	}{
-		{"org", []string{"--org", "Acme"}},
-		{"title", []string{"--title", "CEO"}},
-		{"url", []string{"--url", "https://example.com"}},
-		{"note", []string{"--note", "some note"}},
-		{"address", []string{"--address", "123 Main St"}},
-		{"custom", []string{"--custom", "key=value"}},
-	}
-	for _, tc := range conflictCases {
-		args := append([]string{"people/c1", "--from-file", tmp.Name()}, tc.extra...)
-		runErr := runKong(t, &ContactsUpdateCmd{}, args, ctx, &RootFlags{Account: "a@b.com"})
-		if runErr == nil || !strings.Contains(runErr.Error(), "can't combine --from-file") {
-			t.Fatalf("expected combine error for --%s, got %v", tc.name, runErr)
-		}
+	for _, tc := range []struct{ flag, value string }{
+		{"--email", "x@example.com"},
+		{"--org", "Acme"},
+		{"--title", "CEO"},
+		{"--url", "https://example.com"},
+		{"--note", "some note"},
+		{"--address", "123 Main St"},
+		{"--custom", "key=value"},
+	} {
+		t.Run(tc.flag, func(t *testing.T) {
+			ctx, got := contactWriteContext(t, `{"resourceName":"people/c1"}`, `{"resourceName":"people/c1","urls":[]}`)
+			args := []string{"people/c1", "--from-file", "-", tc.flag, tc.value}
+			err := runKong(t, &ContactsUpdateCmd{}, args, ctx, &RootFlags{Account: "a@b.com"})
+			require.ErrorContains(t, err, "can't combine --from-file")
+			require.Empty(t, got.readMask)
+			require.Nil(t, got.person)
+		})
 	}
 }

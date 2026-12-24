@@ -35,13 +35,9 @@ func (c *SheetsReadFormatCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
-	spreadsheetID := normalizeGoogleID(strings.TrimSpace(c.SpreadsheetID))
-	rangeSpec := cleanRange(c.Range)
-	if spreadsheetID == "" {
-		return usage("empty spreadsheetId")
-	}
-	if strings.TrimSpace(rangeSpec) == "" {
-		return usage("empty range")
+	spreadsheetID, rangeSpec, err := validateSheetsRangeTarget(c.SpreadsheetID, c.Range)
+	if err != nil {
+		return err
 	}
 
 	svc, err := sheetsService(ctx, account)
@@ -64,53 +60,23 @@ func (c *SheetsReadFormatCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 
 	formats := make([]sheetsCellFormat, 0)
-	for _, sheet := range resp.Sheets {
-		if sheet == nil {
+	for pos, cell := range sheetCells(resp.Sheets) {
+		format := cell.UserEnteredFormat
+		if c.Effective {
+			format = cell.EffectiveFormat
+		}
+		if format == nil {
 			continue
 		}
-
-		sheetTitle := ""
-		if sheet.Properties != nil {
-			sheetTitle = strings.TrimSpace(sheet.Properties.Title)
-		}
-
-		for _, data := range sheet.Data {
-			if data == nil {
-				continue
-			}
-			startRow := int(data.StartRow)
-			startCol := int(data.StartColumn)
-
-			for ri, row := range data.RowData {
-				if row == nil {
-					continue
-				}
-				for ci, cell := range row.Values {
-					if cell == nil {
-						continue
-					}
-
-					format := cell.UserEnteredFormat
-					if c.Effective {
-						format = cell.EffectiveFormat
-					}
-					if format == nil {
-						continue
-					}
-
-					absRow := startRow + ri + 1
-					absCol := startCol + ci + 1
-					formats = append(formats, sheetsCellFormat{
-						Sheet:  sheetTitle,
-						A1:     sheetsa1.FormatCell(sheetTitle, absRow, absCol),
-						Row:    absRow,
-						Col:    absCol,
-						Value:  cell.FormattedValue,
-						Format: format,
-					})
-				}
-			}
-		}
+		title := strings.TrimSpace(pos.title)
+		formats = append(formats, sheetsCellFormat{
+			Sheet:  title,
+			A1:     sheetsa1.FormatCell(title, pos.row, pos.col),
+			Row:    pos.row,
+			Col:    pos.col,
+			Value:  cell.FormattedValue,
+			Format: format,
+		})
 	}
 
 	if outfmt.IsJSON(ctx) {

@@ -107,7 +107,7 @@ func TestCanUseNativeReplace(t *testing.T) {
 func BenchmarkParseSedExpr(b *testing.B) {
 	expr := `s/(\w+)@(\w+)\.(\w+)/\1[at]\2[dot]\3/g`
 	for i := 0; i < b.N; i++ {
-		_, _, _, _ = parseSedExpr(expr)
+		_, _ = docssed.ParseSubstitution(expr)
 	}
 }
 

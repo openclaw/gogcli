@@ -85,20 +85,12 @@ func (c *MeetParticipantsCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return writeJSONListResult(ctx, map[string]any{
 			"meeting_code":  c.MeetingCode,
 			"conference":    conferenceName,
 			"participants":  participants,
 			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-
-		if len(participants) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-
-		return nil
+		}, len(participants), c.FailEmpty)
 	}
 
 	if len(participants) == 0 {

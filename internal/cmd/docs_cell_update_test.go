@@ -5,58 +5,12 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"reflect"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/docs/v1"
 )
-
-func TestRewriteDocsCellUpdateContentArgs(t *testing.T) {
-	t.Parallel()
-
-	model := desirePathModel(t)
-	tests := []struct {
-		name string
-		args []string
-		want []string
-	}{
-		{
-			name: "bullet list",
-			args: []string{"docs", "cell-update", "doc1", "--content", "- one\n- two", "--row", "1", "--col", "1"},
-			want: []string{"docs", "cell-update", "doc1", "--content=- one\n- two", "--row", "1", "--col", "1"},
-		},
-		{
-			name: "aliases and global flag",
-			args: []string{"--account", "a@b.com", "doc", "update-cell", "doc1", "--content", "- one"},
-			want: []string{"--account", "a@b.com", "doc", "update-cell", "doc1", "--content=- one"},
-		},
-		{
-			name: "existing equals form",
-			args: []string{"docs", "cell-update", "doc1", "--content=- one"},
-			want: []string{"docs", "cell-update", "doc1", "--content=- one"},
-		},
-		{
-			name: "missing content value",
-			args: []string{"docs", "cell-update", "doc1", "--content", "--append"},
-			want: []string{"docs", "cell-update", "doc1", "--content", "--append"},
-		},
-		{
-			name: "other command",
-			args: []string{"docs", "write", "doc1", "--content", "- one"},
-			want: []string{"docs", "write", "doc1", "--content", "- one"},
-		},
-	}
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-
-			if got := rewriteDocsCellUpdateContentArgs(model, tt.args); !reflect.DeepEqual(got, tt.want) {
-				t.Fatalf("rewriteDocsCellUpdateContentArgs() = %#v, want %#v", got, tt.want)
-			}
-		})
-	}
-}
 
 func TestExecuteDocsCellUpdateLeadingDashContentDryRun(t *testing.T) {
 	result := executeWithTestRuntime(t, []string{
@@ -82,7 +36,7 @@ func TestDocsCellUpdate_ReplacesTargetCellOnly(t *testing.T) {
 	t.Parallel()
 
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -96,7 +50,6 @@ func TestDocsCellUpdate_ReplacesTargetCellOnly(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsCellUpdateCmd{}
 	if err := runKong(t, cmd, []string{"doc1", "--table-index", "1", "--row", "1", "--col", "2", "--content", "New", "--format", "plain"}, newDocsCellUpdateTestContext(t, docSvc), &RootFlags{Account: "a@b.com"}); err != nil {
@@ -119,28 +72,31 @@ func TestDocsCellUpdate_ReplacesTargetCellOnly(t *testing.T) {
 }
 
 func TestDocsCellUpdate_ReplacesWithNativeMarkdownList(t *testing.T) {
-	t.Parallel()
+	t.Setenv("GOG_HOME", t.TempDir())
 
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			_ = json.NewEncoder(w).Encode(cellUpdateTestDoc())
 		case r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, ":batchUpdate"):
 			if err := json.NewDecoder(r.Body).Decode(&got); err != nil {
-				t.Fatalf("decode batchUpdate: %v", err)
+				t.Errorf("decode batchUpdate: %v", err)
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"documentId": "doc1"})
 		default:
 			http.NotFound(w, r)
 		}
-	})
-	defer cleanup()
-
-	cmd := &DocsCellUpdateCmd{}
-	if err := runKong(t, cmd, []string{"doc1", "--row", "1", "--col", "2", "--content=- Alpha\n- Beta"}, newDocsCellUpdateTestContext(t, docSvc), &RootFlags{Account: "a@b.com"}); err != nil {
-		t.Fatalf("docs cell-update list: %v", err)
+	}))
+	defer server.Close()
+	t.Setenv("GOG_GOOGLE_API_BASE_URL", server.URL)
+	result := executeWithTestRuntime(t, []string{
+		"--json", "--account", "fixture@example.invalid", "docs", "cell-update", "doc1",
+		"--row", "1", "--col", "2", "--content", "- Alpha\n- Beta",
+	}, newDefaultRuntime())
+	if result.err != nil || !strings.Contains(result.stdout, `"updated": true`) {
+		t.Fatalf("docs cell-update list: %v, output: %s", result.err, result.stdout)
 	}
 	if len(got.Requests) != 3 {
 		t.Fatalf("expected delete+insert+bullets, got %d requests", len(got.Requests))
@@ -159,7 +115,7 @@ func TestDocsCellUpdate_ReplacesWithNestedNativeMarkdownList(t *testing.T) {
 	t.Parallel()
 
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -173,7 +129,6 @@ func TestDocsCellUpdate_ReplacesWithNestedNativeMarkdownList(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsCellUpdateCmd{}
 	content := "- a\n  - a1\n  - a2\n- b"
@@ -197,7 +152,7 @@ func TestDocsCellUpdate_ReplacesPlainCellWithInlineCodeStyle(t *testing.T) {
 	t.Parallel()
 
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -211,7 +166,6 @@ func TestDocsCellUpdate_ReplacesPlainCellWithInlineCodeStyle(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsCellUpdateCmd{}
 	if err := runKong(t, cmd, []string{"doc1", "--row", "1", "--col", "2", "--content", "`doThing()`"}, newDocsCellUpdateTestContext(t, docSvc), &RootFlags{Account: "a@b.com"}); err != nil {
@@ -242,7 +196,7 @@ func TestDocsCellUpdate_AppendMarkdownWithTab(t *testing.T) {
 
 	var got docs.BatchUpdateDocumentRequest
 	var includeTabs bool
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -257,7 +211,6 @@ func TestDocsCellUpdate_AppendMarkdownWithTab(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsCellUpdateCmd{}
 	if err := runKong(t, cmd, []string{"doc1", "--tab", "Second", "--row", "1", "--col", "1", "--content", " **bold**", "--append"}, newDocsCellUpdateTestContext(t, docSvc), &RootFlags{Account: "a@b.com"}); err != nil {
@@ -283,7 +236,7 @@ func TestDocsCellUpdate_AppendBlockMarkdownStartsNewParagraph(t *testing.T) {
 	t.Parallel()
 
 	var got docs.BatchUpdateDocumentRequest
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -297,7 +250,6 @@ func TestDocsCellUpdate_AppendBlockMarkdownStartsNewParagraph(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsCellUpdateCmd{}
 	if err := runKong(t, cmd, []string{"doc1", "--tab", "Second", "--row", "1", "--col", "1", "--content", "# Ready", "--append"}, newDocsCellUpdateTestContext(t, docSvc), &RootFlags{Account: "a@b.com"}); err != nil {
@@ -320,7 +272,7 @@ func TestDocsCellUpdate_RejectsMarkdownWithoutEditableText(t *testing.T) {
 	t.Parallel()
 
 	var posted bool
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -332,7 +284,6 @@ func TestDocsCellUpdate_RejectsMarkdownWithoutEditableText(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsCellUpdateCmd{}
 	err := runKong(t, cmd, []string{"doc1", "--row", "1", "--col", "2", "--content", "```\n```"}, newDocsCellUpdateTestContext(t, docSvc), &RootFlags{Account: "a@b.com"})

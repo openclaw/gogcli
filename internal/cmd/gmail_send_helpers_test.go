@@ -137,13 +137,8 @@ func TestReplyInfoFromMessage(t *testing.T) {
 	}
 }
 
-func TestFilterOutSelfAndDeduplicate(t *testing.T) {
-	filtered := filterOutSelf([]string{"a@example.com", "ME@EXAMPLE.COM"}, "me@example.com")
-	if len(filtered) != 1 || filtered[0] != "a@example.com" {
-		t.Fatalf("unexpected filtered list: %v", filtered)
-	}
-
-	deduped := deduplicateAddresses([]string{"A@example.com", "a@example.com", "b@example.com"})
+func TestDeduplicateFormattedAddresses(t *testing.T) {
+	deduped := deduplicateAddresses([]string{"Ada <A@example.com>", "a@example.com", "b@example.com"})
 	if len(deduped) != 2 {
 		t.Fatalf("unexpected deduped list: %v", deduped)
 	}

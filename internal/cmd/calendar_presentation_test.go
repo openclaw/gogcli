@@ -64,7 +64,7 @@ func TestCalendarPresentationSchemas(t *testing.T) {
 					{Start: "2026-06-12T10:00:00Z", End: "2026-06-12T11:00:00Z"},
 				},
 			},
-		})
+		}, nil)
 		got := renderPlainTable(t, rows, calendarFreeBusyColumns())
 		assertTableOutput(
 			t,
@@ -179,14 +179,4 @@ func TestCalendarEventPresentationSchemas(t *testing.T) {
 				"2026-06-12T13:00:00+02:00\tFriday\tPlanning\n",
 		)
 	})
-}
-
-func TestCompactCalendarRows(t *testing.T) {
-	t.Parallel()
-
-	event := &eventWithCalendar{Event: &calendar.Event{Id: "event1"}}
-	rows := compactCalendarRows([]*eventWithCalendar{nil, event, nil})
-	if len(rows) != 1 || rows[0] != event {
-		t.Fatalf("rows = %#v, want only event1", rows)
-	}
 }

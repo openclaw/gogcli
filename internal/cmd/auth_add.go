@@ -16,22 +16,23 @@ import (
 )
 
 type AuthAddCmd struct {
-	Email        string        `arg:"" name:"email" help:"Google Account or Google Workspace email (ordinary non-Google mailboxes cannot authorize)"`
-	Manual       bool          `name:"manual" help:"Browserless auth flow (paste redirect URL)"`
-	Remote       bool          `name:"remote" help:"Remote/server-friendly manual flow (print URL, then exchange code)"`
-	Step         int           `name:"step" help:"Remote auth step: 1=print URL, 2=exchange code"`
-	ListenAddr   string        `name:"listen-addr" help:"Address to listen on for OAuth callback (for example 0.0.0.0 or 0.0.0.0:8080)"`
-	RedirectHost string        `name:"redirect-host" help:"Hostname for OAuth callback in browser flows; builds https://{host}/oauth2/callback"`
-	RedirectURI  string        `name:"redirect-uri" help:"Override OAuth redirect URI for manual/remote flows (for example https://host.example/oauth2/callback)"`
-	AuthURL      string        `name:"auth-url" help:"Redirect URL from browser (manual flow; required for --remote --step 2)"`
-	AuthCode     string        `name:"auth-code" hidden:"" help:"UNSAFE: Authorization code from browser (manual flow; skips state check; not valid with --remote)"`
-	Timeout      time.Duration `name:"timeout" help:"Authorization timeout (manual flows default to 5m)"`
-	ForceConsent bool          `name:"force-consent" help:"Force consent screen to obtain a refresh token"`
-	ServicesCSV  string        `name:"services" help:"Services to authorize: user|all-user or comma-separated ${auth_services}; explicit opt-in: adsense, photospicker; all means all default user OAuth services. Workspace service-account-only services: admin, groups, keep" default:"user"`
-	DriveScope   string        `name:"drive-scope" help:"Drive scope mode: full|readonly|file" enum:"full,readonly,file" default:"full"`
-	GmailScope   string        `name:"gmail-scope" help:"Gmail scope mode: full|readonly|send|read-send" enum:"full,readonly,send,read-send" default:"full"`
-	PhotosScope  string        `name:"photos-scope" help:"Photos scope mode: readonly|append (append adds upload and app-created album create)" enum:"readonly,append" default:"readonly"`
-	ExtraScopes  string        `name:"extra-scopes" help:"Comma-separated list of additional OAuth scope URIs to request (appended after service scopes)"`
+	Email                  string        `arg:"" name:"email" help:"Google Account or Google Workspace email (ordinary non-Google mailboxes cannot authorize)"`
+	Manual                 bool          `name:"manual" help:"Browserless auth flow (paste redirect URL)"`
+	Remote                 bool          `name:"remote" help:"Remote/server-friendly manual flow (print URL, then exchange code)"`
+	Step                   int           `name:"step" help:"Remote auth step: 1=print URL, 2=exchange code"`
+	ListenAddr             string        `name:"listen-addr" help:"Address to listen on for OAuth callback (for example 0.0.0.0 or 0.0.0.0:8080)"`
+	RedirectHost           string        `name:"redirect-host" help:"Hostname for OAuth callback in browser flows; builds https://{host}/oauth2/callback"`
+	RedirectURI            string        `name:"redirect-uri" help:"Override OAuth redirect URI for manual/remote flows (for example https://host.example/oauth2/callback)"`
+	AuthURL                string        `name:"auth-url" help:"Redirect URL from browser (manual flow; required for --remote --step 2)"`
+	AuthCode               string        `name:"auth-code" hidden:"" help:"UNSAFE: Authorization code from browser (manual flow; skips state check; not valid with --remote)"`
+	Timeout                time.Duration `name:"timeout" help:"Authorization timeout (manual flows default to 5m)"`
+	ForceConsent           bool          `name:"force-consent" help:"Force consent screen to obtain a refresh token"`
+	NoIncludeGrantedScopes bool          `name:"no-include-granted-scopes" help:"Request only the selected scopes, without merging previous grants (retry consent failures)"`
+	ServicesCSV            string        `name:"services" help:"Services to authorize: user|all-user or comma-separated ${auth_services}; explicit opt-in: adsense, ads, photospicker (combine with a preset, e.g. user,ads); all means all default user OAuth services. Workspace service-account-only services: admin, groups, keep" default:"user"`
+	DriveScope             string        `name:"drive-scope" help:"Drive scope mode: full|readonly|file" enum:"full,readonly,file" default:"full"`
+	GmailScope             string        `name:"gmail-scope" help:"Gmail scope mode: full|readonly|send|read-send|modify" enum:"full,readonly,send,read-send,modify" default:"full"`
+	PhotosScope            string        `name:"photos-scope" help:"Photos scope mode: readonly|append (append adds upload and app-created album create)" enum:"readonly,append" default:"readonly"`
+	ExtraScopes            string        `name:"extra-scopes" help:"Comma-separated list of additional OAuth scope URIs to request (appended after service scopes)"`
 }
 
 const googleAccountAuthorizationHint = "Google sign-in requires a Google Account or Google Workspace account; if consent fails, retry with explicit --services and preserve existing services when reauthorizing."
@@ -69,6 +70,9 @@ func formatRemoteStep2Instruction(services []googleauth.Service, c *AuthAddCmd, 
 	if c.ForceConsent {
 		parts = append(parts, "--force-consent")
 	}
+	if c.NoIncludeGrantedScopes {
+		parts = append(parts, "--no-include-granted-scopes")
+	}
 	return strings.Join(parts, " ")
 }
 
@@ -90,8 +94,8 @@ func authScopeModes(readonly bool, rawDriveScope, rawGmailScope string) (string,
 	}
 
 	gmailScope := strings.ToLower(strings.TrimSpace(rawGmailScope))
-	if readonly && (gmailScope == string(googleauth.GmailScopeSend) || gmailScope == string(googleauth.GmailScopeReadSend)) {
-		return "", "", false, usagef("cannot combine --readonly with --gmail-scope=%s (sending is write-capable)", gmailScope)
+	if readonly && googleauth.GmailScopeMode(gmailScope).ConflictsWithReadonly() {
+		return "", "", false, usagef("cannot combine --readonly with --gmail-scope=%s (write access required)", gmailScope)
 	}
 
 	limitedGmailScope := gmailScope != "" && gmailScope != string(googleauth.GmailScopeFull)
@@ -165,6 +169,7 @@ func (c *AuthAddCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if photosNarrowsGrant(services, photosScope) {
 		disableIncludeGrantedScopes = true
 	}
+	disableIncludeGrantedScopes = disableIncludeGrantedScopes || c.NoIncludeGrantedScopes
 
 	scopes, err := googleauth.ScopesForManageWithOptions(services, googleauth.ScopeOptions{
 		Readonly:    readonly,
@@ -224,36 +229,45 @@ func (c *AuthAddCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 
 	if dryRunErr := dryRunExit(ctx, flags, "auth.add", map[string]any{
-		"email":         strings.TrimSpace(c.Email),
-		"client":        client,
-		"services":      services,
-		"scopes":        scopes,
-		"manual":        c.Manual,
-		"remote":        c.Remote,
-		"step":          remoteStep,
-		"listen_addr":   strings.TrimSpace(c.ListenAddr),
-		"redirect_host": strings.TrimSpace(c.RedirectHost),
-		"redirect_uri":  redirectURI,
-		"force_consent": c.ForceConsent,
-		"readonly":      readonly,
-		"drive_scope":   c.DriveScope,
-		"gmail_scope":   c.GmailScope,
-		"extra_scopes":  extraScopes,
+		"email":                     strings.TrimSpace(c.Email),
+		"client":                    client,
+		"services":                  services,
+		"scopes":                    scopes,
+		"manual":                    c.Manual,
+		"remote":                    c.Remote,
+		"step":                      remoteStep,
+		"listen_addr":               strings.TrimSpace(c.ListenAddr),
+		"redirect_host":             strings.TrimSpace(c.RedirectHost),
+		"redirect_uri":              redirectURI,
+		"force_consent":             c.ForceConsent,
+		"no_include_granted_scopes": c.NoIncludeGrantedScopes,
+		"readonly":                  readonly,
+		"drive_scope":               c.DriveScope,
+		"gmail_scope":               c.GmailScope,
+		"extra_scopes":              extraScopes,
 	}); dryRunErr != nil {
 		return dryRunErr
 	}
 
+	opts := googleauth.AuthorizeOptions{
+		LoginHint:                   strings.TrimSpace(c.Email),
+		Services:                    services,
+		Scopes:                      scopes,
+		Manual:                      manual,
+		ForceConsent:                c.ForceConsent,
+		DisableIncludeGrantedScopes: disableIncludeGrantedScopes,
+		Timeout:                     timeout,
+		Client:                      client,
+		AuthURL:                     authURL,
+		AuthCode:                    authCode,
+		ListenAddr:                  strings.TrimSpace(c.ListenAddr),
+		RedirectURI:                 redirectURI,
+		RequireState:                c.Remote,
+	}
+
 	if c.Remote && remoteStep == 1 {
 		u.Err().Println(googleAccountAuthorizationHint)
-		result, manualErr := buildManualAuthURL(ctx, googleauth.AuthorizeOptions{
-			Services:                    services,
-			Scopes:                      scopes,
-			Manual:                      true,
-			ForceConsent:                c.ForceConsent,
-			DisableIncludeGrantedScopes: disableIncludeGrantedScopes,
-			Client:                      client,
-			RedirectURI:                 redirectURI,
-		})
+		result, manualErr := buildManualAuthURL(ctx, opts)
 		if manualErr != nil {
 			return manualErr
 		}
@@ -274,20 +288,7 @@ func (c *AuthAddCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 
 	u.Err().Println(googleAccountAuthorizationHint)
-	refreshToken, err := authorizeGoogleAccount(ctx, googleauth.AuthorizeOptions{
-		Services:                    services,
-		Scopes:                      scopes,
-		Manual:                      manual,
-		ForceConsent:                c.ForceConsent,
-		DisableIncludeGrantedScopes: disableIncludeGrantedScopes,
-		Timeout:                     timeout,
-		Client:                      client,
-		AuthURL:                     authURL,
-		AuthCode:                    authCode,
-		ListenAddr:                  strings.TrimSpace(c.ListenAddr),
-		RedirectURI:                 redirectURI,
-		RequireState:                c.Remote,
-	})
+	refreshToken, err := authorizeGoogleAccount(ctx, opts)
 	if err != nil {
 		return err
 	}
@@ -298,7 +299,7 @@ func (c *AuthAddCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 	authorizedEmail := identity.Email
 	if normalizeEmail(authorizedEmail) != normalizeEmail(c.Email) {
-		return fmt.Errorf("authorized as %s, expected %s", authorizedEmail, c.Email)
+		return fmt.Errorf("authorized as %s. Restart gog auth add (step 1 for --remote) and choose %s in Google's account picker", authorizedEmail, opts.LoginHint)
 	}
 
 	store, err := openAuthSecretsStore(ctx)

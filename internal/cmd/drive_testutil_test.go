@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -134,4 +135,9 @@ func readBody(t *testing.T, r *http.Request) string {
 		t.Fatalf("read body: %v", err)
 	}
 	return string(b)
+}
+
+func driveServiceFromServer(t *testing.T, srv *httptest.Server) *drive.Service {
+	t.Helper()
+	return newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/", drive.NewService)
 }

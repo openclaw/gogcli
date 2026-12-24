@@ -118,19 +118,11 @@ func (c *SheetsDataSourceUpdateCmd) partialBigQuerySpec(kctx *kong.Context) (*sh
 	spec := &sheets.BigQueryDataSourceSpec{}
 	fields := make([]string, 0, 5)
 	if flagProvided(kctx, "billing-project") {
-		project := strings.TrimSpace(c.BillingProject)
-		if project == "" {
-			return nil, "", usage("--billing-project cannot be empty")
-		}
-		spec.ProjectId = project
+		spec.ProjectId = strings.TrimSpace(c.BillingProject)
 		fields = append(fields, "spec.bigQuery.projectId")
 	}
 	if queryProvided {
-		query := strings.TrimSpace(c.Query)
-		if query == "" {
-			return nil, "", usage("--query cannot be empty")
-		}
-		spec.QuerySpec = &sheets.BigQueryQuerySpec{RawQuery: query}
+		spec.QuerySpec = &sheets.BigQueryQuerySpec{RawQuery: strings.TrimSpace(c.Query)}
 		fields = append(fields, "spec.bigQuery.querySpec.rawQuery")
 	}
 	if tableProvided {
@@ -148,11 +140,7 @@ func (c *SheetsDataSourceUpdateCmd) partialBigQuerySpec(kctx *kong.Context) (*sh
 			if !flagProvided(kctx, field.name) {
 				continue
 			}
-			value := strings.TrimSpace(field.value)
-			if value == "" {
-				return nil, "", usagef("--%s cannot be empty", field.name)
-			}
-			field.set(value)
+			field.set(strings.TrimSpace(field.value))
 			fields = append(fields, field.path)
 		}
 	}

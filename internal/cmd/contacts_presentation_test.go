@@ -79,11 +79,6 @@ func TestContactsPresentationRows(t *testing.T) {
 	t.Parallel()
 
 	person := &people.Person{ResourceName: "people/123"}
-	rows := compactPeopleRows([]*people.Person{nil, person, nil})
-	if len(rows) != 1 || rows[0] != person {
-		t.Fatalf("rows = %#v, want only people/123", rows)
-	}
-
 	searchRows := contactSearchRows([]*people.SearchResult{
 		nil,
 		{},

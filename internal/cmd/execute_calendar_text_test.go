@@ -1,19 +1,14 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func TestExecute_CalendarEvent_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/calendars/c1@example.com/events/e1") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -34,16 +29,7 @@ func TestExecute_CalendarEvent_Text(t *testing.T) {
 			},
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{"--account", "a@b.com", "calendar", "event", "c1@example.com", "e1"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -55,7 +41,7 @@ func TestExecute_CalendarEvent_Text(t *testing.T) {
 }
 
 func TestExecute_CalendarAcl_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/calendars/c1@example.com/acl") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -67,16 +53,7 @@ func TestExecute_CalendarAcl_Text(t *testing.T) {
 			},
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{"--account", "a@b.com", "calendar", "acl", "c1@example.com"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -88,7 +65,7 @@ func TestExecute_CalendarAcl_Text(t *testing.T) {
 }
 
 func TestExecute_CalendarCalendars_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "calendarList") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -101,16 +78,7 @@ func TestExecute_CalendarCalendars_Text(t *testing.T) {
 			},
 		})
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 	result := executeWithCalendarTestService(t, []string{"--account", "a@b.com", "calendar", "calendars"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)

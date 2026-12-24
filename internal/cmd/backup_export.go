@@ -233,16 +233,12 @@ func backupManifestCountOverridesShardCount(key string) bool {
 
 func prettyJSONL(data []byte) ([]byte, error) {
 	var out bytes.Buffer
-	for _, rawLine := range bytes.Split(data, []byte{'\n'}) {
+	for rawLine := range bytes.Lines(data) {
 		trimmedLine := bytes.TrimSpace(rawLine)
 		if len(trimmedLine) == 0 {
 			continue
 		}
-		var pretty bytes.Buffer
-		if err := json.Indent(&pretty, trimmedLine, "", "  "); err != nil {
-			return nil, err
-		}
-		if _, err := pretty.WriteTo(&out); err != nil {
+		if err := json.Indent(&out, trimmedLine, "", "  "); err != nil {
 			return nil, err
 		}
 		if err := out.WriteByte('\n'); err != nil {

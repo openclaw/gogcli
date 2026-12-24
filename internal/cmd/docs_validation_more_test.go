@@ -34,7 +34,7 @@ func TestDocsInfo_ValidationAndText(t *testing.T) {
 		t.Fatalf("expected missing docId error")
 	}
 
-	svc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/documents/doc1") && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -45,8 +45,7 @@ func TestDocsInfo_ValidationAndText(t *testing.T) {
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer cleanup()
+	})
 
 	var outBuf strings.Builder
 	ctx2 := withDocsTestService(newCmdRuntimeOutputContext(t, &outBuf, io.Discard), svc)
@@ -96,7 +95,7 @@ func TestDocsWriteUpdate_ValidationErrors(t *testing.T) {
 func TestDocsCat_JSON_EmptyDoc(t *testing.T) {
 	t.Parallel()
 
-	svc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/documents/doc1") && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -106,8 +105,7 @@ func TestDocsCat_JSON_EmptyDoc(t *testing.T) {
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer cleanup()
+	})
 
 	var output strings.Builder
 	ctx := withDocsTestService(newCmdRuntimeJSONOutputContext(t, &output, io.Discard), svc)

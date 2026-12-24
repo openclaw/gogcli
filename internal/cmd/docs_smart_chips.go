@@ -101,11 +101,7 @@ func (c *DocsInsertFileChipCmd) Run(ctx context.Context, flags *RootFlags) error
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	driveSvc, err := driveService(ctx, account)
+	_, driveSvc, err := requireDriveService(ctx, flags)
 	if err != nil {
 		return err
 	}
@@ -230,7 +226,7 @@ func runDocsSingleInsert(ctx context.Context, flags *RootFlags, action string, l
 	resp, err := svc.Documents.BatchUpdate(docID, batchReq).Context(ctx).Do()
 	if err != nil {
 		if isDocsNotFound(err) {
-			return fmt.Errorf("doc not found or not a Google Doc (id=%s)", docID)
+			return docsNotFoundError(docID, err)
 		}
 		return err
 	}
@@ -315,6 +311,8 @@ func setDocsInsertRequestLocation(req *docs.Request, index int64, tabID string) 
 		req.InsertRichLink.Location = location
 	case req.InsertDate != nil:
 		req.InsertDate.Location = location
+	case req.InsertDropdown != nil:
+		req.InsertDropdown.Location = location
 	case req.InsertInlineImage != nil:
 		req.InsertInlineImage.Location = location
 	}

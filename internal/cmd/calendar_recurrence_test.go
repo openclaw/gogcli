@@ -40,6 +40,10 @@ func TestMatchesOriginalStart(t *testing.T) {
 	if !matchesOriginalStart(event, "2025-01-02T10:00:00Z") {
 		t.Fatalf("expected match for datetime")
 	}
+	if matchesOriginalStart(event, "2025-01-02") {
+		t.Fatal("moved start replaced the original slot")
+	}
+	event.OriginalStartTime = nil
 	if !matchesOriginalStart(event, "2025-01-02") {
 		t.Fatalf("expected match for date")
 	}
@@ -110,49 +114,6 @@ func TestResolveRecurringSeriesID_Instance(t *testing.T) {
 	}
 	if got != "ev_master" {
 		t.Fatalf("unexpected recurring series id: %q", got)
-	}
-}
-
-func TestResolveRecurringParentEvent_Instance(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
-		switch {
-		case r.Method == http.MethodGet && path == "/calendars/cal/events/ev_instance":
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":               "ev_instance",
-				"recurringEventId": "ev_master",
-			})
-		case r.Method == http.MethodGet && path == "/calendars/cal/events/ev_master":
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":         "ev_master",
-				"recurrence": []string{"RRULE:FREQ=WEEKLY"},
-			})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-
-	parentID, recurrence, err := resolveRecurringParentEvent(context.Background(), svc, "cal", "ev_instance")
-	if err != nil {
-		t.Fatalf("resolveRecurringParentEvent: %v", err)
-	}
-	if parentID != "ev_master" {
-		t.Fatalf("unexpected parent id: %q", parentID)
-	}
-	if len(recurrence) != 1 || recurrence[0] != "RRULE:FREQ=WEEKLY" {
-		t.Fatalf("unexpected recurrence: %#v", recurrence)
 	}
 }
 
@@ -231,7 +192,7 @@ func TestResolveRecurringInstanceIDFindsMatchOnLaterPage(t *testing.T) {
 					{
 						"id": "ev_1",
 						"originalStartTime": map[string]any{
-							"dateTime": originalStart,
+							"dateTime": "2025-01-02T05:00:00-05:00",
 						},
 					},
 				},
@@ -260,5 +221,21 @@ func TestResolveRecurringInstanceIDFindsMatchOnLaterPage(t *testing.T) {
 	}
 	if listCalls.Load() != 2 {
 		t.Fatalf("list calls = %d, want 2", listCalls.Load())
+	}
+}
+
+func TestMatchesOriginalStartAcrossOffsets(t *testing.T) {
+	event := &calendar.Event{
+		OriginalStartTime: &calendar.EventDateTime{DateTime: "2026-01-05T10:00:00-08:00"},
+		Start:             &calendar.EventDateTime{DateTime: "2026-01-05T11:00:00-08:00"},
+	}
+	if !matchesOriginalStart(event, "2026-01-05T18:00:00Z") {
+		t.Fatalf("expected match for same instant in a different offset")
+	}
+	if !matchesOriginalStart(event, " 2026-01-05T13:00:00-05:00 ") {
+		t.Fatalf("expected match for same instant in another offset")
+	}
+	if matchesOriginalStart(event, "2026-01-05T19:00:00Z") {
+		t.Fatalf("unexpected match for a different instant")
 	}
 }

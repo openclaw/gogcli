@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# v10_verify.sh — Verify v10 test doc content via gog docs sed --dry-run
-# Each check uses sed to search for expected text in the document.
+# Check text exported from a document formatted with v10_test.sed.
 # Usage: ./testdata/v10_verify.sh [docId] [account]
 set -uo pipefail
 
@@ -18,12 +17,9 @@ PASS=0
 FAIL=0
 TOTAL=0
 
-# Fetch full doc text once (identity-replace all content, but we use find-replace count)
-# Use a real sed identity replacement to check existence. We cache results.
 DOC_TEXT=""
 fetch_doc_text() {
     if [ -n "$DOC_TEXT" ]; then return; fi
-    # Export doc as plain text
     local export_out export_path
     export_out=$($GOG docs export "$DOC" -a "$ACCT" --format txt 2>/dev/null || true)
     export_path=$(echo "$export_out" | grep "^path" | cut -f2-)

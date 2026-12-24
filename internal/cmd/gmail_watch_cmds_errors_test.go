@@ -387,14 +387,10 @@ func TestGmailWatchServeCmd_OIDCValidatorError(t *testing.T) {
 		return nil, errors.New("oidc down")
 	}
 
-	u, uiErr := ui.New(ui.Options{Stdout: io.Discard, Stderr: io.Discard, Color: "never"})
-	if uiErr != nil {
-		t.Fatalf("ui.New: %v", uiErr)
-	}
-	ctx := ui.WithUI(context.Background(), u)
+	ctx := newCmdRuntimeOutputContext(t, io.Discard, io.Discard)
 
-	if err := runKong(t, &GmailWatchServeCmd{}, []string{"--port", "9999", "--path", "/hook", "--verify-oidc"}, ctx, &RootFlags{Account: "a@b.com"}); err == nil {
-		t.Fatalf("expected error")
+	if err := runKong(t, &GmailWatchServeCmd{}, []string{"--port", "9999", "--path", "/hook", "--verify-oidc", "--oidc-email", "push@example.com", "--oidc-audience", "push"}, ctx, &RootFlags{Account: "a@b.com"}); err == nil || !strings.Contains(err.Error(), "oidc down") {
+		t.Fatalf("expected validator error, got %v", err)
 	}
 }
 

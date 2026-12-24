@@ -4,11 +4,11 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 
 	"google.golang.org/api/docs/v1"
 
-	"github.com/openclaw/gogcli/internal/docssed"
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
@@ -28,10 +28,6 @@ type tableCellRef struct {
 	endCol int
 }
 
-func parseTableCellRef(s string) *tableCellRef {
-	return tableCellRefFromParsed(docssed.ParseTableCellReference(s))
-}
-
 func (c *DocsSedCmd) runTableOp(ctx context.Context, u *ui.UI, account, id string, expr sedExpr) error {
 	docsSvc, err := docsService(ctx, account)
 	if err != nil {
@@ -43,22 +39,12 @@ func (c *DocsSedCmd) runTableOp(ctx context.Context, u *ui.UI, account, id strin
 		return fmt.Errorf("get document: %w", err)
 	}
 
-	// Collect all tables with their structural element indices
-	type tableInfo struct {
-		table    *docs.Table
-		startIdx int64
-		endIdx   int64
-	}
-	var tables []tableInfo
-
+	// Table deletes use top-level ranges. A nested table belongs to its parent.
+	var tables []*docs.StructuralElement
 	if doc.Body != nil {
 		for _, elem := range doc.Body.Content {
 			if elem.Table != nil {
-				tables = append(tables, tableInfo{
-					table:    elem.Table,
-					startIdx: elem.StartIndex,
-					endIdx:   elem.EndIndex,
-				})
+				tables = append(tables, elem)
 			}
 		}
 	}
@@ -67,13 +53,9 @@ func (c *DocsSedCmd) runTableOp(ctx context.Context, u *ui.UI, account, id strin
 		return usage("document has no tables")
 	}
 
-	// Resolve which tables to target
-	var targets []tableInfo
+	targets := tables
 	tIdx := expr.tableRef
-	if tIdx == math.MinInt32 {
-		// |*| — all tables
-		targets = tables
-	} else {
+	if tIdx != math.MinInt32 {
 		resolved := tIdx
 		if resolved < 0 {
 			resolved = len(tables) + resolved + 1
@@ -81,22 +63,20 @@ func (c *DocsSedCmd) runTableOp(ctx context.Context, u *ui.UI, account, id strin
 		if resolved < 1 || resolved > len(tables) {
 			return usagef("table %d out of range (document has %d tables)", tIdx, len(tables))
 		}
-		targets = []tableInfo{tables[resolved-1]}
+		targets = tables[resolved-1 : resolved]
 	}
 
-	// Handle the operation based on replacement
 	replacement := strings.TrimSpace(expr.replacement)
 
 	if replacement == "" {
-		// DELETE tables — process in reverse order to preserve indices
+		// Delete from the end so earlier ranges stay valid.
 		var requests []*docs.Request
-		for i := len(targets) - 1; i >= 0; i-- {
-			t := targets[i]
+		for _, target := range slices.Backward(targets) {
 			requests = append(requests, &docs.Request{
 				DeleteContentRange: &docs.DeleteContentRangeRequest{
 					Range: &docs.Range{
-						StartIndex: t.startIdx,
-						EndIndex:   t.endIdx,
+						StartIndex: target.StartIndex,
+						EndIndex:   target.EndIndex,
 					},
 				},
 			})
@@ -110,7 +90,6 @@ func (c *DocsSedCmd) runTableOp(ctx context.Context, u *ui.UI, account, id strin
 		return sedOutputOK(ctx, u, id, sedOutputKV{"deleted", fmt.Sprintf("%d table(s)", len(targets))})
 	}
 
-	// Future: handle pin=N, other table-level operations
 	return usagef("unsupported table operation: %q (expected empty replacement for delete)", replacement)
 }
 

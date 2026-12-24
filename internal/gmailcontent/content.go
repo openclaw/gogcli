@@ -33,18 +33,23 @@ func StripHTMLTags(value string) string {
 	return strings.TrimSpace(value)
 }
 
-// BestBodyText prefers a plain body and falls back to HTML.
+// BestBodyText prefers a plain body and falls back to HTML. A whitespace-only
+// plain body counts as missing when an HTML body exists.
 func BestBodyText(part *gmail.MessagePart) string {
 	if part == nil {
 		return ""
 	}
 
 	plain := FindPartBody(part, "text/plain")
-	if plain != "" {
+	if strings.TrimSpace(plain) != "" {
 		return plain
 	}
 
-	return FindPartBody(part, "text/html")
+	if html := FindPartBody(part, "text/html"); html != "" {
+		return html
+	}
+
+	return plain
 }
 
 // BestBodyHTML prefers an HTML body and falls back to plain text.
@@ -62,22 +67,22 @@ func BestBodyHTML(part *gmail.MessagePart) string {
 }
 
 // BestBodyForDisplay returns the preferred display body and whether it is HTML.
+// A whitespace-only plain body counts as missing when an HTML body exists.
 func BestBodyForDisplay(part *gmail.MessagePart) (string, bool) {
 	if part == nil {
 		return "", false
 	}
 
 	plain := FindPartBody(part, "text/plain")
-	if plain != "" {
+	if strings.TrimSpace(plain) != "" {
 		return plain, LooksLikeHTML(plain)
 	}
 
-	html := FindPartBody(part, "text/html")
-	if html == "" {
-		return "", false
+	if html := FindPartBody(part, "text/html"); html != "" {
+		return html, true
 	}
 
-	return html, true
+	return plain, false
 }
 
 // FindPartBody finds and decodes the first nested part matching mimeType.
@@ -252,8 +257,11 @@ func charsetLabelFromContentType(contentType string) string {
 			return label
 		}
 	}
-	lower := strings.ToLower(contentType)
-	idx := strings.Index(lower, "charset=")
+	// Search an ASCII-only lower-case copy: it has the same length as
+	// contentType, so idx is valid in both. strings.ToLower can change the
+	// length (invalid UTF-8 bytes, U+0130, U+212A), which moved the slice
+	// below off the label or out of range.
+	idx := strings.Index(asciiLower(contentType), "charset=")
 
 	if idx == -1 {
 		return ""
@@ -267,6 +275,19 @@ func charsetLabelFromContentType(contentType string) string {
 	}
 
 	return strings.Trim(label, "\"'")
+}
+
+// asciiLower lower-cases A-Z and keeps every other byte, so each index into
+// the result is the same index into s.
+func asciiLower(s string) string {
+	b := []byte(s)
+	for i, c := range b {
+		if 'A' <= c && c <= 'Z' {
+			b[i] = c + ('a' - 'A')
+		}
+	}
+
+	return string(b)
 }
 
 func decodeWithCharsetLabel(data []byte, charsetLabel string) ([]byte, bool) {
@@ -433,13 +454,4 @@ func DecodeBase64URLBytes(value string) ([]byte, error) {
 	}
 
 	return decoded, nil
-}
-
-func decodeBase64URL(value string) (string, error) {
-	decoded, err := DecodeBase64URLBytes(value)
-	if err != nil {
-		return "", err
-	}
-
-	return string(decoded), nil
 }

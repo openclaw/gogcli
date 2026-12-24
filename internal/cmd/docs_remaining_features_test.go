@@ -149,7 +149,7 @@ func TestDocsCellStyleRejectsInvalidTableStyles(t *testing.T) {
 func TestDocsCellStyle_TableSelectionErrorsAreUsage(t *testing.T) {
 	t.Parallel()
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -157,8 +157,7 @@ func TestDocsCellStyle_TableSelectionErrorsAreUsage(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	cmd := &DocsCellStyleCmd{}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -237,7 +236,7 @@ func TestDocsCellStyle_NegativeTableIndexReportsResolvedIndex(t *testing.T) {
 			},
 		}},
 	}
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
@@ -250,8 +249,7 @@ func TestDocsCellStyle_NegativeTableIndexReportsResolvedIndex(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	var output strings.Builder
 	ctx := withDocsTestService(newCmdRuntimeJSONOutputContext(t, &output, io.Discard), docSvc)
@@ -400,15 +398,14 @@ func TestDocsSmartChipCommandsBuildRequests(t *testing.T) {
 
 func TestDocsInsertImageBuildsPlaceholderReplacement(t *testing.T) {
 	cmd := &DocsInsertImageCmd{Width: 320}
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || !strings.Contains(r.URL.Path, "/v1/documents/doc1") {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(docBodyWithText("before IMG_HERE after\n"))
-	}))
-	defer cleanup()
+	})
 
 	target := docsImageTarget{anchor: "IMG_HERE", mode: docsImageAnchorReplace}
 	reqs, index, tabID, err := cmd.buildInsertRequests(context.Background(), docSvc, "doc1", target, "https://example.com/i.png")
@@ -428,15 +425,14 @@ func TestDocsInsertImageBuildsPlaceholderReplacement(t *testing.T) {
 
 func TestDocsInsertImageBuildsNonDestructiveAnchorInsertions(t *testing.T) {
 	cmd := &DocsInsertImageCmd{Width: 320}
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || !strings.Contains(r.URL.Path, "/v1/documents/doc1") {
 			http.NotFound(w, r)
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(docBodyWithText("before IMG_HERE after\n"))
-	}))
-	defer cleanup()
+	})
 
 	for _, tc := range []struct {
 		name  string

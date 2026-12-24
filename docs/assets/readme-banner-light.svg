@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="516" viewBox="0 0 1280 516" role="img" aria-label="gog: Google Workspace in your terminal">
+<rect width="1280" height="516" rx="20" fill="#f4f7fc"/>
+<rect x="48" y="40" width="84" height="84" rx="18.48" fill="#0f1115"/><rect x="63.8" y="55.8" width="22.7" height="22.7" rx="4.1" fill="#4285f4"/><rect x="93.6" y="55.8" width="22.7" height="22.7" rx="4.1" fill="#ea4335"/><rect x="63.8" y="85.6" width="22.7" height="22.7" rx="4.1" fill="#fbbc04"/><rect x="93.6" y="85.6" width="22.7" height="22.7" rx="4.1" fill="#34a853"/>
+<text x="154" y="103" font-family="'Helvetica Neue', Inter, Helvetica, Arial, sans-serif" font-size="70" font-weight="700" letter-spacing="-2.5" fill="#0f1115">gog</text>
+<text x="1232" y="78" text-anchor="end" font-family="'Helvetica Neue', Inter, Helvetica, Arial, sans-serif" font-size="29" font-weight="500" letter-spacing="-.3" fill="#0f1115">Google Workspace in your terminal</text>
+<text x="1232" y="110" text-anchor="end" font-family="'Helvetica Neue', Inter, Helvetica, Arial, sans-serif" font-size="19" fill="#526071">Mail, calendars, files and admin from one command</text>
+<rect x="48" y="156" width="1184" height="320" rx="14" fill="#0f172a" stroke="#0f172a"/>
+<text x="74" y="200" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace" font-size="16.6" xml:space="preserve"><tspan fill="#64748b">$ </tspan><tspan fill="#8ab4ff" font-weight="700">gog</tspan><tspan fill="#f1f5f9"> gmail search 'newer_than:7d' --max 3</tspan></text>
+<text x="74" y="230" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace" font-size="16.6" fill="#7f8ca0" xml:space="preserve">ID     DATE              FROM                              SUBJECT                        LABELS        THREAD</text>
+<text x="74" y="257" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace" font-size="16.6" fill="#cbd5e1" xml:space="preserve">18c1a  2026-12-22 09:12  Ada Lovelace &lt;ada@example.com&gt;    Launch checklist, final pass   INBOX,UNREAD  [3 msgs]</text>
+<text x="74" y="284" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace" font-size="16.6" fill="#cbd5e1" xml:space="preserve">18c1b  2026-12-22 08:40  Grace Hopper &lt;grace@example.com&gt;  Re: Compiler demo on Thursday  INBOX         [5 msgs]</text>
+<text x="74" y="311" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace" font-size="16.6" fill="#cbd5e1" xml:space="preserve">18c1c  2026-12-21 17:05  Billing &lt;billing@example.com&gt;     Your December invoice          INBOX,UNREAD  -</text>
+<text x="74" y="356" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace" font-size="16.6" xml:space="preserve"><tspan fill="#64748b">$ </tspan><tspan fill="#8ab4ff" font-weight="700">gog</tspan><tspan fill="#f1f5f9"> calendar events --today</tspan></text>
+<text x="74" y="386" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace" font-size="16.6" fill="#7f8ca0" xml:space="preserve">ID   START                      END                        SUMMARY</text>
+<text x="74" y="413" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace" font-size="16.6" fill="#cbd5e1" xml:space="preserve">ev0  2026-12-22T10:00:00-08:00  2026-12-22T10:15:00-08:00  Standup</text>
+<text x="74" y="440" font-family="Menlo, 'SF Mono', 'JetBrains Mono', monospace" font-size="16.6" fill="#cbd5e1" xml:space="preserve">ev1  2026-12-22T14:30:00-08:00  2026-12-22T15:00:00-08:00  Launch review</text>
+</svg>

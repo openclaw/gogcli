@@ -26,7 +26,6 @@ type AdminGroupsListCmd struct {
 }
 
 func (c *AdminGroupsListCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	domain := strings.TrimSpace(c.Domain)
 	if domain == "" {
 		return usage("domain required (e.g., --domain example.com)")
@@ -83,28 +82,10 @@ func (c *AdminGroupsListCmd) Run(ctx context.Context, flags *RootFlags) error {
 				DirectMembersCount: group.DirectMembersCount,
 			})
 		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"groups":        items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "groups", items, nextPageToken, c.FailEmpty)
 	}
 
-	if len(groups) == 0 {
-		u.Err().Println("No groups found")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), nonNilAdminRows(groups), adminGroupColumns()); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeListPageTable(ctx, groups, adminGroupColumns(), nextPageToken, "No groups found", c.FailEmpty)
 }
 
 type AdminGroupsMembersCmd struct {
@@ -122,7 +103,6 @@ type AdminGroupsMembersListCmd struct {
 }
 
 func (c *AdminGroupsMembersListCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	groupEmail := strings.TrimSpace(c.GroupEmail)
 	if groupEmail == "" {
 		return usage("group email required")
@@ -176,28 +156,10 @@ func (c *AdminGroupsMembersListCmd) Run(ctx context.Context, flags *RootFlags) e
 				Type:  member.Type,
 			})
 		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"members":       items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "members", items, nextPageToken, c.FailEmpty)
 	}
 
-	if len(members) == 0 {
-		u.Err().Println("No members found")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), nonNilAdminRows(members), adminMemberColumns()); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeListPageTable(ctx, members, adminMemberColumns(), nextPageToken, "No members found", c.FailEmpty)
 }
 
 type AdminGroupsMembersAddCmd struct {

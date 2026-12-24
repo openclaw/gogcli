@@ -5,12 +5,8 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
 func TestCalendarCreateAndFreeBusy_Validation(t *testing.T) {
@@ -28,7 +24,7 @@ func TestCalendarCreateAndFreeBusy_Validation(t *testing.T) {
 }
 
 func TestCalendarUpdate_AllDayRequiresFromTo(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeCalendar := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
 		if strings.Contains(path, "/calendars/cal1/events/evt1") && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
@@ -41,16 +37,7 @@ func TestCalendarUpdate_AllDayRequiresFromTo(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	defer closeCalendar()
 
 	flags := &RootFlags{Account: "a@b.com"}
 	cmd := &CalendarUpdateCmd{}

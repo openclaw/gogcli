@@ -51,15 +51,9 @@ func (c *SearchConsoleSitesListCmd) Run(ctx context.Context, flags *RootFlags) e
 
 	rows := resp.SiteEntry
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return writeJSONListResult(ctx, map[string]any{
 			"sites": rows,
-		}); err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		}, len(rows), c.FailEmpty)
 	}
 
 	if len(rows) == 0 {
@@ -158,7 +152,7 @@ func (c *SearchConsoleQueryCmd) Run(ctx context.Context, flags *RootFlags) error
 	}
 
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return writeJSONListResult(ctx, map[string]any{
 			"site_url":                  plan.SiteURL,
 			"from":                      plan.Request.StartDate,
 			"to":                        plan.Request.EndDate,
@@ -166,13 +160,7 @@ func (c *SearchConsoleQueryCmd) Run(ctx context.Context, flags *RootFlags) error
 			"dimensions":                plan.Request.Dimensions,
 			"response_aggregation_type": resp.ResponseAggregationType,
 			"rows":                      resp.Rows,
-		}); err != nil {
-			return err
-		}
-		if len(resp.Rows) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		}, len(resp.Rows), c.FailEmpty)
 	}
 
 	if len(resp.Rows) == 0 {
@@ -245,15 +233,9 @@ func (c *SearchConsoleSitemapsListCmd) Run(ctx context.Context, flags *RootFlags
 
 	rows := resp.Sitemap
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return writeJSONListResult(ctx, map[string]any{
 			"sitemaps": rows,
-		}); err != nil {
-			return err
-		}
-		if len(rows) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		}, len(rows), c.FailEmpty)
 	}
 
 	if len(rows) == 0 {

@@ -23,18 +23,16 @@ func (c *GmailDraftsUpdateCmd) AfterApply(kctx *kong.Context) error {
 	return validateRawDraftFlagPresence(kctx, c.RawFile)
 }
 
-// Reject even explicitly empty compose inputs. Boolean false is allowed so a
-// caller can disable automatic alias selection inherited from the environment.
+// Reject even explicitly empty compose inputs except --attach, which
+// rawModeConflict checks after empty paths are removed. Boolean false lets a
+// caller disable automatic alias selection inherited from the environment.
 func validateRawDraftFlagPresence(kctx *kong.Context, source string) error {
 	if strings.TrimSpace(source) == "" {
-		if flagProvided(kctx, "raw-file") {
-			return usage("--raw-file requires a file path or '-' for stdin")
-		}
 		return nil
 	}
 	for _, flag := range []string{
 		"to", "cc", "bcc", "subject", "body", "body-file", "body-html", "body-html-file",
-		"attach", "from", "reply-to", "reply-to-message-id", "signature-from", "signature-file",
+		"from", "reply-to", "reply-to-message-id", "signature-from", "signature-file", "missing-inline-images",
 	} {
 		if flagProvided(kctx, flag) {
 			return usagef("--raw-file cannot be combined with --%s", flag)
@@ -53,6 +51,7 @@ func (c *GmailDraftsCreateCmd) rawModeConflict() string {
 		ReplyToMessageID: c.ReplyToMessageID, ReplyAll: c.ReplyAll, ReplyTo: c.ReplyTo,
 		Attach: c.Attach, From: c.From, Quote: c.Quote,
 		composeSignatureOptions: c.composeSignatureOptions,
+		composeTextHTMLOptions:  c.composeTextHTMLOptions,
 	}
 	return compose.rawModeConflict()
 }
@@ -73,6 +72,7 @@ func (c *GmailDraftsUpdateCmd) rawModeConflict() string {
 		ReplyToMessageID: c.ReplyToMessageID, ReplyAll: c.ReplyAll, ReplyTo: c.ReplyTo,
 		Attach: c.Attach, From: c.From, Quote: c.Quote, AutoFromAddressedAlias: c.AutoFromAddressedAlias,
 		composeSignatureOptions: c.composeSignatureOptions,
+		composeTextHTMLOptions:  c.composeTextHTMLOptions,
 	}
 	return compose.rawModeConflict()
 }
@@ -121,7 +121,7 @@ func runRawGmailDraft(ctx context.Context, flags *RootFlags, source, threadID, d
 	}}
 	var draft *gmail.Draft
 	if draftID == "" {
-		draft, err = svc.Users.Drafts.Create("me", input).Context(ctx).Do()
+		draft, err = svc.Users.Drafts.Create("me", input).Context(googleapi.WithoutServerErrorRetries(ctx)).Do()
 	} else {
 		// Raw update is a complete replacement. Do not fetch or merge the old
 		// draft's recipients, attachments, thread, or reply headers.

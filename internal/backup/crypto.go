@@ -27,7 +27,7 @@ func EnsureIdentity(path string) (string, error) {
 		return "", err
 	}
 
-	identity, err := age.GenerateX25519Identity()
+	identity, err := age.GenerateX25519Identity() //nolint:staticcheck // Preserve the documented X25519 backup key format; hybrid keys require a separate migration.
 	if err != nil {
 		return "", err
 	}
@@ -51,29 +51,6 @@ func RecipientFromIdentity(path string) (string, error) {
 		return "", err
 	}
 	return identity.Recipient().String(), nil
-}
-
-func encryptShard(plaintext []byte, recipientStrings []string) ([]byte, string, error) {
-	recipients, err := parseRecipients(recipientStrings)
-	if err != nil {
-		return nil, "", err
-	}
-	var compressed bytes.Buffer
-	gz := gzip.NewWriter(&compressed)
-	gz.ModTime = time.Unix(0, 0).UTC()
-	_, _ = gz.Write(plaintext)
-	_ = gz.Close()
-
-	var encrypted bytes.Buffer
-	w, err := age.Encrypt(&encrypted, recipients...)
-	if err != nil {
-		return nil, "", err
-	}
-	_, _ = w.Write(compressed.Bytes())
-	if err := w.Close(); err != nil {
-		return nil, "", err
-	}
-	return encrypted.Bytes(), sha256Hex(plaintext), nil
 }
 
 func encryptShardToFile(openPlaintext func() (io.ReadCloser, error), dst string, recipientStrings []string) (int64, error) {
@@ -176,7 +153,7 @@ func parseRecipients(values []string) ([]age.Recipient, error) {
 		if value == "" {
 			continue
 		}
-		recipient, err := age.ParseX25519Recipient(value)
+		recipient, err := age.ParseX25519Recipient(value) //nolint:staticcheck // Existing backup manifests and configurations store X25519 recipients.
 		if err != nil {
 			return nil, fmt.Errorf("parse age recipient: %w", err)
 		}

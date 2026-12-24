@@ -59,12 +59,7 @@ func (c *SlidesThumbnailCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return dryRunErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	slidesSvc, err := slidesService(ctx, account)
+	_, slidesSvc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}

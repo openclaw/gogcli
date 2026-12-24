@@ -2,175 +2,29 @@ package cmd
 
 import (
 	"context"
-	"encoding/json"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/calendar/v3"
-	"google.golang.org/api/option"
 )
 
-func TestApplyUpdateScopeFuture_UsesParentRecurrence(t *testing.T) {
-	originalStart := "2025-01-02T10:00:00Z"
-	var patchedRecurrence []string
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
-		switch {
-		case r.Method == http.MethodGet && path == "/calendars/cal/events/ev":
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":         "ev",
-				"recurrence": []string{"RRULE:FREQ=DAILY"},
-			})
-			return
-		case r.Method == http.MethodGet && strings.HasPrefix(path, "/calendars/cal/events/ev/instances"):
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"items": []map[string]any{
-					{
-						"id": "ev_1",
-						"originalStartTime": map[string]any{
-							"dateTime": originalStart,
-						},
-					},
-				},
-			})
-			return
-		case r.Method == http.MethodPatch && path == "/calendars/cal/events/ev":
-			var body calendar.Event
-			_ = json.NewDecoder(r.Body).Decode(&body)
-			patchedRecurrence = append([]string{}, body.Recurrence...)
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(body)
-			return
-		default:
-			http.NotFound(w, r)
-			return
+func TestFutureBoundaryRejectsUnverifiedSeries(t *testing.T) {
+	for _, rules := range [][]string{nil, {"RDATE:20250101"}, {"RRULE:FREQ=DAILY", "EXDATE:20250103"}} {
+		r := recurringScopeResolution{
+			Parent:   &calendar.Event{Id: "series", Etag: "v1", Recurrence: rules, Start: &calendar.EventDateTime{Date: "2025-01-01"}},
+			Instance: &calendar.Event{OriginalStartTime: &calendar.EventDateTime{Date: "2025-01-03"}},
 		}
-	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-
-	patch := &calendar.Event{Summary: "updated"}
-	targetID, parentRecurrence, err := applyUpdateScope(context.Background(), svc, "cal", "ev", scopeFuture, originalStart, patch)
-	if err != nil {
-		t.Fatalf("applyUpdateScope: %v", err)
-	}
-	if targetID != "ev_1" {
-		t.Fatalf("unexpected target id: %q", targetID)
-	}
-	if len(parentRecurrence) != 1 || parentRecurrence[0] != "RRULE:FREQ=DAILY" {
-		t.Fatalf("unexpected parent recurrence: %#v", parentRecurrence)
-	}
-	if len(patch.Recurrence) != 1 || patch.Recurrence[0] != "RRULE:FREQ=DAILY" {
-		t.Fatalf("patch did not inherit recurrence: %#v", patch.Recurrence)
-	}
-
-	if err := truncateParentRecurrence(context.Background(), svc, "cal", "ev", parentRecurrence, originalStart, ""); err != nil {
-		t.Fatalf("truncateParentRecurrence: %v", err)
-	}
-	if len(patchedRecurrence) != 1 || !strings.Contains(patchedRecurrence[0], "UNTIL=") {
-		t.Fatalf("expected truncated recurrence, got: %#v", patchedRecurrence)
+		if _, _, err := futureBoundary(r); err == nil {
+			t.Fatalf("accepted rules %v", rules)
+		}
 	}
 }
 
-func TestApplyUpdateScopeFuture_NonRecurring(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
-		if r.Method == http.MethodGet && path == "/calendars/cal/events/ev" {
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id": "ev",
-			})
-			return
-		}
-		http.NotFound(w, r)
-	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-
-	patch := &calendar.Event{Summary: "updated"}
-	if _, _, err := applyUpdateScope(context.Background(), svc, "cal", "ev", scopeFuture, "2025-01-02T10:00:00Z", patch); err == nil {
-		t.Fatalf("expected error for non-recurring event")
-	}
-}
-
-func TestApplyUpdateScopeFuture_RecurringInstanceID(t *testing.T) {
-	originalStart := "2025-01-02T10:00:00Z"
-
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		path := strings.TrimPrefix(r.URL.Path, "/calendar/v3")
-		switch {
-		case r.Method == http.MethodGet && path == "/calendars/cal/events/ev_instance":
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":               "ev_instance",
-				"recurringEventId": "ev_master",
-			})
-		case r.Method == http.MethodGet && path == "/calendars/cal/events/ev_master":
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"id":         "ev_master",
-				"recurrence": []string{"RRULE:FREQ=DAILY"},
-			})
-		case r.Method == http.MethodGet && strings.HasPrefix(path, "/calendars/cal/events/ev_master/instances"):
-			w.Header().Set("Content-Type", "application/json")
-			_ = json.NewEncoder(w).Encode(map[string]any{
-				"items": []map[string]any{
-					{
-						"id": "ev_1",
-						"originalStartTime": map[string]any{
-							"dateTime": originalStart,
-						},
-					},
-				},
-			})
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
-
-	svc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-
-	patch := &calendar.Event{Summary: "updated"}
-	targetID, parentRecurrence, err := applyUpdateScope(context.Background(), svc, "cal", "ev_instance", scopeFuture, originalStart, patch)
-	if err != nil {
-		t.Fatalf("applyUpdateScope: %v", err)
-	}
-	if targetID != "ev_1" {
-		t.Fatalf("unexpected target id: %q", targetID)
-	}
-	if len(parentRecurrence) != 1 || parentRecurrence[0] != "RRULE:FREQ=DAILY" {
-		t.Fatalf("unexpected parent recurrence: %#v", parentRecurrence)
-	}
-	if len(patch.Recurrence) != 1 || patch.Recurrence[0] != "RRULE:FREQ=DAILY" {
-		t.Fatalf("patch did not inherit recurrence: %#v", patch.Recurrence)
+func TestFutureDeleteFirstRequiresWholeSeriesScope(t *testing.T) {
+	ev := &calendar.Event{Id: "series", Etag: "v1", Recurrence: []string{"RRULE:FREQ=DAILY"}, Start: &calendar.EventDateTime{Date: "2025-01-01"}}
+	m := calendarMutationContext{}
+	err := m.endFuture(context.Background(), recurringScopeResolution{Parent: ev, Instance: &calendar.Event{OriginalStartTime: ev.Start}}, "none")
+	if err == nil || !strings.Contains(err.Error(), "--scope all") {
+		t.Fatalf("err=%v", err)
 	}
 }

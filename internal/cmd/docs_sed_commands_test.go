@@ -61,15 +61,15 @@ func TestParseDCommand(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			expr, err := parseDCommand(tt.input)
+			expr, err := docssed.ParseDelete(tt.input)
 			if tt.wantErr {
 				assert.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.pattern, expr.pattern)
-			assert.Equal(t, byte('d'), expr.command)
-			assert.Empty(t, expr.replacement)
+			assert.Equal(t, tt.pattern, expr.Pattern)
+			assert.Equal(t, docssed.CommandDelete, expr.Command)
+			assert.Empty(t, expr.Replacement)
 		})
 	}
 }
@@ -78,7 +78,7 @@ func TestParseAICommand(t *testing.T) {
 	tests := []struct {
 		name    string
 		input   string
-		cmd     byte
+		cmd     docssed.Command
 		pattern string
 		repl    string
 		wantErr bool
@@ -92,15 +92,15 @@ func TestParseAICommand(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			expr, err := parseAICommand(tt.input, tt.cmd)
+			expr, err := docssed.ParseInsertAppend(tt.input, tt.cmd)
 			if tt.wantErr {
 				assert.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.pattern, expr.pattern)
-			assert.Equal(t, tt.repl, expr.replacement)
-			assert.Equal(t, tt.cmd, expr.command)
+			assert.Equal(t, tt.pattern, expr.Pattern)
+			assert.Equal(t, tt.repl, expr.Replacement)
+			assert.Equal(t, tt.cmd, expr.Command)
 		})
 	}
 }
@@ -123,15 +123,15 @@ func TestParseYCommand(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			expr, err := parseYCommand(tt.input)
+			expr, err := docssed.ParseTransliterate(tt.input)
 			if tt.wantErr {
 				assert.Error(t, err)
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.source, expr.pattern)
-			assert.Equal(t, tt.dest, expr.replacement)
-			assert.Equal(t, byte('y'), expr.command)
+			assert.Equal(t, tt.source, expr.Pattern)
+			assert.Equal(t, tt.dest, expr.Replacement)
+			assert.Equal(t, docssed.CommandTransliterate, expr.Command)
 		})
 	}
 }
@@ -153,7 +153,7 @@ func TestParseNthFlag(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			assert.Equal(t, tt.want, parseNthFlag(tt.input))
+			assert.Equal(t, tt.want, docssed.NthFlag(tt.input))
 		})
 	}
 }
@@ -436,12 +436,6 @@ func TestParseMarkdownNewFormats(t *testing.T) {
 	}
 }
 
-func TestContainsFormat(t *testing.T) {
-	assert.True(t, containsFormat([]string{"bold", "italic"}, "bold"))
-	assert.False(t, containsFormat([]string{"bold"}, "italic"))
-	assert.False(t, containsFormat(nil, "bold"))
-}
-
 func TestParseHexColor(t *testing.T) {
 	r, g, b, ok := parseHexColor("#FF0000")
 	assert.True(t, ok)
@@ -475,8 +469,6 @@ func TestParseHexColor(t *testing.T) {
 	assert.InDelta(t, 0.0, b, 0.01)
 }
 
-// --- Tests for paragraph addressing ---
-
 func TestParseAddress(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -501,7 +493,7 @@ func TestParseAddress(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			addr, rest, err := parseAddress(tt.input)
+			addr, rest, err := docssed.ParseAddress(tt.input)
 			if tt.wantErr {
 				assert.Error(t, err)
 				return

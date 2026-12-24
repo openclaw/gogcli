@@ -14,24 +14,10 @@ import (
 	"testing"
 	"time"
 
-	admin "google.golang.org/api/admin/directory/v1"
-	adsenseapi "google.golang.org/api/adsense/v2"
-	analyticsadmin "google.golang.org/api/analyticsadmin/v1beta"
-	analyticsdata "google.golang.org/api/analyticsdata/v1beta"
-	"google.golang.org/api/chat/v1"
-	"google.golang.org/api/cloudidentity/v1"
 	"google.golang.org/api/drive/v3"
-	driveactivityapi "google.golang.org/api/driveactivity/v2"
-	drivelabelsapi "google.golang.org/api/drivelabels/v2"
-	formsapi "google.golang.org/api/forms/v1"
 	"google.golang.org/api/gmail/v1"
 	keepapi "google.golang.org/api/keep/v1"
-	meetapi "google.golang.org/api/meet/v2"
-	"google.golang.org/api/people/v1"
-	scriptapi "google.golang.org/api/script/v1"
-	searchconsoleapi "google.golang.org/api/searchconsole/v1"
 	"google.golang.org/api/sheets/v4"
-	"google.golang.org/api/slides/v1"
 	youtubeapi "google.golang.org/api/youtube/v3"
 
 	"github.com/openclaw/gogcli/internal/app"
@@ -131,19 +117,6 @@ func TestComposeRuntimeGoogleServicesSkipsInjectedRuntime(t *testing.T) {
 	composeRuntimeGoogleServices(runtime, googleapi.NewFactory(googleapi.AuthDependencies{}, googleapi.FactoryOptions{}))
 	if runtime.Services.Drive != nil {
 		t.Fatal("injected runtime received a production Drive service")
-	}
-}
-
-func TestDriveServiceMissingRuntimeServiceFailsClosed(t *testing.T) {
-	t.Parallel()
-
-	ctx := app.WithRuntime(context.Background(), &app.Runtime{})
-	_, err := driveService(ctx, "user@example.com")
-	if !errors.Is(err, errRuntimeServiceRequired) {
-		t.Fatalf("driveService() error = %v, want %v", err, errRuntimeServiceRequired)
-	}
-	if !strings.Contains(err.Error(), "drive") {
-		t.Fatalf("driveService() error = %v, want service name", err)
 	}
 }
 
@@ -484,103 +457,103 @@ func TestExecuteRuntimeRoutesEarlyErrors(t *testing.T) {
 	}
 }
 
-func TestAdminDirectoryServiceUsesRuntimeFactory(t *testing.T) {
+func TestAccountServiceFactories(t *testing.T) {
 	t.Parallel()
 
-	want := &admin.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		AdminDirectory: func(_ context.Context, account string) (*admin.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
+	runtime := &app.Runtime{}
+	services := &runtime.Services
 
-	got, err := adminDirectoryService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("adminDirectoryService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("adminDirectoryService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
+	checkServiceFactory(t, runtime, "calendar HTTP", &services.CalendarHTTP, calendarHTTPClient)
+	checkServiceFactory(t, runtime, "drive HTTP", &services.DriveHTTP, driveHTTPClient)
+	checkServiceFactory(t, runtime, "forms HTTP", &services.FormsHTTP, formsHTTPClient)
+	checkServiceFactory(t, runtime, "gmail HTTP", &services.GmailHTTP, gmailHTTPClient)
+	checkServiceFactory(t, runtime, "contacts HTTP", &services.PeopleContactsHTTP, peopleContactsHTTPClient)
+	checkServiceFactory(t, runtime, "slides HTTP", &services.SlidesHTTP, slidesHTTPClient)
+	checkServiceFactory(t, runtime, "tasks HTTP", &services.TasksHTTP, tasksHTTPClient)
+	checkServiceFactory(t, runtime, "admin directory", &services.AdminDirectory, adminDirectoryService)
+	checkServiceFactory(t, runtime, "admin org unit", &services.AdminOrgUnit, adminOrgUnitDirectoryService)
+	checkServiceFactory(t, runtime, "adsense", &services.AdSense, adSenseService)
+	checkServiceFactory(t, runtime, "app script", &services.AppScript, appScriptService)
+	checkServiceFactory(t, runtime, "analytics admin", &services.AnalyticsAdmin, analyticsAdminService)
+	checkServiceFactory(t, runtime, "analytics data", &services.AnalyticsData, analyticsDataService)
+	checkServiceFactory(t, runtime, "calendar", &services.Calendar, calendarService)
+	checkServiceFactory(t, runtime, "chat", &services.Chat, chatService)
+	checkServiceFactory(t, runtime, "chat search", &services.ChatSearch, chatSearchService)
+	checkServiceFactory(t, runtime, "classroom", &services.Classroom, classroomService)
+	checkServiceFactory(t, runtime, "cloud identity", &services.CloudIdentity, cloudIdentityService)
+	checkServiceFactory(t, runtime, "meet", &services.Meet, meetService)
+	checkServiceFactory(t, runtime, "photos", &services.Photos, photosService)
+	checkServiceFactory(t, runtime, "photos picker", &services.PhotosPicker, photosPickerService)
+	checkServiceFactory(t, runtime, "drive", &services.Drive, driveService)
+	checkServiceFactory(t, runtime, "drive v2", &services.DriveV2, driveV2Service)
+	checkServiceFactory(t, runtime, "drive activity", &services.DriveActivity, driveActivityService)
+	checkServiceFactory(t, runtime, "drive labels", &services.DriveLabels, driveLabelsService)
+	checkServiceFactory(t, runtime, "docs", &services.Docs, docsService)
+	checkServiceFactory(t, runtime, "docs HTTP", &services.DocsHTTP, docsHTTPClient)
+	checkServiceFactory(t, runtime, "forms", &services.Forms, formsService)
+	checkServiceFactory(t, runtime, "search console", &services.SearchConsole, searchConsoleService)
+	checkServiceFactory(t, runtime, "gmail", &services.Gmail, gmailService)
+	checkServiceFactory(t, runtime, "gmail batch delete", &services.GmailDelete, gmailBatchDeleteService)
+	checkServiceFactory(t, runtime, "people contacts", &services.PeopleContacts, peopleContactsService)
+	checkServiceFactory(t, runtime, "people directory", &services.PeopleDirectory, peopleDirectoryService)
+	checkServiceFactory(t, runtime, "people other contacts", &services.PeopleOther, peopleOtherContactsService)
+	checkServiceFactory(t, runtime, "sheets", &services.Sheets, sheetsService)
+	checkServiceFactory(t, runtime, "sheets HTTP", &services.SheetsHTTP, sheetsHTTPClient)
+	checkServiceFactory(t, runtime, "Connected Sheets", &services.ConnectedSheets, connectedSheetsService)
+	checkServiceFactory(t, runtime, "Connected Sheets writer", &services.ConnectedSheetsWriter, connectedSheetsWriterService)
+	checkServiceFactory(t, runtime, "sites drive", &services.SitesDrive, sitesDriveService)
+	checkServiceFactory(t, runtime, "tasks", &services.Tasks, tasksService)
+	checkServiceFactory(t, runtime, "slides", &services.Slides, slidesService)
+	checkServiceFactory(t, runtime, "youtube account", &services.YouTubeAccount, getYouTubeServiceForAccount)
+	checkServiceFactory(t, runtime, "youtube comments", &services.YouTubeComments, getYouTubeCommentsServiceForAccount)
+	checkServiceFactory(t, runtime, "youtube write", &services.YouTubeWrite, getYouTubeWriteServiceForAccount)
 }
 
-func TestAdminOrgUnitDirectoryServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
+func checkServiceFactory[T any, F ~func(context.Context, string) (*T, error)](
+	t *testing.T, runtime *app.Runtime, name string, slot *F, service func(context.Context, string) (*T, error),
+) {
+	t.Helper()
 
-	want := &admin.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		AdminOrgUnit: func(_ context.Context, account string) (*admin.Service, error) {
-			gotAccount = account
+	t.Run(name, func(t *testing.T) {
+		const account = "test@example.com"
+		ctx := app.WithRuntime(t.Context(), runtime)
+		for _, missing := range []context.Context{t.Context(), ctx} {
+			got, err := service(missing, account)
+			if got != nil || !errors.Is(err, errRuntimeServiceRequired) || err.Error() != "runtime service is required: "+name {
+				t.Fatalf("missing factory = (%p, %v)", got, err)
+			}
+		}
+
+		want := new(T)
+		*slot = func(gotCtx context.Context, gotAccount string) (*T, error) {
+			if gotCtx != ctx || gotAccount != account {
+				t.Fatalf("factory context preserved = %t, account = %q", gotCtx == ctx, gotAccount)
+			}
 			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
+		}
+		defer func() { *slot = nil }()
 
-	got, err := adminOrgUnitDirectoryService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("adminOrgUnitDirectoryService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("adminOrgUnitDirectoryService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
+		if got, err := service(ctx, account); err != nil || got != want {
+			t.Fatalf("service = (%p, %v), want (%p, nil)", got, err, want)
+		}
+	})
 }
 
-func TestAppScriptServiceUsesRuntimeFactory(t *testing.T) {
+func TestConnectedSheetsFallsBackOnlyForReads(t *testing.T) {
 	t.Parallel()
 
-	want := &scriptapi.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		AppScript: func(_ context.Context, account string) (*scriptapi.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := appScriptService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("appScriptService() error = %v", err)
+	regular, connected := &sheets.Service{}, &sheets.Service{}
+	runtime := &app.Runtime{Services: app.Services{Sheets: fixedGoogleTestService(regular)}}
+	ctx := app.WithRuntime(t.Context(), runtime)
+	if got, err := connectedSheetsService(ctx, "test@example.com"); err != nil || got != regular {
+		t.Fatalf("fallback reader = (%p, %v), want %p", got, err, regular)
 	}
-	if got != want {
-		t.Fatalf("appScriptService() = %p, want %p", got, want)
+	runtime.Services.ConnectedSheets = fixedGoogleTestService(connected)
+	if got, err := connectedSheetsService(ctx, "test@example.com"); err != nil || got != connected {
+		t.Fatalf("dedicated reader = (%p, %v), want %p", got, err, connected)
 	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestCloudIdentityServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &cloudidentity.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		CloudIdentity: func(_ context.Context, account string) (*cloudidentity.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := cloudIdentityService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("cloudIdentityService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("cloudIdentityService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
+	if _, err := connectedSheetsWriterService(ctx, "test@example.com"); !errors.Is(err, errRuntimeServiceRequired) {
+		t.Fatalf("writer without a factory = %v", err)
 	}
 }
 
@@ -611,81 +584,6 @@ func TestKeepServiceUsesRuntimeFactory(t *testing.T) {
 	}
 }
 
-func TestMeetServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &meetapi.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		Meet: func(_ context.Context, account string) (*meetapi.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := meetService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("meetService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("meetService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestPhotosServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &googleapi.PhotosClient{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		Photos: func(_ context.Context, account string) (*googleapi.PhotosClient, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := photosService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("photosService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("photosService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestPhotosPickerServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &googleapi.PhotosPickerClient{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		PhotosPicker: func(_ context.Context, account string) (*googleapi.PhotosPickerClient, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := photosPickerService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("photosPickerService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("photosPickerService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
 func TestOpenURLUsesRuntimeOperation(t *testing.T) {
 	t.Parallel()
 
@@ -703,256 +601,6 @@ func TestOpenURLUsesRuntimeOperation(t *testing.T) {
 	}
 	if gotURI != "https://example.com/picker" {
 		t.Fatalf("URI = %q, want picker URI", gotURI)
-	}
-}
-
-func TestAnalyticsAdminServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &analyticsadmin.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		AnalyticsAdmin: func(_ context.Context, account string) (*analyticsadmin.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := analyticsAdminService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("analyticsAdminService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("analyticsAdminService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestAnalyticsDataServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &analyticsdata.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		AnalyticsData: func(_ context.Context, account string) (*analyticsdata.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := analyticsDataService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("analyticsDataService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("analyticsDataService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestAdSenseServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &adsenseapi.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		AdSense: func(_ context.Context, account string) (*adsenseapi.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := adSenseService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("adSenseService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("adSenseService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestSearchConsoleServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &searchconsoleapi.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		SearchConsole: func(_ context.Context, account string) (*searchconsoleapi.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := searchConsoleService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("searchConsoleService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("searchConsoleService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestDriveServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &drive.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		Drive: func(_ context.Context, account string) (*drive.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := driveService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("driveService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("driveService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestDriveActivityServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &driveactivityapi.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		DriveActivity: func(_ context.Context, account string) (*driveactivityapi.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := driveActivityService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("driveActivityService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("driveActivityService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestDriveLabelsServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &drivelabelsapi.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		DriveLabels: func(_ context.Context, account string) (*drivelabelsapi.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := driveLabelsService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("driveLabelsService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("driveLabelsService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestChatServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &chat.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		Chat: func(_ context.Context, account string) (*chat.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := chatService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("chatService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("chatService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestFormsServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &formsapi.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		Forms: func(_ context.Context, account string) (*formsapi.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := formsService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("formsService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("formsService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestSlidesServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &slides.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		Slides: func(_ context.Context, account string) (*slides.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := slidesService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("slidesService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("slidesService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
 	}
 }
 
@@ -981,81 +629,6 @@ func TestRequireGmailServiceUsesRuntimeFactory(t *testing.T) {
 	}
 	if factoryAccount != "test@example.com" {
 		t.Fatalf("factory account = %q, want test@example.com", factoryAccount)
-	}
-}
-
-func TestPeopleContactsServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &people.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		PeopleContacts: func(_ context.Context, account string) (*people.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := peopleContactsService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("peopleContactsService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("peopleContactsService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestSheetsServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &sheets.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		Sheets: func(_ context.Context, account string) (*sheets.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := sheetsService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("sheetsService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("sheetsService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
-	}
-}
-
-func TestSitesDriveServiceUsesRuntimeFactory(t *testing.T) {
-	t.Parallel()
-
-	want := &drive.Service{}
-	var gotAccount string
-	runtime := &app.Runtime{Services: app.Services{
-		SitesDrive: func(_ context.Context, account string) (*drive.Service, error) {
-			gotAccount = account
-			return want, nil
-		},
-	}}
-	ctx := app.WithRuntime(context.Background(), runtime)
-
-	got, err := sitesDriveService(ctx, "test@example.com")
-	if err != nil {
-		t.Fatalf("sitesDriveService() error = %v", err)
-	}
-	if got != want {
-		t.Fatalf("sitesDriveService() = %p, want %p", got, want)
-	}
-	if gotAccount != "test@example.com" {
-		t.Fatalf("factory account = %q, want test@example.com", gotAccount)
 	}
 }
 

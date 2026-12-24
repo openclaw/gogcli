@@ -9,6 +9,7 @@ import (
 	"html/template"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 	"time"
@@ -21,6 +22,7 @@ import (
 )
 
 type AuthorizeOptions struct {
+	LoginHint                   string
 	Services                    []Service
 	Scopes                      []string
 	Manual                      bool
@@ -253,11 +255,11 @@ func authorizeServer(ctx context.Context, opts AuthorizeOptions, creds config.Cl
 	}()
 
 	codeVerifier := generateVerifierFn()
-	authURL := cfg.AuthCodeURL(state, pkceAuthURLParams(opts.ForceConsent, !opts.DisableIncludeGrantedScopes, codeVerifier)...)
+	authURL := cfg.AuthCodeURL(state, opts.authURLParams(codeVerifier)...)
 
 	fmt.Fprintln(os.Stderr, "Opening browser for authorization…")
 	fmt.Fprintln(os.Stderr, "If the browser doesn't open, visit this URL:")
-	fmt.Fprintln(os.Stderr, authURL)
+	fmt.Fprintln(os.Stderr, withoutLoginHint(authURL))
 
 	if strings.TrimSpace(opts.ListenAddr) != "" {
 		fmt.Fprintf(os.Stderr, "Server listening on %s\n", ln.Addr().String())
@@ -298,21 +300,41 @@ func authorizeServer(ctx context.Context, opts AuthorizeOptions, creds config.Cl
 	}
 }
 
-func authURLParams(forceConsent bool, includeGrantedScopes bool) []oauth2.AuthCodeOption {
-	opts := []oauth2.AuthCodeOption{oauth2.AccessTypeOffline}
-	if includeGrantedScopes {
-		opts = append(opts, oauth2.SetAuthURLParam("include_granted_scopes", "true"))
+func (opts AuthorizeOptions) authURLParams(codeVerifier string) []oauth2.AuthCodeOption {
+	params := []oauth2.AuthCodeOption{oauth2.AccessTypeOffline, oauth2.S256ChallengeOption(codeVerifier)}
+	if !opts.DisableIncludeGrantedScopes {
+		params = append(params, oauth2.SetAuthURLParam("include_granted_scopes", "true"))
 	}
 
-	if forceConsent {
-		opts = append(opts, oauth2.SetAuthURLParam("prompt", "consent"))
+	var prompts []string
+
+	if email := strings.TrimSpace(opts.LoginHint); email != "" {
+		params = append(params, oauth2.SetAuthURLParam("login_hint", email))
+		prompts = append(prompts, "select_account")
 	}
 
-	return opts
+	if opts.ForceConsent {
+		prompts = append(prompts, "consent")
+	}
+
+	if len(prompts) != 0 {
+		params = append(params, oauth2.SetAuthURLParam("prompt", strings.Join(prompts, " ")))
+	}
+
+	return params
 }
 
-func pkceAuthURLParams(forceConsent bool, includeGrantedScopes bool, codeVerifier string) []oauth2.AuthCodeOption {
-	return append(authURLParams(forceConsent, includeGrantedScopes), oauth2.S256ChallengeOption(codeVerifier))
+func withoutLoginHint(authURL string) string {
+	u, err := url.Parse(authURL)
+	if err != nil {
+		return ""
+	}
+
+	q := u.Query()
+	q.Del("login_hint")
+	u.RawQuery = q.Encode()
+
+	return u.String()
 }
 
 func randomState() (string, error) {

@@ -5,22 +5,11 @@ read_when:
   - Touching template parsing/escaping issues
 ---
 
-# googleauth templates (embed)
+# OAuth page templates
 
-Problem: huge `templates*.go` files, noisy diffs, hard to edit.
+Edit the HTML in `internal/googleauth/templates/`. The declarations in
+`internal/googleauth/templates_embed.go` embed those files in the binary.
 
-## Current setup
-
-- HTML lives in `internal/googleauth/templates/*.html`
-- Go glue in `internal/googleauth/templates_embed.go` (`//go:embed`)
-- Variable names preserved:
-  - `accountsTemplate`
-  - `successTemplateNew`
-  - `successTemplate`
-  - `errorTemplate`
-  - `cancelledTemplate`
-
-## Editing flow
-
-- Edit the HTML files directly.
-- Run `go test ./...` to confirm templates parse + execute (tests cover this).
+Run `go test ./internal/googleauth -run TestEmbeddedTemplates_Parse` to parse
+and render the account, success, error and cancellation pages. The success
+page is tested both with and without an email address.

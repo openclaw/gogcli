@@ -75,6 +75,25 @@ func oneLine(s string) string {
 	return s
 }
 
+func messageField(value string) string {
+	return formatMessageText(value, false)
+}
+
+func formatMessageText(value string, multiline bool) string {
+	var out strings.Builder
+	out.Grow(len(value))
+	for i, r := range value {
+		if unicode.IsControl(r) || (!multiline && (r == '\u2028' || r == '\u2029')) {
+			lineBreak := r == '\n' || (r == '\r' && i+1 < len(value) && value[i+1] == '\n')
+			if !multiline || (!lineBreak && r != '\t') {
+				r = ' '
+			}
+		}
+		out.WriteRune(r)
+	}
+	return out.String()
+}
+
 func escapeTerminalControls(value string) string {
 	var output strings.Builder
 	output.Grow(len(value))
@@ -93,4 +112,32 @@ func escapeTerminalControls(value string) string {
 		output.WriteRune(current)
 	}
 	return output.String()
+}
+
+// nonNilSlice returns s, or an empty slice when s is nil. Google omits empty
+// list fields, and JSON output should still encode an empty list as [].
+func nonNilSlice[T any](s []T) []T {
+	if s == nil {
+		return []T{}
+	}
+	return s
+}
+
+// compactRows drops nil API entries without changing the source slice used for JSON.
+func compactRows[T any](rows []*T) []*T {
+	filtered := make([]*T, 0, len(rows))
+	for _, row := range rows {
+		if row != nil {
+			filtered = append(filtered, row)
+		}
+	}
+	return filtered
+}
+
+func accountResourceID(resource string) string {
+	resource = strings.TrimSpace(resource)
+	if i := strings.LastIndex(resource, "/"); i >= 0 && i+1 < len(resource) {
+		return resource[i+1:]
+	}
+	return resource
 }

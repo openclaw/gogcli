@@ -32,7 +32,6 @@ type AdminUsersListCmd struct {
 }
 
 func (c *AdminUsersListCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	domain := strings.TrimSpace(c.Domain)
 	if domain == "" {
 		return usage("domain required (e.g., --domain example.com)")
@@ -93,28 +92,10 @@ func (c *AdminUsersListCmd) Run(ctx context.Context, flags *RootFlags) error {
 				Admin:     user.IsAdmin,
 			})
 		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"users":         items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "users", items, nextPageToken, c.FailEmpty)
 	}
 
-	if len(users) == 0 {
-		u.Err().Println("No users found")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), nonNilAdminRows(users), adminUserColumns()); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeListPageTable(ctx, users, adminUserColumns(), nextPageToken, "No users found", c.FailEmpty)
 }
 
 type AdminUsersGetCmd struct {

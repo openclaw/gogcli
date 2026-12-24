@@ -42,400 +42,211 @@ func composeRuntimeGoogleServices(runtime *app.Runtime, factory googleapi.Factor
 	}
 
 	services := &runtime.Services
-	if services.AdminDirectory == nil {
-		services.AdminDirectory = factory.AdminDirectory
-	}
-	if services.AdminOrgUnit == nil {
-		services.AdminOrgUnit = factory.AdminOrgUnit
-	}
-	if services.AdSense == nil {
-		services.AdSense = factory.AdSense
-	}
-	if services.AppScript == nil {
-		services.AppScript = factory.AppScript
-	}
-	if services.AnalyticsAdmin == nil {
-		services.AnalyticsAdmin = factory.AnalyticsAdmin
-	}
-	if services.AnalyticsData == nil {
-		services.AnalyticsData = factory.AnalyticsData
-	}
-	if services.Calendar == nil {
-		services.Calendar = factory.Calendar
-	}
-	if services.CalendarHTTP == nil {
-		services.CalendarHTTP = factory.CalendarHTTP
-	}
-	if services.Chat == nil {
-		services.Chat = factory.Chat
-	}
-	if services.ChatSearch == nil {
-		services.ChatSearch = factory.ChatSearch
-	}
-	if services.Classroom == nil {
-		services.Classroom = factory.Classroom
-	}
-	if services.CloudIdentity == nil {
-		services.CloudIdentity = factory.CloudIdentity
-	}
-	if services.Docs == nil {
-		services.Docs = factory.Docs
-	}
-	if services.DocsHTTP == nil {
-		services.DocsHTTP = factory.DocsHTTP
-	}
-	if services.Drive == nil {
-		services.Drive = factory.Drive
-	}
-	if services.DriveHTTP == nil {
-		services.DriveHTTP = factory.DriveHTTP
-	}
-	if services.DriveV2 == nil {
-		services.DriveV2 = factory.DriveV2
-	}
-	if services.DriveActivity == nil {
-		services.DriveActivity = factory.DriveActivity
-	}
-	if services.DriveLabels == nil {
-		services.DriveLabels = factory.DriveLabels
-	}
-	if services.Forms == nil {
-		services.Forms = factory.Forms
-	}
-	if services.FormsHTTP == nil {
-		services.FormsHTTP = factory.FormsHTTP
-	}
-	if services.Gmail == nil {
-		services.Gmail = factory.Gmail
-	}
-	if services.GmailHTTP == nil {
-		services.GmailHTTP = factory.GmailHTTP
-	}
-	if services.GmailDelete == nil {
-		services.GmailDelete = factory.GmailDelete
-	}
+	installService(&services.AdminDirectory, factory.AdminDirectory)
+	installService(&services.AdminOrgUnit, factory.AdminOrgUnit)
+	installService(&services.AdSense, factory.AdSense)
+	installService(&services.AppScript, factory.AppScript)
+	installService(&services.AnalyticsAdmin, factory.AnalyticsAdmin)
+	installService(&services.AnalyticsData, factory.AnalyticsData)
+	installService(&services.Calendar, factory.Calendar)
+	installService(&services.CalendarHTTP, factory.CalendarHTTP)
+	installService(&services.Chat, factory.Chat)
+	installService(&services.ChatSearch, factory.ChatSearch)
+	installService(&services.Classroom, factory.Classroom)
+	installService(&services.CloudIdentity, factory.CloudIdentity)
+	installService(&services.Docs, factory.Docs)
+	installService(&services.DocsHTTP, factory.DocsHTTP)
+	installService(&services.Drive, factory.Drive)
+	installService(&services.DriveHTTP, factory.DriveHTTP)
+	installService(&services.DriveV2, factory.DriveV2)
+	installService(&services.DriveActivity, factory.DriveActivity)
+	installService(&services.DriveLabels, factory.DriveLabels)
+	installService(&services.Forms, factory.Forms)
+	installService(&services.FormsHTTP, factory.FormsHTTP)
+	installService(&services.Gmail, factory.Gmail)
+	installService(&services.GmailHTTP, factory.GmailHTTP)
+	installService(&services.GmailDelete, factory.GmailDelete)
 	if services.Keep == nil {
 		services.Keep = factory.Keep
 	}
-	if services.Meet == nil {
-		services.Meet = factory.Meet
-	}
-	if services.PeopleContacts == nil {
-		services.PeopleContacts = factory.PeopleContacts
-	}
-	if services.PeopleContactsHTTP == nil {
-		services.PeopleContactsHTTP = factory.PeopleContactsHTTP
-	}
-	if services.PeopleDirectory == nil {
-		services.PeopleDirectory = factory.PeopleDirectory
-	}
-	if services.PeopleOther == nil {
-		services.PeopleOther = factory.PeopleOther
-	}
-	if services.Photos == nil {
-		services.Photos = factory.Photos
-	}
-	if services.PhotosPicker == nil {
-		services.PhotosPicker = factory.PhotosPicker
-	}
-	if services.SearchConsole == nil {
-		services.SearchConsole = factory.SearchConsole
-	}
-	if services.Sheets == nil {
-		services.Sheets = factory.Sheets
-	}
-	if services.SheetsHTTP == nil {
-		services.SheetsHTTP = factory.SheetsHTTP
-	}
-	if services.ConnectedSheets == nil {
-		services.ConnectedSheets = factory.ConnectedSheets
-	}
-	if services.ConnectedSheetsWriter == nil {
-		services.ConnectedSheetsWriter = factory.ConnectedSheetsWriter
-	}
-	if services.SitesDrive == nil {
-		services.SitesDrive = factory.SitesDrive
-	}
-	if services.Slides == nil {
-		services.Slides = factory.Slides
-	}
-	if services.SlidesHTTP == nil {
-		services.SlidesHTTP = factory.SlidesHTTP
-	}
-	if services.Tasks == nil {
-		services.Tasks = factory.Tasks
-	}
-	if services.TasksHTTP == nil {
-		services.TasksHTTP = factory.TasksHTTP
-	}
-	if services.YouTubeAPIKey == nil {
-		services.YouTubeAPIKey = factory.YouTubeAPIKey
-	}
-	if services.YouTubeAccount == nil {
-		services.YouTubeAccount = factory.YouTubeAccount
-	}
-	if services.YouTubeComments == nil {
-		services.YouTubeComments = factory.YouTubeComments
-	}
-	if services.YouTubeWrite == nil {
-		services.YouTubeWrite = factory.YouTubeWrite
+	installService(&services.Meet, factory.Meet)
+	installService(&services.PeopleContacts, factory.PeopleContacts)
+	installService(&services.PeopleContactsHTTP, factory.PeopleContactsHTTP)
+	installService(&services.PeopleDirectory, factory.PeopleDirectory)
+	installService(&services.PeopleOther, factory.PeopleOther)
+	installService(&services.Photos, factory.Photos)
+	installService(&services.PhotosPicker, factory.PhotosPicker)
+	installService(&services.SearchConsole, factory.SearchConsole)
+	installService(&services.Sheets, factory.Sheets)
+	installService(&services.SheetsHTTP, factory.SheetsHTTP)
+	installService(&services.ConnectedSheets, factory.ConnectedSheets)
+	installService(&services.ConnectedSheetsWriter, factory.ConnectedSheetsWriter)
+	installService(&services.SitesDrive, factory.SitesDrive)
+	installService(&services.Slides, factory.Slides)
+	installService(&services.SlidesHTTP, factory.SlidesHTTP)
+	installService(&services.Tasks, factory.Tasks)
+	installService(&services.TasksHTTP, factory.TasksHTTP)
+	installService(&services.YouTubeAPIKey, factory.YouTubeAPIKey)
+	installService(&services.YouTubeAccount, factory.YouTubeAccount)
+	installService(&services.YouTubeComments, factory.YouTubeComments)
+	installService(&services.YouTubeWrite, factory.YouTubeWrite)
+}
+
+func installService[T any, F ~func(context.Context, string) (T, error)](slot *F, factory F) {
+	if *slot == nil {
+		*slot = factory
 	}
 }
 
-func runtimeWithService(ctx context.Context, name string) (*app.Runtime, error) {
-	runtime, ok := app.FromContext(ctx)
-	if !ok {
-		return nil, fmt.Errorf("%w: %s", errRuntimeServiceRequired, name)
+func runtimeServices(ctx context.Context) *app.Services {
+	if runtime, ok := app.FromContext(ctx); ok {
+		return &runtime.Services
 	}
-	return runtime, nil
+	return &app.Services{}
+}
+
+func missingService(name string) error {
+	return fmt.Errorf("%w: %s", errRuntimeServiceRequired, name)
+}
+
+func callService[T any](ctx context.Context, arg, name string, factory func(context.Context, string) (T, error)) (T, error) {
+	if factory == nil {
+		var zero T
+		return zero, missingService(name)
+	}
+	return factory(ctx, arg)
 }
 
 func calendarHTTPClient(ctx context.Context, account string) (*http.Client, error) {
-	runtime, err := runtimeWithService(ctx, "calendar HTTP")
-	if err != nil || runtime.Services.CalendarHTTP == nil {
-		return nil, serviceError(err, "calendar HTTP")
-	}
-	return runtime.Services.CalendarHTTP(ctx, account)
+	return callService(ctx, account, "calendar HTTP", runtimeServices(ctx).CalendarHTTP)
 }
 
 func driveHTTPClient(ctx context.Context, account string) (*http.Client, error) {
-	runtime, err := runtimeWithService(ctx, "drive HTTP")
-	if err != nil || runtime.Services.DriveHTTP == nil {
-		return nil, serviceError(err, "drive HTTP")
-	}
-	return runtime.Services.DriveHTTP(ctx, account)
+	return callService(ctx, account, "drive HTTP", runtimeServices(ctx).DriveHTTP)
 }
 
 func formsHTTPClient(ctx context.Context, account string) (*http.Client, error) {
-	runtime, err := runtimeWithService(ctx, "forms HTTP")
-	if err != nil || runtime.Services.FormsHTTP == nil {
-		return nil, serviceError(err, "forms HTTP")
-	}
-	return runtime.Services.FormsHTTP(ctx, account)
+	return callService(ctx, account, "forms HTTP", runtimeServices(ctx).FormsHTTP)
 }
 
 func gmailHTTPClient(ctx context.Context, account string) (*http.Client, error) {
-	runtime, err := runtimeWithService(ctx, "gmail HTTP")
-	if err != nil || runtime.Services.GmailHTTP == nil {
-		return nil, serviceError(err, "gmail HTTP")
-	}
-	return runtime.Services.GmailHTTP(ctx, account)
+	return callService(ctx, account, "gmail HTTP", runtimeServices(ctx).GmailHTTP)
 }
 
 func peopleContactsHTTPClient(ctx context.Context, account string) (*http.Client, error) {
-	runtime, err := runtimeWithService(ctx, "contacts HTTP")
-	if err != nil || runtime.Services.PeopleContactsHTTP == nil {
-		return nil, serviceError(err, "contacts HTTP")
-	}
-	return runtime.Services.PeopleContactsHTTP(ctx, account)
+	return callService(ctx, account, "contacts HTTP", runtimeServices(ctx).PeopleContactsHTTP)
 }
 
 func slidesHTTPClient(ctx context.Context, account string) (*http.Client, error) {
-	runtime, err := runtimeWithService(ctx, "slides HTTP")
-	if err != nil || runtime.Services.SlidesHTTP == nil {
-		return nil, serviceError(err, "slides HTTP")
-	}
-	return runtime.Services.SlidesHTTP(ctx, account)
+	return callService(ctx, account, "slides HTTP", runtimeServices(ctx).SlidesHTTP)
 }
 
 func tasksHTTPClient(ctx context.Context, account string) (*http.Client, error) {
-	runtime, err := runtimeWithService(ctx, "tasks HTTP")
-	if err != nil || runtime.Services.TasksHTTP == nil {
-		return nil, serviceError(err, "tasks HTTP")
-	}
-	return runtime.Services.TasksHTTP(ctx, account)
+	return callService(ctx, account, "tasks HTTP", runtimeServices(ctx).TasksHTTP)
 }
 
 func adminDirectoryService(ctx context.Context, account string) (*admin.Service, error) {
-	runtime, err := runtimeWithService(ctx, "admin directory")
-	if err != nil || runtime.Services.AdminDirectory == nil {
-		return nil, serviceError(err, "admin directory")
-	}
-	return runtime.Services.AdminDirectory(ctx, account)
+	return callService(ctx, account, "admin directory", runtimeServices(ctx).AdminDirectory)
 }
 
 func adminOrgUnitDirectoryService(ctx context.Context, account string) (*admin.Service, error) {
-	runtime, err := runtimeWithService(ctx, "admin org unit")
-	if err != nil || runtime.Services.AdminOrgUnit == nil {
-		return nil, serviceError(err, "admin org unit")
-	}
-	return runtime.Services.AdminOrgUnit(ctx, account)
+	return callService(ctx, account, "admin org unit", runtimeServices(ctx).AdminOrgUnit)
 }
 
 func adSenseService(ctx context.Context, account string) (*adsenseapi.Service, error) {
-	runtime, err := runtimeWithService(ctx, "adsense")
-	if err != nil || runtime.Services.AdSense == nil {
-		return nil, serviceError(err, "adsense")
-	}
-	return runtime.Services.AdSense(ctx, account)
+	return callService(ctx, account, "adsense", runtimeServices(ctx).AdSense)
 }
 
 func appScriptService(ctx context.Context, account string) (*scriptapi.Service, error) {
-	runtime, err := runtimeWithService(ctx, "app script")
-	if err != nil || runtime.Services.AppScript == nil {
-		return nil, serviceError(err, "app script")
-	}
-	return runtime.Services.AppScript(ctx, account)
+	return callService(ctx, account, "app script", runtimeServices(ctx).AppScript)
 }
 
 func analyticsAdminService(ctx context.Context, account string) (*analyticsadmin.Service, error) {
-	runtime, err := runtimeWithService(ctx, "analytics admin")
-	if err != nil || runtime.Services.AnalyticsAdmin == nil {
-		return nil, serviceError(err, "analytics admin")
-	}
-	return runtime.Services.AnalyticsAdmin(ctx, account)
+	return callService(ctx, account, "analytics admin", runtimeServices(ctx).AnalyticsAdmin)
 }
 
 func analyticsDataService(ctx context.Context, account string) (*analyticsdata.Service, error) {
-	runtime, err := runtimeWithService(ctx, "analytics data")
-	if err != nil || runtime.Services.AnalyticsData == nil {
-		return nil, serviceError(err, "analytics data")
-	}
-	return runtime.Services.AnalyticsData(ctx, account)
+	return callService(ctx, account, "analytics data", runtimeServices(ctx).AnalyticsData)
 }
 
 func calendarService(ctx context.Context, account string) (*calendar.Service, error) {
-	runtime, err := runtimeWithService(ctx, "calendar")
-	if err != nil || runtime.Services.Calendar == nil {
-		return nil, serviceError(err, "calendar")
-	}
-	return runtime.Services.Calendar(ctx, account)
+	return callService(ctx, account, "calendar", runtimeServices(ctx).Calendar)
 }
 
 func chatService(ctx context.Context, account string) (*chat.Service, error) {
-	runtime, err := runtimeWithService(ctx, "chat")
-	if err != nil || runtime.Services.Chat == nil {
-		return nil, serviceError(err, "chat")
-	}
-	return runtime.Services.Chat(ctx, account)
+	return callService(ctx, account, "chat", runtimeServices(ctx).Chat)
 }
 
 func chatSearchService(ctx context.Context, account string) (*googleapi.ChatSearchClient, error) {
-	runtime, err := runtimeWithService(ctx, "chat search")
-	if err != nil || runtime.Services.ChatSearch == nil {
-		return nil, serviceError(err, "chat search")
-	}
-	return runtime.Services.ChatSearch(ctx, account)
+	return callService(ctx, account, "chat search", runtimeServices(ctx).ChatSearch)
 }
 
 func classroomService(ctx context.Context, account string) (*classroom.Service, error) {
-	runtime, err := runtimeWithService(ctx, "classroom")
-	if err != nil || runtime.Services.Classroom == nil {
-		return nil, serviceError(err, "classroom")
-	}
-	return runtime.Services.Classroom(ctx, account)
+	return callService(ctx, account, "classroom", runtimeServices(ctx).Classroom)
 }
 
 func cloudIdentityService(ctx context.Context, account string) (*cloudidentity.Service, error) {
-	runtime, err := runtimeWithService(ctx, "cloud identity")
-	if err != nil || runtime.Services.CloudIdentity == nil {
-		return nil, serviceError(err, "cloud identity")
-	}
-	return runtime.Services.CloudIdentity(ctx, account)
+	return callService(ctx, account, "cloud identity", runtimeServices(ctx).CloudIdentity)
 }
 
 func keepServiceWithServiceAccount(ctx context.Context, path, impersonate string) (*keepapi.Service, error) {
-	runtime, err := runtimeWithService(ctx, "keep")
-	if err != nil || runtime.Services.Keep == nil {
-		return nil, serviceError(err, "keep")
+	factory := runtimeServices(ctx).Keep
+	if factory == nil {
+		return nil, missingService("keep")
 	}
-	return runtime.Services.Keep(ctx, path, impersonate)
+	return factory(ctx, path, impersonate)
 }
 
 func meetService(ctx context.Context, account string) (*meetapi.Service, error) {
-	runtime, err := runtimeWithService(ctx, "meet")
-	if err != nil || runtime.Services.Meet == nil {
-		return nil, serviceError(err, "meet")
-	}
-	return runtime.Services.Meet(ctx, account)
+	return callService(ctx, account, "meet", runtimeServices(ctx).Meet)
 }
 
 func photosService(ctx context.Context, account string) (*googleapi.PhotosClient, error) {
-	runtime, err := runtimeWithService(ctx, "photos")
-	if err != nil || runtime.Services.Photos == nil {
-		return nil, serviceError(err, "photos")
-	}
-	return runtime.Services.Photos(ctx, account)
+	return callService(ctx, account, "photos", runtimeServices(ctx).Photos)
 }
 
 func photosPickerService(ctx context.Context, account string) (*googleapi.PhotosPickerClient, error) {
-	runtime, err := runtimeWithService(ctx, "photos picker")
-	if err != nil || runtime.Services.PhotosPicker == nil {
-		return nil, serviceError(err, "photos picker")
-	}
-	return runtime.Services.PhotosPicker(ctx, account)
+	return callService(ctx, account, "photos picker", runtimeServices(ctx).PhotosPicker)
 }
 
 func openURL(ctx context.Context, uri string) error {
-	runtime, err := runtimeWithService(ctx, "open URL")
-	if err != nil || runtime.Services.OpenURL == nil {
-		return serviceError(err, "open URL")
+	open := runtimeServices(ctx).OpenURL
+	if open == nil {
+		return missingService("open URL")
 	}
-	return runtime.Services.OpenURL(ctx, uri)
+	return open(ctx, uri)
 }
 
 func driveService(ctx context.Context, account string) (*drive.Service, error) {
-	runtime, err := runtimeWithService(ctx, "drive")
-	if err != nil || runtime.Services.Drive == nil {
-		return nil, serviceError(err, "drive")
-	}
-	return runtime.Services.Drive(ctx, account)
+	return callService(ctx, account, "drive", runtimeServices(ctx).Drive)
 }
 
 func driveV2Service(ctx context.Context, account string) (*drivev2.Service, error) {
-	runtime, err := runtimeWithService(ctx, "drive v2")
-	if err != nil || runtime.Services.DriveV2 == nil {
-		return nil, serviceError(err, "drive v2")
-	}
-	return runtime.Services.DriveV2(ctx, account)
+	return callService(ctx, account, "drive v2", runtimeServices(ctx).DriveV2)
 }
 
 func driveActivityService(ctx context.Context, account string) (*driveactivityapi.Service, error) {
-	runtime, err := runtimeWithService(ctx, "drive activity")
-	if err != nil || runtime.Services.DriveActivity == nil {
-		return nil, serviceError(err, "drive activity")
-	}
-	return runtime.Services.DriveActivity(ctx, account)
+	return callService(ctx, account, "drive activity", runtimeServices(ctx).DriveActivity)
 }
 
 func driveLabelsService(ctx context.Context, account string) (*drivelabelsapi.Service, error) {
-	runtime, err := runtimeWithService(ctx, "drive labels")
-	if err != nil || runtime.Services.DriveLabels == nil {
-		return nil, serviceError(err, "drive labels")
-	}
-	return runtime.Services.DriveLabels(ctx, account)
+	return callService(ctx, account, "drive labels", runtimeServices(ctx).DriveLabels)
 }
 
 func docsService(ctx context.Context, account string) (*docs.Service, error) {
-	runtime, err := runtimeWithService(ctx, "docs")
-	if err != nil || runtime.Services.Docs == nil {
-		return nil, serviceError(err, "docs")
-	}
-	return runtime.Services.Docs(ctx, account)
+	return callService(ctx, account, "docs", runtimeServices(ctx).Docs)
 }
 
 func docsHTTPClient(ctx context.Context, account string) (*http.Client, error) {
-	runtime, err := runtimeWithService(ctx, "docs HTTP")
-	if err != nil || runtime.Services.DocsHTTP == nil {
-		return nil, serviceError(err, "docs HTTP")
-	}
-	return runtime.Services.DocsHTTP(ctx, account)
+	return callService(ctx, account, "docs HTTP", runtimeServices(ctx).DocsHTTP)
 }
 
 func formsService(ctx context.Context, account string) (*formsapi.Service, error) {
-	runtime, err := runtimeWithService(ctx, "forms")
-	if err != nil || runtime.Services.Forms == nil {
-		return nil, serviceError(err, "forms")
-	}
-	return runtime.Services.Forms(ctx, account)
+	return callService(ctx, account, "forms", runtimeServices(ctx).Forms)
 }
 
 func searchConsoleService(ctx context.Context, account string) (*searchconsoleapi.Service, error) {
-	runtime, err := runtimeWithService(ctx, "search console")
-	if err != nil || runtime.Services.SearchConsole == nil {
-		return nil, serviceError(err, "search console")
-	}
-	return runtime.Services.SearchConsole(ctx, account)
+	return callService(ctx, account, "search console", runtimeServices(ctx).SearchConsole)
 }
 
 func gmailService(ctx context.Context, account string) (*gmail.Service, error) {
@@ -447,118 +258,68 @@ func gmailService(ctx context.Context, account string) (*gmail.Service, error) {
 }
 
 func gmailServiceFactory(ctx context.Context) (app.GmailServiceFactory, error) {
-	runtime, err := runtimeWithService(ctx, "gmail")
-	if err != nil || runtime.Services.Gmail == nil {
-		return nil, serviceError(err, "gmail")
+	factory := runtimeServices(ctx).Gmail
+	if factory == nil {
+		return nil, missingService("gmail")
 	}
-	return runtime.Services.Gmail, nil
+	return factory, nil
 }
 
 func gmailBatchDeleteService(ctx context.Context, account string) (*gmail.Service, error) {
-	runtime, err := runtimeWithService(ctx, "gmail batch delete")
-	if err != nil || runtime.Services.GmailDelete == nil {
-		return nil, serviceError(err, "gmail batch delete")
-	}
-	return runtime.Services.GmailDelete(ctx, account)
+	return callService(ctx, account, "gmail batch delete", runtimeServices(ctx).GmailDelete)
 }
 
 func peopleContactsService(ctx context.Context, account string) (*people.Service, error) {
-	runtime, err := runtimeWithService(ctx, "people contacts")
-	if err != nil || runtime.Services.PeopleContacts == nil {
-		return nil, serviceError(err, "people contacts")
-	}
-	return runtime.Services.PeopleContacts(ctx, account)
+	return callService(ctx, account, "people contacts", runtimeServices(ctx).PeopleContacts)
 }
 
 func peopleDirectoryService(ctx context.Context, account string) (*people.Service, error) {
-	runtime, err := runtimeWithService(ctx, "people directory")
-	if err != nil || runtime.Services.PeopleDirectory == nil {
-		return nil, serviceError(err, "people directory")
-	}
-	return runtime.Services.PeopleDirectory(ctx, account)
+	return callService(ctx, account, "people directory", runtimeServices(ctx).PeopleDirectory)
 }
 
 func peopleOtherContactsService(ctx context.Context, account string) (*people.Service, error) {
-	runtime, err := runtimeWithService(ctx, "people other contacts")
-	if err != nil || runtime.Services.PeopleOther == nil {
-		return nil, serviceError(err, "people other contacts")
-	}
-	return runtime.Services.PeopleOther(ctx, account)
+	return callService(ctx, account, "people other contacts", runtimeServices(ctx).PeopleOther)
 }
 
 func sheetsService(ctx context.Context, account string) (*sheets.Service, error) {
-	runtime, err := runtimeWithService(ctx, "sheets")
-	if err != nil || runtime.Services.Sheets == nil {
-		return nil, serviceError(err, "sheets")
-	}
-	return runtime.Services.Sheets(ctx, account)
+	return callService(ctx, account, "sheets", runtimeServices(ctx).Sheets)
 }
 
 func sheetsHTTPClient(ctx context.Context, account string) (*http.Client, error) {
-	runtime, err := runtimeWithService(ctx, "sheets HTTP")
-	if err != nil || runtime.Services.SheetsHTTP == nil {
-		return nil, serviceError(err, "sheets HTTP")
-	}
-	return runtime.Services.SheetsHTTP(ctx, account)
+	return callService(ctx, account, "sheets HTTP", runtimeServices(ctx).SheetsHTTP)
 }
 
 func connectedSheetsService(ctx context.Context, account string) (*sheets.Service, error) {
-	runtime, err := runtimeWithService(ctx, "Connected Sheets")
-	if err != nil {
-		return nil, serviceError(err, "Connected Sheets")
+	services := runtimeServices(ctx)
+	factory := services.ConnectedSheets
+	if factory == nil {
+		// Older embedders inject only the regular Sheets reader.
+		factory = services.Sheets
 	}
-	if runtime.Services.ConnectedSheets != nil {
-		return runtime.Services.ConnectedSheets(ctx, account)
-	}
-	// Tests and embedders predating the dedicated factory can inject the regular
-	// Sheets client. Production-managed runtimes always install ConnectedSheets.
-	if runtime.Services.Sheets != nil {
-		return runtime.Services.Sheets(ctx, account)
-	}
-	return nil, serviceError(nil, "Connected Sheets")
+	return callService(ctx, account, "Connected Sheets", factory)
 }
 
 func connectedSheetsWriterService(ctx context.Context, account string) (*sheets.Service, error) {
 	if googleapi.ReadOnly(ctx) {
 		return nil, fmt.Errorf("%w: Connected Sheets mutations are disabled", googleapi.ErrReadOnly)
 	}
-	runtime, err := runtimeWithService(ctx, "Connected Sheets writer")
-	if err != nil || runtime.Services.ConnectedSheetsWriter == nil {
-		return nil, serviceError(err, "Connected Sheets writer")
-	}
-	return runtime.Services.ConnectedSheetsWriter(ctx, account)
+	return callService(ctx, account, "Connected Sheets writer", runtimeServices(ctx).ConnectedSheetsWriter)
 }
 
 func sitesDriveService(ctx context.Context, account string) (*drive.Service, error) {
-	runtime, err := runtimeWithService(ctx, "sites drive")
-	if err != nil || runtime.Services.SitesDrive == nil {
-		return nil, serviceError(err, "sites drive")
-	}
-	return runtime.Services.SitesDrive(ctx, account)
+	return callService(ctx, account, "sites drive", runtimeServices(ctx).SitesDrive)
 }
 
 func tasksService(ctx context.Context, account string) (*tasks.Service, error) {
-	runtime, err := runtimeWithService(ctx, "tasks")
-	if err != nil || runtime.Services.Tasks == nil {
-		return nil, serviceError(err, "tasks")
-	}
-	return runtime.Services.Tasks(ctx, account)
+	return callService(ctx, account, "tasks", runtimeServices(ctx).Tasks)
 }
 
 func slidesService(ctx context.Context, account string) (*slides.Service, error) {
-	runtime, err := runtimeWithService(ctx, "slides")
-	if err != nil || runtime.Services.Slides == nil {
-		return nil, serviceError(err, "slides")
-	}
-	return runtime.Services.Slides(ctx, account)
+	return callService(ctx, account, "slides", runtimeServices(ctx).Slides)
 }
 
 func publicImageAspect(ctx context.Context, imageURL string) (float64, error) {
-	runtime, err := runtimeWithService(ctx, "public image metadata")
-	if err != nil || runtime.Services.PublicImageAspect == nil {
-		return 0, serviceError(err, "public image metadata")
-	}
-	return runtime.Services.PublicImageAspect(ctx, imageURL)
+	return callService(ctx, imageURL, "public image metadata", runtimeServices(ctx).PublicImageAspect)
 }
 
 func zoomMeetingClient(ctx context.Context, alias string) (app.ZoomMeetingClient, error) {
@@ -566,32 +327,21 @@ func zoomMeetingClient(ctx context.Context, alias string) (app.ZoomMeetingClient
 		return nil, fmt.Errorf("%w: Zoom meeting mutations are disabled", googleapi.ErrReadOnly)
 	}
 
-	runtime, err := runtimeWithService(ctx, "zoom")
-	if err != nil || runtime.Services.Zoom == nil {
-		return nil, serviceError(err, "zoom")
-	}
-	return runtime.Services.Zoom(ctx, alias)
+	return callService(ctx, alias, "zoom", runtimeServices(ctx).Zoom)
 }
 
 func driveDownloadRequest(ctx context.Context, svc *drive.Service, fileID string) (*http.Response, error) {
-	runtime, err := runtimeWithService(ctx, "drive download")
-	if err != nil || runtime.Services.DriveDownload == nil {
-		return nil, serviceError(err, "drive download")
+	download := runtimeServices(ctx).DriveDownload
+	if download == nil {
+		return nil, missingService("drive download")
 	}
-	return runtime.Services.DriveDownload(ctx, svc, fileID)
+	return download(ctx, svc, fileID)
 }
 
 func driveExportRequest(ctx context.Context, svc *drive.Service, fileID, mimeType string) (*http.Response, error) {
-	runtime, err := runtimeWithService(ctx, "drive export")
-	if err != nil || runtime.Services.DriveExport == nil {
-		return nil, serviceError(err, "drive export")
+	export := runtimeServices(ctx).DriveExport
+	if export == nil {
+		return nil, missingService("drive export")
 	}
-	return runtime.Services.DriveExport(ctx, svc, fileID, mimeType)
-}
-
-func serviceError(err error, name string) error {
-	if err != nil {
-		return err
-	}
-	return fmt.Errorf("%w: %s", errRuntimeServiceRequired, name)
+	return export(ctx, svc, fileID, mimeType)
 }

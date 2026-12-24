@@ -260,12 +260,7 @@ func (c *SlidesCreateFromMarkdownCmd) Run(ctx context.Context, flags *RootFlags)
 		})
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	slidesSvc, err := slidesService(ctx, account)
+	account, slidesSvc, err := requireGoogleService(ctx, flags, slidesService)
 	if err != nil {
 		return err
 	}

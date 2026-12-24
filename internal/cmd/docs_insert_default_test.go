@@ -72,10 +72,9 @@ func TestDocsInsertCmd_ExplicitIndexSkipsGet(t *testing.T) {
 func TestDocsInsertCmd_ExplicitIndexBelowOneRejected(t *testing.T) {
 	t.Parallel()
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)

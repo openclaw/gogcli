@@ -15,7 +15,7 @@ func TestDocsTablePinHeaderZeroIsSerializedForAllTables(t *testing.T) {
 		docsTableOpsTestElement(40, "Second", 3),
 	)
 	var got map[string]any
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		switch {
 		case r.Method == http.MethodGet:
@@ -29,7 +29,6 @@ func TestDocsTablePinHeaderZeroIsSerializedForAllTables(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})
-	defer cleanup()
 
 	cmd := &DocsTablePinHeaderCmd{}
 	err := runKong(t, cmd, []string{"doc1", "--table", "*", "--rows", "0"}, newDocsTableOpsTestContext(t, docSvc), &RootFlags{Account: "a@b.com"})
@@ -68,7 +67,7 @@ func TestDocsTablePinHeaderZeroIsSerializedForAllTables(t *testing.T) {
 func TestDocsTablePinHeaderRejectsTooManyRows(t *testing.T) {
 	doc := docsTableOpsTestDocument(docsTableOpsTestElement(5, "Header", 2))
 	postCount := 0
-	docSvc, cleanup := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		if r.Method == http.MethodGet {
 			_ = json.NewEncoder(w).Encode(doc)
@@ -79,7 +78,6 @@ func TestDocsTablePinHeaderRejectsTooManyRows(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})
-	defer cleanup()
 
 	cmd := &DocsTablePinHeaderCmd{}
 	err := runKong(t, cmd, []string{"doc1", "--rows", "3"}, newDocsTableOpsTestContext(t, docSvc), &RootFlags{Account: "a@b.com"})

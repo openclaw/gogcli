@@ -260,13 +260,13 @@ func TestSheetsDataSourceUpdateRejectsInvalidInputsBeforeAuth(t *testing.T) {
 		{name: "no changes", args: []string{"connected1", "ds"}, want: "nothing to update"},
 		{name: "ambiguous project", args: []string{"connected1", "ds", "--project", "payer", "--query", "q"}, want: "use --billing-project"},
 		{name: "ambiguous project equals", args: []string{"connected1", "ds", "--project=payer", "--query", "q"}, want: "use --billing-project"},
-		{name: "empty billing", args: []string{"connected1", "ds", "--billing-project", " "}, want: "--billing-project cannot be empty"},
-		{name: "empty query", args: []string{"connected1", "ds", "--query", " "}, want: "--query cannot be empty"},
+		{name: "empty billing", args: []string{"connected1", "ds", "--billing-project", " "}, want: "empty --billing-project"},
+		{name: "empty query", args: []string{"connected1", "ds", "--query", " "}, want: "empty --query"},
 		{name: "query and table", args: []string{"connected1", "ds", "--query", "q", "--table", "t"}, want: "mutually exclusive"},
-		{name: "empty query and table", args: []string{"connected1", "ds", "--query", "", "--dataset", "d"}, want: "mutually exclusive"},
-		{name: "empty table project", args: []string{"connected1", "ds", "--table-project", " "}, want: "--table-project cannot be empty"},
-		{name: "empty dataset", args: []string{"connected1", "ds", "--dataset", " "}, want: "--dataset cannot be empty"},
-		{name: "empty table", args: []string{"connected1", "ds", "--table", " "}, want: "--table cannot be empty"},
+		{name: "empty query and table", args: []string{"connected1", "ds", "--query", "", "--dataset", "d"}, want: "empty --query"},
+		{name: "empty table project", args: []string{"connected1", "ds", "--table-project", " "}, want: "empty --table-project"},
+		{name: "empty dataset", args: []string{"connected1", "ds", "--dataset", " "}, want: "empty --dataset"},
+		{name: "empty table", args: []string{"connected1", "ds", "--table", " "}, want: "empty --table"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			args := append([]string{"--json", "sheets", "datasource", "update"}, test.args...)

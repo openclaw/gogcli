@@ -349,6 +349,39 @@ func TestGmailGetCmd_JSON_ResultsOnlyPreservesCompleteAttachmentResult(t *testin
 	}
 }
 
+func TestGmailGetCmd_MessageFormatting(t *testing.T) {
+	const body = "one\x07two\n\tthree"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"id": "m1",
+			"payload": map[string]any{
+				"mimeType": "text/plain",
+				"headers":  []map[string]string{{"name": "Subject", "value": "team\u0085news"}},
+				"body":     map[string]string{"data": base64.RawURLEncoding.EncodeToString([]byte(body))},
+			},
+		})
+	}))
+	defer srv.Close()
+
+	svc := newGmailServiceFromServer(t, srv)
+	for _, tc := range []struct{ flag, want string }{
+		{"--plain", "one two\n\tthree"},
+		{"--sanitize-content", "one two three"},
+	} {
+		result := executeWithGmailTestService(t, []string{"--account", "user@example.com", "gmail", "get", "m1", tc.flag}, svc)
+		if result.err != nil || !strings.Contains(result.stdout, "subject\tteam news") || !strings.Contains(result.stdout, tc.want) {
+			t.Fatalf("%s: %q, %v", tc.flag, result.stdout, result.err)
+		}
+	}
+
+	result := executeWithGmailTestService(t, []string{"--account", "user@example.com", "gmail", "get", "m1", "--json"}, svc)
+	var output struct{ Body string }
+	if result.err != nil || json.Unmarshal([]byte(result.stdout), &output) != nil || output.Body != body {
+		t.Fatalf("message JSON: %q, %v", result.stdout, result.err)
+	}
+}
+
 func TestGmailGetCmd_Text_Full_WithAttachments(t *testing.T) {
 	srv := httptest.NewServer(gmailGetAttachmentHandler("Test", "hello"))
 	defer srv.Close()
@@ -401,7 +434,7 @@ func TestGmailGetCmd_Text_Metadata_WithAttachments(t *testing.T) {
 }
 
 func TestGmailGetCmd_RawAcceptsPaddedBase64URL(t *testing.T) {
-	rawMessage := "Subject: padded\r\nContent-Type: multipart/mixed\r\n\r\nbody!"
+	rawMessage := "Subject: padded\r\nContent-Type: multipart/mixed\r\n\r\nbod\xff\x07"
 	encoded := base64.URLEncoding.EncodeToString([]byte(rawMessage))
 	if !strings.HasSuffix(encoded, "=") {
 		t.Fatal("test fixture must include base64 padding")

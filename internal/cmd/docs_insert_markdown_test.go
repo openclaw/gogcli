@@ -20,7 +20,7 @@ func TestDocsInsertCmd_MarkdownAtIndex(t *testing.T) {
 	var batchRequests [][]*docs.Request
 	var getCalls int
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			getCalls++
@@ -37,8 +37,7 @@ func TestDocsInsertCmd_MarkdownAtIndex(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)
@@ -110,10 +109,9 @@ func TestDocsInsertCmd_MarkdownAtAnchorUsesRevisionControl(t *testing.T) {
 func TestDocsInsertCmd_MarkdownRejectsBatch(t *testing.T) {
 	t.Parallel()
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
-	}))
-	defer cleanup()
+	})
 
 	flags := &RootFlags{Account: "a@b.com"}
 	ctx := withDocsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), docSvc)

@@ -13,7 +13,6 @@ import (
 	"testing"
 
 	"google.golang.org/api/gmail/v1"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/tracking"
@@ -40,14 +39,7 @@ func TestSendGmailBatches_WithTracking(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	svc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := newGmailServiceFromServer(t, srv)
 
 	cfg := &tracking.Config{
 		Enabled:     true,
@@ -250,21 +242,14 @@ func TestReplyHeaders_Message(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	svc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := newGmailServiceFromServer(t, srv)
 
-	inReplyTo, references, threadID, err := replyHeaders(context.Background(), svc, "m1")
+	info, err := fetchReplyInfo(t.Context(), svc, "m1", "", false, "")
 	if err != nil {
-		t.Fatalf("replyHeaders: %v", err)
+		t.Fatal(err)
 	}
-	if inReplyTo != "<m1>" || references == "" || threadID != "t1" {
-		t.Fatalf("unexpected reply headers: %q %q %q", inReplyTo, references, threadID)
+	if info.InReplyTo != "<m1>" || info.References == "" || info.ThreadID != "t1" {
+		t.Fatalf("unexpected reply headers: %q %q %q", info.InReplyTo, info.References, info.ThreadID)
 	}
 }
 

@@ -330,6 +330,8 @@ func TestBackupInitNoPushUsesLocalRepoWithoutDefaultRemote(t *testing.T) {
 }
 
 func TestBackupInitNoPushPreservesConfiguredRemote(t *testing.T) {
+	t.Setenv("GIT_ALLOW_PROTOCOL", "file")
+
 	for _, tc := range []struct {
 		name   string
 		remote string
@@ -593,5 +595,16 @@ func TestBackupExportReportsManifestCountsForSemanticCollisions(t *testing.T) {
 		if !strings.Contains(stdout.String(), want) {
 			t.Fatalf("export output missing %q:\n%s", want, stdout.String())
 		}
+	}
+}
+
+func TestBackupInitDefaultsToLocalOnly(t *testing.T) {
+	dir := t.TempDir()
+	result := executeWithTestRuntime(t, []string{"--home", filepath.Join(dir, "home"), "backup", "init", "--repo", filepath.Join(dir, "repo"), "--identity", filepath.Join(dir, "age.key")}, nil)
+	if result.err != nil {
+		t.Fatalf("init: %v; %s", result.err, result.stderr)
+	}
+	if !strings.Contains(result.stderr, "committing locally only") {
+		t.Fatalf("missing local-only explanation: %s", result.stderr)
 	}
 }

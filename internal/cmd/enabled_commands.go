@@ -80,13 +80,35 @@ func commandPath(command string) []string {
 }
 
 func commandPathMatches(rules map[string]bool, path []string) bool {
+	return matchCommandRules(rules, path, false)
+}
+
+func commandPathMatchesExact(rules map[string]bool, path []string) bool {
+	return matchCommandRules(rules, path, true)
+}
+
+func matchCommandRules(rules map[string]bool, path []string, exact bool) bool {
 	if rules["*"] || rules["all"] {
 		return true
 	}
-	for i := range path {
-		if rules[strings.Join(path[:i+1], ".")] {
-			return true
+
+	matches := func(parts []string) bool {
+		if exact {
+			return rules[strings.Join(parts, ".")]
 		}
+		for i := range parts {
+			if rules[strings.Join(parts[:i+1], ".")] {
+				return true
+			}
+		}
+		return false
+	}
+
+	if matches(path) {
+		return true
+	}
+	if alias := gmailSettingsAlias(path); alias != nil {
+		return matches(alias)
 	}
 	if len(path) == 2 {
 		for _, alias := range commandPathAliases(strings.Join(path, ".")) {
@@ -98,25 +120,26 @@ func commandPathMatches(rules map[string]bool, path []string) bool {
 	return false
 }
 
-func commandPathMatchesExact(rules map[string]bool, path []string) bool {
-	if rules["*"] || rules["all"] {
-		return true
+func gmailSettingsAlias(path []string) []string {
+	if len(path) < 2 || path[0] != "gmail" {
+		return nil
 	}
-
-	joined := strings.Join(path, ".")
-	if rules[joined] {
-		return true
-	}
-
-	if len(path) == 2 {
-		for _, alias := range commandPathAliases(joined) {
-			if rules[alias] {
-				return true
-			}
+	rest := path[1:]
+	if rest[0] == "settings" {
+		if len(rest) == 1 {
+			return nil
 		}
+		rest = rest[1:]
 	}
-
-	return false
+	switch rest[0] {
+	case "watch", "autoforward", "delegates", "filters", "forwarding", "sendas", "vacation":
+		if path[1] == "settings" {
+			return append([]string{"gmail"}, rest...)
+		}
+		return append([]string{"gmail", "settings"}, rest...)
+	default:
+		return nil
+	}
 }
 
 func commandPathAliases(path string) []string {

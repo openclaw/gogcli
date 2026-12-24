@@ -25,7 +25,7 @@ type docsNamedRangeRecorder struct {
 func setupDocsNamedRangeTestService(t *testing.T, doc *docs.Document, rec *docsNamedRangeRecorder) *docs.Service {
 	t.Helper()
 
-	docSvc, cleanup := newDocsServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/documents/"):
 			rec.includeTabs = append(rec.includeTabs, r.URL.Query().Get("includeTabsContent"))
@@ -56,8 +56,7 @@ func setupDocsNamedRangeTestService(t *testing.T, doc *docs.Document, rec *docsN
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	t.Cleanup(cleanup)
+	})
 	return docSvc
 }
 

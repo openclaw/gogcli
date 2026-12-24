@@ -27,7 +27,11 @@ func buildCalendarUpdatePatch(input calendarUpdateInput, fields calendarUpdateFi
 		changed = true
 	}
 
-	if applyUpdateAttendees(input, fields, patch) {
+	attendeesChanged, err := applyUpdateAttendees(input, fields, patch)
+	if err != nil {
+		return nil, false, err
+	}
+	if attendeesChanged {
 		changed = true
 	}
 	if applyUpdateAttachments(input, fields, patch) {
@@ -93,6 +97,9 @@ func applyUpdateTextFields(input calendarUpdateInput, fields calendarUpdateField
 	changed := false
 	if fields.Summary {
 		patch.Summary = strings.TrimSpace(input.Summary)
+		if patch.Summary == "" {
+			patch.ForceSendFields = appendForceSendField(patch.ForceSendFields, "Summary")
+		}
 		changed = true
 	}
 	if fields.Description {
@@ -104,6 +111,9 @@ func applyUpdateTextFields(input calendarUpdateInput, fields calendarUpdateField
 	}
 	if fields.Location {
 		patch.Location = strings.TrimSpace(input.Location)
+		if patch.Location == "" {
+			patch.ForceSendFields = appendForceSendField(patch.ForceSendFields, "Location")
+		}
 		changed = true
 	}
 	if input.ResolvedPlace != nil {
@@ -145,7 +155,7 @@ func applyUpdateTimeFields(input calendarUpdateInput, fields calendarUpdateField
 		if err != nil {
 			return false, err
 		}
-		patch.Start, err = buildEventDateTimeWithTimezone(input.From, allDay, input.StartTimezone, "--start-timezone")
+		patch.Start, err = buildUpdateEventDateTime(input.From, allDay, input.StartTimezone, "--start-timezone")
 		if err != nil {
 			return false, err
 		}
@@ -156,7 +166,7 @@ func applyUpdateTimeFields(input calendarUpdateInput, fields calendarUpdateField
 		if err != nil {
 			return false, err
 		}
-		patch.End, err = buildEventDateTimeWithTimezone(input.To, allDay, input.EndTimezone, "--end-timezone")
+		patch.End, err = buildUpdateEventDateTime(input.To, allDay, input.EndTimezone, "--end-timezone")
 		if err != nil {
 			return false, err
 		}
@@ -165,12 +175,33 @@ func applyUpdateTimeFields(input calendarUpdateInput, fields calendarUpdateField
 	return changed, nil
 }
 
-func applyUpdateAttendees(input calendarUpdateInput, fields calendarUpdateFields, patch *calendar.Event) bool {
+func buildUpdateEventDateTime(value string, allDay bool, timezone, flagName string) (*calendar.EventDateTime, error) {
+	dt, err := buildEventDateTimeWithTimezone(value, allDay, timezone, flagName)
+	if err != nil {
+		return nil, err
+	}
+
+	if allDay {
+		dt.NullFields = []string{"DateTime", "TimeZone"}
+	} else {
+		dt.NullFields = []string{"Date"}
+	}
+	return dt, nil
+}
+
+func applyUpdateAttendees(input calendarUpdateInput, fields calendarUpdateFields, patch *calendar.Event) (bool, error) {
 	if !fields.Attendees {
-		return false
+		return false, nil
 	}
 	patch.Attendees = buildAttendees(input.Attendees)
-	return true
+	if len(patch.Attendees) == 0 {
+		if strings.TrimSpace(input.Attendees) != "" {
+			return false, usage("--attendees must contain an email address; use an empty value to clear attendees")
+		}
+		patch.Attendees = []*calendar.EventAttendee{}
+		patch.ForceSendFields = appendForceSendField(patch.ForceSendFields, "Attendees")
+	}
+	return true, nil
 }
 
 func applyUpdateAttachments(input calendarUpdateInput, fields calendarUpdateFields, patch *calendar.Event) bool {
@@ -249,9 +280,11 @@ func cloneEventDateTime(in *calendar.EventDateTime) *calendar.EventDateTime {
 		return nil
 	}
 	return &calendar.EventDateTime{
-		Date:     in.Date,
-		DateTime: in.DateTime,
-		TimeZone: in.TimeZone,
+		Date:            in.Date,
+		DateTime:        in.DateTime,
+		TimeZone:        in.TimeZone,
+		ForceSendFields: append([]string(nil), in.ForceSendFields...),
+		NullFields:      append([]string(nil), in.NullFields...),
 	}
 }
 

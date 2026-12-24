@@ -13,7 +13,7 @@ import (
 
 	"golang.org/x/oauth2"
 	"google.golang.org/api/gmail/v1"
-	"google.golang.org/api/option"
+	"google.golang.org/api/idtoken"
 
 	"github.com/openclaw/gogcli/internal/gmailwatch"
 )
@@ -24,13 +24,13 @@ func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) {
 	return f(r)
 }
 
-func TestGmailWatchServer_SendHook_TransportError(t *testing.T) {
+func TestGmailWatchServer_Delivery_TransportError(t *testing.T) {
 	setWatchTestConfigHome(t)
 
-	store := newGmailWatchTestStore(t, "a@b.com")
-	_ = store.Update(func(s *gmailWatchState) error { s.Account = "a@b.com"; return nil })
+	store := newWatchStoreWithHistory(t)
 
 	server := &gmailWatchServer{
+		newService: fixedGoogleTestService(newGmailWatchPushTestService(t)),
 		cfg: gmailWatchServeConfig{
 			Account: "a@b.com",
 			HookURL: "https://example.com/hook",
@@ -45,7 +45,7 @@ func TestGmailWatchServer_SendHook_TransportError(t *testing.T) {
 		warnf: func(string, ...any) {},
 	}
 
-	err := server.sendHook(context.Background(), &gmailHookPayload{Source: "gmail", Account: "a@b.com", HistoryID: "1"})
+	_, err := server.watchProcessor().Process(t.Context(), gmailwatch.Notification{HistoryID: "200"})
 	if err == nil || !strings.Contains(err.Error(), "dial failed") {
 		t.Fatalf("expected transport error, got: %v", err)
 	}
@@ -166,7 +166,7 @@ func TestGmailWatchServer_ServeHTTP_NoHook_Accepted(t *testing.T) {
 			HistoryMax:  10,
 		},
 		store:      store,
-		newService: func(context.Context, string) (*gmail.Service, error) { return gsvc, nil },
+		newService: fixedGoogleTestService(gsvc),
 		hookClient: http.DefaultClient,
 		logf:       func(string, ...any) {},
 		warnf:      func(string, ...any) {},
@@ -210,7 +210,7 @@ func TestGmailWatchServer_ServeHTTP_HookSuccess(t *testing.T) {
 			HistoryMax:  10,
 		},
 		store:      store,
-		newService: func(context.Context, string) (*gmail.Service, error) { return gsvc, nil },
+		newService: fixedGoogleTestService(gsvc),
 		hookClient: hookSrv.Client(),
 		logf:       func(string, ...any) {},
 		warnf:      func(string, ...any) {},
@@ -240,7 +240,7 @@ func TestGmailWatchServer_HandlePush_NewServiceError(t *testing.T) {
 		warnf: func(string, ...any) {},
 	}
 
-	if _, err := server.handlePush(context.Background(), gmailPushPayload{HistoryID: "200"}); err == nil {
+	if _, err := server.watchProcessor().Handle(context.Background(), gmailwatch.Notification{HistoryID: "200"}); err == nil {
 		t.Fatalf("expected error")
 	}
 }
@@ -248,7 +248,7 @@ func TestGmailWatchServer_HandlePush_NewServiceError(t *testing.T) {
 func TestGmailWatchServer_HandlePush_HistoryError(t *testing.T) {
 	store := newMemoryGmailWatchTestStore(gmailWatchState{HistoryID: "100"})
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	gsvc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/gmail/v1/users/me/history") {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
@@ -258,27 +258,18 @@ func TestGmailWatchServer_HandlePush_HistoryError(t *testing.T) {
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer srv.Close()
-
-	gsvc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer cleanup()
 
 	server := &gmailWatchServer{
 		cfg:        gmailWatchServeConfig{Account: "a@b.com", HistoryMax: 10},
 		store:      store,
-		newService: func(context.Context, string) (*gmail.Service, error) { return gsvc, nil },
+		newService: fixedGoogleTestService(gsvc),
 		logf:       func(string, ...any) {},
 		warnf:      func(string, ...any) {},
 	}
 
-	if _, err := server.handlePush(context.Background(), gmailPushPayload{HistoryID: "200"}); err == nil {
+	if _, err := server.watchProcessor().Handle(context.Background(), gmailwatch.Notification{HistoryID: "200"}); err == nil {
 		t.Fatalf("expected history error")
 	}
 }
@@ -291,7 +282,7 @@ func TestGmailWatchServer_HandlePush_StaleHistory(t *testing.T) {
 		warnf: func(string, ...any) {},
 	}
 
-	if _, err := server.handlePush(context.Background(), gmailPushPayload{HistoryID: "99"}); !errors.Is(err, errNoNewMessages) {
+	if _, err := server.watchProcessor().Handle(context.Background(), gmailwatch.Notification{HistoryID: "99"}); !errors.Is(err, errNoNewMessages) {
 		t.Fatalf("expected no new messages, got %v", err)
 	}
 }
@@ -299,7 +290,7 @@ func TestGmailWatchServer_HandlePush_StaleHistory(t *testing.T) {
 func TestGmailWatchServer_HandlePush_FetchMessagesError(t *testing.T) {
 	store := newMemoryGmailWatchTestStore(gmailWatchState{HistoryID: "100"})
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	gsvc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/gmail/v1/users/me/history"):
 			w.Header().Set("Content-Type", "application/json")
@@ -316,27 +307,18 @@ func TestGmailWatchServer_HandlePush_FetchMessagesError(t *testing.T) {
 		default:
 			http.NotFound(w, r)
 		}
-	}))
-	defer srv.Close()
-
-	gsvc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer cleanup()
 
 	server := &gmailWatchServer{
 		cfg:        gmailWatchServeConfig{Account: "a@b.com", HistoryMax: 10},
 		store:      store,
-		newService: func(context.Context, string) (*gmail.Service, error) { return gsvc, nil },
+		newService: fixedGoogleTestService(gsvc),
 		logf:       func(string, ...any) {},
 		warnf:      func(string, ...any) {},
 	}
 
-	if _, err := server.handlePush(context.Background(), gmailPushPayload{HistoryID: "200"}); err == nil {
+	if _, err := server.watchProcessor().Handle(context.Background(), gmailwatch.Notification{HistoryID: "200"}); err == nil {
 		t.Fatalf("expected fetch error")
 	}
 }
@@ -344,7 +326,7 @@ func TestGmailWatchServer_HandlePush_FetchMessagesError(t *testing.T) {
 func TestGmailWatchServer_HandlePush_UpdateError(t *testing.T) {
 	store := newMemoryGmailWatchTestStore(gmailWatchState{HistoryID: "100"})
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	gsvc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/gmail/v1/users/me/history"):
 			w.Header().Set("Content-Type", "application/json")
@@ -366,27 +348,18 @@ func TestGmailWatchServer_HandlePush_UpdateError(t *testing.T) {
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer srv.Close()
-
-	gsvc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer cleanup()
 
 	server := &gmailWatchServer{
 		cfg:        gmailWatchServeConfig{Account: "a@b.com", HistoryMax: 10},
 		store:      store,
-		newService: func(context.Context, string) (*gmail.Service, error) { return gsvc, nil },
+		newService: fixedGoogleTestService(gsvc),
 		logf:       func(string, ...any) {},
 		warnf:      func(string, ...any) {},
 	}
 
-	got, err := server.handlePush(context.Background(), gmailPushPayload{HistoryID: "200"})
+	got, err := server.watchProcessor().Handle(context.Background(), gmailwatch.Notification{HistoryID: "200"})
 	if err != nil {
 		t.Fatalf("handlePush: %v", err)
 	}
@@ -398,7 +371,7 @@ func TestGmailWatchServer_HandlePush_UpdateError(t *testing.T) {
 func TestGmailWatchServer_HandlePush_UpdateError_InvalidHistoryID(t *testing.T) {
 	store := newMemoryGmailWatchTestStore(gmailWatchState{HistoryID: "100"})
 
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	gsvc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/gmail/v1/users/me/history") {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -408,27 +381,18 @@ func TestGmailWatchServer_HandlePush_UpdateError_InvalidHistoryID(t *testing.T) 
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer srv.Close()
-
-	gsvc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer cleanup()
 
 	server := &gmailWatchServer{
 		cfg:        gmailWatchServeConfig{Account: "a@b.com", HistoryMax: 10},
 		store:      store,
-		newService: func(context.Context, string) (*gmail.Service, error) { return gsvc, nil },
+		newService: fixedGoogleTestService(gsvc),
 		logf:       func(string, ...any) {},
 		warnf:      func(string, ...any) {},
 	}
 
-	got, err := server.handlePush(context.Background(), gmailPushPayload{HistoryID: "bad"})
+	got, err := server.watchProcessor().Handle(context.Background(), gmailwatch.Notification{HistoryID: "bad"})
 	if err != nil {
 		t.Fatalf("handlePush: %v", err)
 	}
@@ -438,7 +402,7 @@ func TestGmailWatchServer_HandlePush_UpdateError_InvalidHistoryID(t *testing.T) 
 }
 
 func TestGmailWatchServer_ResyncHistory_ListError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	gsvc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/gmail/v1/users/me/messages") {
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(http.StatusInternalServerError)
@@ -448,17 +412,8 @@ func TestGmailWatchServer_ResyncHistory_ListError(t *testing.T) {
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer srv.Close()
-
-	gsvc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer cleanup()
 
 	cfg := gmailWatchServeConfig{ResyncMax: 10}
 
@@ -468,7 +423,7 @@ func TestGmailWatchServer_ResyncHistory_ListError(t *testing.T) {
 }
 
 func TestGmailWatchServer_ResyncHistory_FetchMessagesError(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	gsvc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/gmail/v1/users/me/messages/m1") && r.Method == http.MethodGet:
 			w.WriteHeader(http.StatusInternalServerError)
@@ -481,17 +436,8 @@ func TestGmailWatchServer_ResyncHistory_FetchMessagesError(t *testing.T) {
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer srv.Close()
-
-	gsvc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer cleanup()
 
 	cfg := gmailWatchServeConfig{ResyncMax: 10}
 
@@ -506,7 +452,7 @@ func TestGmailWatchServer_ResyncHistory_FetchMessagesError(t *testing.T) {
 }
 
 func TestGmailWatchServer_ResyncHistory_UpdateError_InvalidHistoryID(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	gsvc, cleanup := newGmailServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/gmail/v1/users/me/messages") && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -524,17 +470,8 @@ func TestGmailWatchServer_ResyncHistory_UpdateError_InvalidHistoryID(t *testing.
 			return
 		}
 		http.NotFound(w, r)
-	}))
-	defer srv.Close()
-
-	gsvc, err := gmail.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer cleanup()
 
 	cfg := gmailWatchServeConfig{Account: "a@b.com", ResyncMax: 10}
 
@@ -560,10 +497,25 @@ func TestParsePubSubPush_ReadError(t *testing.T) {
 	}
 }
 
-func TestGmailWatchServer_OIDCAudience_Explicit(t *testing.T) {
-	s := &gmailWatchServer{cfg: gmailWatchServeConfig{OIDCAudience: "https://example.com/hook"}}
-	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "http://ignored/hook", nil)
-	if got := gmailwatch.Audience(r, s.cfg.OIDCAudience); got != "https://example.com/hook" {
-		t.Fatalf("unexpected audience: %q", got)
+func TestMatchesPushIdentity(t *testing.T) {
+	const email = "push@example.com"
+	const issuer = "https://accounts.google.com"
+	for _, tc := range []struct {
+		issuer, email string
+		verified      any
+		want          bool
+	}{
+		{issuer, email, true, true},
+		{"accounts.google.com", "Push@example.com", true, true},
+		{issuer, "other@example.com", true, false},
+		{issuer, email, false, false},
+		{issuer, email, nil, false},
+		{issuer, "", true, false},
+		{"example.com", email, true, false},
+	} {
+		payload := &idtoken.Payload{Issuer: tc.issuer, Claims: map[string]any{"email": tc.email, "email_verified": tc.verified}}
+		if got := matchesPushIdentity(payload, email); got != tc.want {
+			t.Errorf("identity %+v: got %t", tc, got)
+		}
 	}
 }

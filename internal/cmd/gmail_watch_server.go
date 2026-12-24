@@ -3,7 +3,6 @@ package cmd
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,6 +14,7 @@ import (
 	"google.golang.org/api/idtoken"
 
 	"github.com/openclaw/gogcli/internal/gmailwatch"
+	gogapi "github.com/openclaw/gogcli/internal/googleapi"
 )
 
 var errNoNewMessages = gmailwatch.ErrNoNewMessages
@@ -75,15 +75,6 @@ func (s *gmailWatchServer) authorize(r *http.Request) bool {
 	return authorizer.Authorize(r)
 }
 
-func (s *gmailWatchServer) sendHook(ctx context.Context, payload *gmailHookPayload) error {
-	delivery := s.deliverHook(ctx, payload)
-	if delivery.Record {
-		_ = s.store.RecordDelivery(delivery.Status, delivery.Note, s.currentTime())
-	}
-
-	return delivery.Err
-}
-
 func (s *gmailWatchServer) deliverHook(ctx context.Context, payload *gmailHookPayload) gmailwatch.DeliveryResult {
 	sender := gmailwatch.HookSender{
 		URL:    s.cfg.HookURL,
@@ -102,14 +93,19 @@ func verifyOIDCToken(ctx context.Context, validator *idtoken.Validator, token, a
 	if err != nil {
 		return false, err
 	}
-	if expectedEmail == "" {
-		return true, nil
-	}
-	email, _ := payload.Claims["email"].(string)
-	if !strings.EqualFold(email, expectedEmail) {
-		return false, fmt.Errorf("oidc email mismatch: %s", email)
+	if !matchesPushIdentity(payload, expectedEmail) {
+		return false, errors.New("unexpected OIDC identity")
 	}
 	return true, nil
+}
+
+func matchesPushIdentity(payload *idtoken.Payload, expectedEmail string) bool {
+	if payload.Issuer != "https://accounts.google.com" && payload.Issuer != "accounts.google.com" {
+		return false
+	}
+	email, _ := payload.Claims["email"].(string)
+	verified, _ := payload.Claims["email_verified"].(bool)
+	return verified && email != "" && strings.EqualFold(email, expectedEmail)
 }
 
 func (s *gmailWatchServer) currentTime() time.Time {
@@ -169,13 +165,28 @@ func isTerminalGmailAuthError(err error) bool {
 
 func gmailWatchRateLimitUntil(err error, now time.Time) (time.Time, bool) {
 	var gerr *googleapi.Error
-	if !errors.As(err, &gerr) || gerr.Code != http.StatusTooManyRequests {
+	if !errors.As(err, &gerr) || !isGmailRateLimitError(gerr) {
 		return time.Time{}, false
 	}
 	if until, ok := parseRetryAfterUntil(gerr.Header.Get("Retry-After"), now); ok {
 		return until, true
 	}
 	return now.Add(time.Minute), true
+}
+
+func isGmailRateLimitError(gerr *googleapi.Error) bool {
+	if gerr.Code == http.StatusTooManyRequests {
+		return true
+	}
+	if gerr.Code != http.StatusForbidden {
+		return false
+	}
+	for _, item := range gerr.Errors {
+		if gogapi.IsRateLimitReason(item.Reason) {
+			return true
+		}
+	}
+	return false
 }
 
 func parseRetryAfterUntil(raw string, now time.Time) (time.Time, bool) {

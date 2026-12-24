@@ -194,6 +194,8 @@ func TestCalendarDeleteCmd_ScopeFuture(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"id":         "ev",
 				"recurrence": []string{"RRULE:FREQ=DAILY"},
+				"etag":       "series-etag",
+				"start":      map[string]string{"dateTime": "2025-01-01T10:00:00Z"},
 			})
 			return
 		case r.Method == http.MethodGet && strings.HasPrefix(path, "/calendars/cal@example.com/events/ev/instances"):
@@ -210,7 +212,7 @@ func TestCalendarDeleteCmd_ScopeFuture(t *testing.T) {
 			})
 			return
 		case r.Method == http.MethodDelete && path == "/calendars/cal@example.com/events/ev_2":
-			w.WriteHeader(http.StatusNoContent)
+			t.Error("must not delete a single instance before truncating the series")
 			return
 		case r.Method == http.MethodPatch && path == "/calendars/cal@example.com/events/ev":
 			var body calendar.Event
@@ -296,6 +298,8 @@ func TestCalendarDeleteCmd_ScopeFuture_InstanceEventID(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{
 				"id":         "ev_master",
 				"recurrence": []string{"RRULE:FREQ=DAILY"},
+				"etag":       "series-etag",
+				"start":      map[string]string{"dateTime": "2025-01-01T10:00:00Z"},
 			})
 			return
 		case r.Method == http.MethodGet && strings.HasPrefix(path, "/calendars/cal@example.com/events/ev_master/instances"):
@@ -312,7 +316,7 @@ func TestCalendarDeleteCmd_ScopeFuture_InstanceEventID(t *testing.T) {
 			})
 			return
 		case r.Method == http.MethodDelete && path == "/calendars/cal@example.com/events/ev_2":
-			w.WriteHeader(http.StatusNoContent)
+			t.Error("must not delete a single instance before truncating the series")
 			return
 		case r.Method == http.MethodPatch && path == "/calendars/cal@example.com/events/ev_master":
 			var body calendar.Event

@@ -27,7 +27,7 @@ func (c *GmailDelegatesListCmd) Run(ctx context.Context, flags *RootFlags) error
 	if err != nil {
 		return err
 	}
-	delegates := normalizeGmailSettingsItems(resp.Delegates)
+	delegates := nonNilSlice(resp.Delegates)
 	rows := make([]gmailEmailStatusRow, 0, len(delegates))
 	for _, d := range delegates {
 		if d == nil {

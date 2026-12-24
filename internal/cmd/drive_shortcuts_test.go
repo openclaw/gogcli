@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -12,7 +11,6 @@ import (
 	"testing"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 )
@@ -49,14 +47,7 @@ func TestDriveShortcutCreateCmd_DefaultNameAndJSON(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	var out bytes.Buffer
 	ctx := withDriveTestService(newCmdRuntimeJSONOutputContext(t, &out, io.Discard), svc)
@@ -111,14 +102,7 @@ func TestDriveShortcutCreateCmd_ExplicitNameSkipsTargetLookup(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	var stdout bytes.Buffer
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, &stdout, io.Discard), svc)
@@ -189,14 +173,7 @@ func TestDriveGetCmd_ShortcutDetails(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	var stdout bytes.Buffer
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, &stdout, io.Discard), svc)
@@ -242,14 +219,7 @@ func TestDriveMoveCmd_ReplacesAllLegacyParents(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	svc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	svc := driveServiceFromServer(t, srv)
 
 	ctx := withDriveTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 	if err := (&DriveMoveCmd{FileID: "file1", Parent: "new-parent"}).Run(ctx, &RootFlags{Account: "a@example.com"}); err != nil {

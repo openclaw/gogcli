@@ -145,7 +145,7 @@ func TestGmailDraftsRawDryRunIsOfflineAndContentSafe(t *testing.T) {
 	path := writeRawDraftFixture(t, testRawDraftEML)
 	for _, operation := range []string{"create", "update"} {
 		t.Run(operation, func(t *testing.T) {
-			args := append(rawDraftArgs(operation, path), "--dry-run", "--json", "--readonly", "--gmail-no-send", "--thread-id", "thread-1")
+			args := append(rawDraftArgs(operation, path), "--dry-run", "--json", "--readonly", "--gmail-no-send", "--thread-id", "thread-1", "--attach=")
 			result := executeWithTestRuntime(t, args, &app.Runtime{Services: app.Services{
 				Gmail: func(context.Context, string) (*gmail.Service, error) {
 					t.Fatal("dry-run must not authenticate")
@@ -206,6 +206,7 @@ func TestGmailDraftsRawRejectsComposeFlags(t *testing.T) {
 		{"--reply-all"},
 		{"--quote"},
 		{"--auto-from-addressed-alias"},
+		{"--html-from-text"},
 	}
 	for _, operation := range []string{"create", "update"} {
 		cases := append([][]string(nil), common...)
@@ -217,8 +218,12 @@ func TestGmailDraftsRawRejectsComposeFlags(t *testing.T) {
 				// Neither the missing raw file nor compose stdin should be read.
 				args := append(rawDraftArgs(operation, "does-not-exist.eml"), "--dry-run")
 				result := executeWithTestRuntime(t, append(args, flags...), &app.Runtime{})
-				if result.err == nil || !strings.Contains(result.err.Error(), "cannot be combined") {
-					t.Fatalf("conflict: %v", result.err)
+				want := "cannot be combined"
+				if strings.HasSuffix(flags[0], "=") && !(operation == "update" && flags[0] == "--to=") {
+					want = "empty " + strings.TrimSuffix(flags[0], "=")
+				}
+				if ExitCode(result.err) != 2 || !strings.Contains(result.err.Error(), want) {
+					t.Fatalf("want %s, got %v", want, result.err)
 				}
 			})
 		}
@@ -244,7 +249,7 @@ func TestGmailDraftsRawInvalidBeforeAuth(t *testing.T) {
 		}
 		t.Run(operation+"/empty flag", func(t *testing.T) {
 			result := executeWithTestRuntime(t, rawDraftArgs(operation, ""), &app.Runtime{})
-			if result.err == nil || !strings.Contains(result.err.Error(), "--raw-file requires") {
+			if result.err == nil || !strings.Contains(result.err.Error(), "empty --raw-file") {
 				t.Fatalf("empty flag: %v", result.err)
 			}
 		})

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -135,6 +136,18 @@ func Reauth(ctx context.Context, opts ReauthOptions) (secrets.Token, error) {
 		}
 	}
 
+	// Google can require passkey enrollment before granting the Ads scope, which
+	// blocks the whole consent screen. Replay it only when this request needs Ads.
+	droppedAds := false
+	if opts.StoredToken != nil && !requestsAds(opts.Scopes, opts.Services) {
+		reauthScopes, droppedAds = withoutAdsScopes(reauthScopes)
+		reauthServices = slices.DeleteFunc(slices.Clone(reauthServices), isAdsService)
+
+		if len(reauthScopes) == 0 {
+			reauthScopes = opts.Scopes
+		}
+	}
+
 	// Convert service strings to Service types.
 	services := make([]Service, 0, len(reauthServices))
 	for _, s := range reauthServices {
@@ -156,12 +169,14 @@ func Reauth(ctx context.Context, opts ReauthOptions) (secrets.Token, error) {
 
 	fmt.Fprintln(stderr, "Re-authorizing…")
 
-	// A grant narrowed to read-only (limited Gmail, or Photos without append) must
-	// not ask Google to include previously granted scopes, or wider access returns.
-	narrowed := opts.StoredToken != nil &&
-		(hasLimitedGmailGrant(opts.StoredToken.Scopes) || hasLimitedPhotosGrant(opts.StoredToken.Scopes))
+	if droppedAds {
+		fmt.Fprintf(stderr, "Skipping the Google Ads scope because Google may require a passkey for it; run `gog auth add %s --services user,ads --force-consent` if you need Ads access.\n", opts.Email)
+	}
+
+	narrowed := droppedAds || (opts.StoredToken != nil && hasLimitedGrant(opts.StoredToken.Scopes))
 
 	authorizeOpts := AuthorizeOptions{
+		LoginHint:                   opts.Email,
 		Services:                    services,
 		Scopes:                      reauthScopes,
 		ForceConsent:                true, // Ensure Google returns a new refresh token
@@ -231,15 +246,46 @@ func hasLimitedPhotosGrant(scopes []string) bool {
 	return readonly
 }
 
+func hasLimitedGrant(scopes []string) bool {
+	if hasLimitedGmailGrant(scopes) || hasLimitedPhotosGrant(scopes) {
+		return true
+	}
+
+	for _, service := range serviceOrder {
+		if service == ServiceGmail || containsScopes(scopes, serviceInfoByService[service].scopes) {
+			continue
+		}
+
+		for _, mode := range []ScopeOptions{{Readonly: true}, {DriveScope: DriveScopeFile}, {DriveScope: DriveScopeReadonly}} {
+			selected, err := scopesForServiceWithOptions(service, mode)
+			if err == nil && containsScopes(scopes, selected) {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func containsScopes(granted, required []string) bool {
+	for _, scope := range required {
+		if !slices.Contains(granted, scope) {
+			return false
+		}
+	}
+
+	return len(required) != 0
+}
+
 func hasLimitedGmailGrant(scopes []string) bool {
 	const gmailPrefix = "https://www.googleapis.com/auth/gmail."
 	limited := false
 
 	for _, scope := range scopes {
 		switch scope {
-		case gmailPrefix + "send", gmailPrefix + "readonly":
+		case gmailPrefix + "send", gmailPrefix + "readonly", gmailModifyScope:
 			limited = true
-		case "https://mail.google.com/", gmailPrefix + "modify", gmailPrefix + "compose":
+		case "https://mail.google.com/":
 			return false
 		default:
 			if strings.HasPrefix(scope, gmailPrefix+"settings.") {
@@ -249,6 +295,33 @@ func hasLimitedGmailGrant(scopes []string) bool {
 	}
 
 	return limited
+}
+
+func isAdsService(service string) bool {
+	return strings.EqualFold(strings.TrimSpace(service), string(ServiceAds))
+}
+
+func requestsAds(scopes []string, services []string) bool {
+	if slices.ContainsFunc(services, isAdsService) {
+		return true
+	}
+
+	for _, scope := range serviceInfoByService[ServiceAds].scopes {
+		if slices.Contains(scopes, scope) {
+			return true
+		}
+	}
+
+	return false
+}
+
+func withoutAdsScopes(scopes []string) ([]string, bool) {
+	adsScopes := serviceInfoByService[ServiceAds].scopes
+	kept := slices.DeleteFunc(slices.Clone(scopes), func(scope string) bool {
+		return slices.Contains(adsScopes, scope)
+	})
+
+	return kept, len(kept) != len(scopes)
 }
 
 // servicesFromScopes attempts to derive the service list from a set of

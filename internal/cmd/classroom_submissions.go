@@ -32,7 +32,6 @@ type ClassroomSubmissionsListCmd struct {
 }
 
 func (c *ClassroomSubmissionsListCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	courseID := strings.TrimSpace(c.CourseID)
 	courseworkID := strings.TrimSpace(c.CourseworkID)
 	if courseID == "" {
@@ -91,36 +90,7 @@ func (c *ClassroomSubmissionsListCmd) Run(ctx context.Context, flags *RootFlags)
 	if err != nil {
 		return err
 	}
-	submissions = nonNilClassroomItems(submissions)
-
-	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"submissions":   submissions,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(submissions) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
-	}
-
-	if len(submissions) == 0 {
-		u.Err().Println("No submissions")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(
-		ctx,
-		stdoutWriter(ctx),
-		compactClassroomRows(submissions),
-		classroomSubmissionColumns(),
-	); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeClassroomPagedList(ctx, "submissions", submissions, nextPageToken, "No submissions", c.FailEmpty, false, classroomSubmissionColumns())
 }
 
 type ClassroomSubmissionsGetCmd struct {

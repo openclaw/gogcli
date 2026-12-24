@@ -53,11 +53,7 @@ func (c *GmailImportCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return fmt.Errorf("%w: Gmail message import is disabled", googleapi.ErrReadOnly)
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := gmailService(ctx, account)
+	_, svc, err := requireGmailService(ctx, flags)
 	if err != nil {
 		return err
 	}
@@ -74,7 +70,7 @@ func (c *GmailImportCmd) Run(ctx context.Context, flags *RootFlags) error {
 	call := svc.Users.Messages.Import("me", &gmail.Message{LabelIds: labelIDs}).
 		InternalDateSource(c.InternalDateSource).
 		Media(bytes.NewReader(raw), gapi.ContentType("message/rfc822")).
-		Context(ctx)
+		Context(googleapi.WithoutServerErrorRetries(ctx))
 	if c.NeverMarkSpam {
 		call = call.NeverMarkSpam(true)
 	}

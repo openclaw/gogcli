@@ -28,6 +28,7 @@ gog docs (doc) <command> [flags]
 - [gog docs delete-tab](gog-docs-delete-tab.md) - Delete a tab from a Google Doc
 - [gog docs edit](gog-docs-edit.md) - Find and replace text in a Google Doc
 - [gog docs export](gog-docs-export.md) - Export a Google Doc (pdf|docx|txt|md|html)
+- [gog docs fetch](gog-docs-fetch.md) - Fetch a list of Docs into resumable, private JSON snapshots (all tabs)
 - [gog docs find-range](gog-docs-find-range.md) - Find text and print Docs API UTF-16 index ranges
 - [gog docs find-replace](gog-docs-find-replace.md) - Find and replace text. Supports plain text or markdown with images; use --first for a single occurrence.
 - [gog docs footer](gog-docs-footer.md) - List, create, or delete document footers
@@ -38,6 +39,7 @@ gog docs (doc) <command> [flags]
 - [gog docs info](gog-docs-info.md) - Get Google Doc metadata
 - [gog docs insert](gog-docs-insert.md) - Insert text at a specific position
 - [gog docs insert-date-chip](gog-docs-insert-date-chip.md) - Insert a native date smart chip
+- [gog docs insert-dropdown](gog-docs-insert-dropdown.md) - Insert a native dropdown smart chip from an existing dropdown definition
 - [gog docs insert-file-chip](gog-docs-insert-file-chip.md) - Insert a native Drive file smart chip
 - [gog docs insert-footnote](gog-docs-insert-footnote.md) - Insert and populate a footnote
 - [gog docs insert-horizontal-rule](gog-docs-insert-horizontal-rule.md) - Insert a paragraph-border horizontal rule
@@ -46,6 +48,7 @@ gog docs (doc) <command> [flags]
 - [gog docs insert-person](gog-docs-insert-person.md) - Insert a native person smart chip
 - [gog docs insert-section-break](gog-docs-insert-section-break.md) - Insert a continuous or next-page section break
 - [gog docs insert-table](gog-docs-insert-table.md) - Insert a native table at a specific position (or end-of-doc with --at-end), optionally populated via --values-json
+- [gog docs list-dropdowns](gog-docs-list-dropdowns.md) - List dropdown definitions and their options
 - [gog docs list-tabs](gog-docs-list-tabs.md) - List all tabs in a Google Doc
 - [gog docs named-range](gog-docs-named-range.md) - Manage named ranges
 - [gog docs page-layout](gog-docs-page-layout.md) - Set page layout (pageless|pages) on an existing Google Doc
@@ -56,7 +59,8 @@ gog docs (doc) <command> [flags]
 - [gog docs section-columns](gog-docs-section-columns.md) - Set the column count for a document section
 - [gog docs sed](gog-docs-sed.md) - Regex find/replace (sed-style: s/pattern/replacement/g)
 - [gog docs structure](gog-docs-structure.md) - Show document structure with numbered paragraphs
-- [gog docs suggestions](gog-docs-suggestions.md) - List pending text suggestions
+- [gog docs suggestions](gog-docs-suggestions.md) - List and propose pending text suggestions
+- [gog docs sync](gog-docs-sync.md) - Synchronize a Markdown manifest with explicitly managed document tabs
 - [gog docs table-column](gog-docs-table-column.md) - Insert or delete native table columns
 - [gog docs table-column-width](gog-docs-table-column-width.md) - Set or reset native table column widths
 - [gog docs table-merge](gog-docs-table-merge.md) - Merge a native table cell range

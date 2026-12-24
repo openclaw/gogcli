@@ -7,6 +7,7 @@ import (
 
 	"google.golang.org/api/gmail/v1"
 
+	"github.com/openclaw/gogcli/internal/errfmt"
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
 )
@@ -51,11 +52,7 @@ func gmailArchiveThreads(ctx context.Context, flags *RootFlags, rawIDs []string,
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := gmailService(ctx, account)
+	_, svc, err := requireGmailService(ctx, flags)
 	if err != nil {
 		return err
 	}
@@ -73,10 +70,10 @@ func gmailArchiveThreads(ctx context.Context, flags *RootFlags, rawIDs []string,
 			RemoveLabelIds: []string{"INBOX"},
 		}).Context(ctx).Do()
 		if err != nil {
-			results = append(results, archiveResult{ThreadID: threadID, Error: err.Error()})
+			results = append(results, archiveResult{ThreadID: threadID, Error: errfmt.FormatDiagnostic(err)})
 			failed++
 			if !outfmt.IsJSON(ctx) {
-				u.Err().Errorf("%s: %s", threadID, err.Error())
+				u.Err().Errorf("%s: %s", threadID, errfmt.FormatDiagnostic(err))
 			}
 			continue
 		}
@@ -174,12 +171,7 @@ func gmailBulkLabelOp(ctx context.Context, flags *RootFlags, messageIDs []string
 		return err
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := gmailService(ctx, account)
+	_, svc, err := requireGmailService(ctx, flags)
 	if err != nil {
 		return err
 	}
@@ -213,30 +205,10 @@ func gmailBulkLabelOp(ctx context.Context, flags *RootFlags, messageIDs []string
 	addIDs := resolveLabelIDs(addLabels, idMap)
 	removeIDs := resolveLabelIDs(removeLabels, idMap)
 
-	// Batch modify in chunks of 1000 (API limit)
-	total := 0
-	for i := 0; i < len(ids); i += 1000 {
-		end := i + 1000
-		if end > len(ids) {
-			end = len(ids)
-		}
-		chunk := ids[i:end]
-
-		req := &gmail.BatchModifyMessagesRequest{
-			Ids: chunk,
-		}
-		if len(addIDs) > 0 {
-			req.AddLabelIds = addIDs
-		}
-		if len(removeIDs) > 0 {
-			req.RemoveLabelIds = removeIDs
-		}
-
-		if err := svc.Users.Messages.BatchModify("me", req).Do(); err != nil {
-			return fmt.Errorf("batch modify failed at offset %d: %w", i, err)
-		}
-		total += len(chunk)
+	if err := batchModifyInChunks(ctx, svc, ids, addIDs, removeIDs); err != nil {
+		return err
 	}
+	total := len(ids)
 
 	if outfmt.IsJSON(ctx) {
 		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{

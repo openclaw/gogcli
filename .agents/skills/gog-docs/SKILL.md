@@ -1,6 +1,6 @@
 ---
 name: gog-docs
-description: "Google Docs operations through gog."
+description: "Google Docs through gog. Use for Google Docs text, formatting, tabs, comments, and document exports."
 ---
 
 # Google Docs
@@ -40,6 +40,7 @@ gog --readonly --account user@example.com docs cat DOCUMENT_ID --json --wrap-unt
 | `delete-tab` | Delete a tab from a Google Doc |
 | `edit` | Find and replace text in a Google Doc |
 | `export` | Export a Google Doc (pdf\|docx\|txt\|md\|html) |
+| `fetch` | Fetch a list of Docs into resumable, private JSON snapshots (all tabs) |
 | `find-range` | Find text and print Docs API UTF-16 index ranges |
 | `find-replace` | Find and replace text. Supports plain text or markdown with images; use --first for a single occurrence. |
 | `footer` | List, create, or delete document footers |
@@ -50,6 +51,7 @@ gog --readonly --account user@example.com docs cat DOCUMENT_ID --json --wrap-unt
 | `info` | Get Google Doc metadata |
 | `insert` | Insert text at a specific position |
 | `insert-date-chip` | Insert a native date smart chip |
+| `insert-dropdown` | Insert a native dropdown smart chip from an existing dropdown definition |
 | `insert-file-chip` | Insert a native Drive file smart chip |
 | `insert-footnote` | Insert and populate a footnote |
 | `insert-horizontal-rule` | Insert a paragraph-border horizontal rule |
@@ -58,6 +60,7 @@ gog --readonly --account user@example.com docs cat DOCUMENT_ID --json --wrap-unt
 | `insert-person` | Insert a native person smart chip |
 | `insert-section-break` | Insert a continuous or next-page section break |
 | `insert-table` | Insert a native table at a specific position (or end-of-doc with --at-end), optionally populated via --values-json |
+| `list-dropdowns` | List dropdown definitions and their options |
 | `list-tabs` | List all tabs in a Google Doc |
 | `named-range` | Manage named ranges |
 | `page-layout` | Set page layout (pageless\|pages) on an existing Google Doc |
@@ -68,7 +71,8 @@ gog --readonly --account user@example.com docs cat DOCUMENT_ID --json --wrap-unt
 | `section-columns` | Set the column count for a document section |
 | `sed` | Regex find/replace (sed-style: s/pattern/replacement/g) |
 | `structure` | Show document structure with numbered paragraphs |
-| `suggestions` | List pending text suggestions |
+| `suggestions` | List and propose pending text suggestions |
+| `sync` | Synchronize a Markdown manifest with explicitly managed document tabs |
 | `table-column` | Insert or delete native table columns |
 | `table-column-width` | Set or reset native table column widths |
 | `table-merge` | Merge a native table cell range |

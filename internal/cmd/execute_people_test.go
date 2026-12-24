@@ -5,18 +5,16 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
-	"google.golang.org/api/option"
 	"google.golang.org/api/people/v1"
 )
 
 var errUnexpectedPeopleServiceCall = errors.New("unexpected people directory service call")
 
 func TestExecute_PeopleGet_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/123") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -30,17 +28,8 @@ func TestExecute_PeopleGet_Text(t *testing.T) {
 			}},
 			"photos": []map[string]any{{"url": "https://example.com/ada.jpg"}},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleDirectoryTestService(t, []string{"--account", "a@b.com", "people", "get", "123"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -51,7 +40,7 @@ func TestExecute_PeopleGet_Text(t *testing.T) {
 }
 
 func TestExecute_PeopleGet_JSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/123") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -61,17 +50,8 @@ func TestExecute_PeopleGet_JSON(t *testing.T) {
 			"resourceName": "people/123",
 			"names":        []map[string]any{{"displayName": "Ada"}},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleDirectoryTestService(t, []string{"--json", "--account", "a@b.com", "people", "get", "people/123"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -91,7 +71,7 @@ func TestExecute_PeopleGet_JSON(t *testing.T) {
 }
 
 func TestExecute_PeopleGet_Me_UsesContacts(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/me") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -101,17 +81,8 @@ func TestExecute_PeopleGet_Me_UsesContacts(t *testing.T) {
 			"resourceName": "people/me",
 			"names":        []map[string]any{{"displayName": "Ada"}},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleTestServices(t, []string{"--account", "a@b.com", "people", "get", "me"}, peopleTestServices{
 		Contacts: fixedPeopleTestService(svc),
 		Directory: func(context.Context, string) (*people.Service, error) {
@@ -128,7 +99,7 @@ func TestExecute_PeopleGet_Me_UsesContacts(t *testing.T) {
 }
 
 func TestExecute_PeopleSearch_JSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "people:searchDirectoryPeople") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -144,17 +115,8 @@ func TestExecute_PeopleSearch_JSON(t *testing.T) {
 			}},
 			"nextPageToken": "npt",
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleDirectoryTestService(t, []string{"--json", "--account", "a@b.com", "people", "search", "Ada"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -199,7 +161,7 @@ func TestExecute_PeopleSearchInvalidMaxFailsBeforeService(t *testing.T) {
 }
 
 func TestExecute_PeopleSearch_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "people:searchDirectoryPeople") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -215,17 +177,8 @@ func TestExecute_PeopleSearch_Text(t *testing.T) {
 			}},
 			"nextPageToken": "npt",
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleDirectoryTestService(t, []string{"--account", "a@b.com", "people", "search", "Ada"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -239,7 +192,7 @@ func TestExecute_PeopleSearch_Text(t *testing.T) {
 }
 
 func TestExecute_PeopleRelations_JSON(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/123") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -255,17 +208,8 @@ func TestExecute_PeopleRelations_JSON(t *testing.T) {
 				"person": "people/789",
 			}},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleDirectoryTestService(t, []string{"--json", "--account", "a@b.com", "people", "relations", "123", "--type", "manager"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -290,7 +234,7 @@ func TestExecute_PeopleRelations_JSON(t *testing.T) {
 }
 
 func TestExecute_PeopleRelations_JSON_EmptyArray(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/123") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -299,17 +243,8 @@ func TestExecute_PeopleRelations_JSON_EmptyArray(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"resourceName": "people/123",
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleDirectoryTestService(t, []string{"--json", "--account", "a@b.com", "people", "relations", "123"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)
@@ -330,7 +265,7 @@ func TestExecute_PeopleRelations_JSON_EmptyArray(t *testing.T) {
 }
 
 func TestExecute_PeopleRelations_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !(strings.Contains(r.URL.Path, "/people/123") && r.Method == http.MethodGet) {
 			http.NotFound(w, r)
 			return
@@ -346,17 +281,8 @@ func TestExecute_PeopleRelations_Text(t *testing.T) {
 				"person": "people/789",
 			}},
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 	result := executeWithPeopleDirectoryTestService(t, []string{"--account", "a@b.com", "people", "relations", "people/123"}, svc)
 	if result.err != nil {
 		t.Fatalf("Execute: %v", result.err)

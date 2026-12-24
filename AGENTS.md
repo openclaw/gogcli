@@ -11,8 +11,8 @@
 
 - `make` / `make build`: build `bin/gog`.
 - `make tools`: install pinned dev tools into `.tools/`.
-- `make fmt` / `make lint` / `make test` / `make ci`: format, lint, test, full local gate.
-- Run from source: `make gog -- …` builds and runs in one step.
+- `make fmt` formats Go code. `make ci` checks formatting, lint, dead code, tests, Docker toolchain pins, docs and generated skills. It excludes the tracking worker.
+- `make gog -- --help` builds and runs the CLI from source.
 - Tracking worker: `pnpm -C internal/tracking/worker install --frozen-lockfile`, then `make worker-ci`.
 - Remote checks: after `crabbox warmup --keep --timing-json`, hydrate this repository with `crabbox actions hydrate --id <id> --github-runner`; its workflow uses Actions cache semantics that the local adapter does not support. Run `crabbox run --id <id> --timing-json --shell -- "make ci"`, reuse the lease across checks, and stop it when finished with `crabbox stop <id>`.
 - Hooks: `lefthook install` enables pre-commit/pre-push checks.
@@ -32,10 +32,12 @@
 
 ## Commit & Pull Request Guidelines
 
-- Create commits with `committer "<msg>" <file...>`; avoid manual staging.
+- Stage only the files you changed (`git add <file...>`, never `git add -A`) and commit with `git commit`.
 - Follow Conventional Commits + action-oriented subjects (e.g. `feat(cli): add --verbose to send`).
 - Group related changes; avoid bundling unrelated refactors.
 - PRs should summarize scope, note testing performed, and mention any user-facing changes or new flags.
+- Mention changes to output, account routing, or permissions in PRs.
+- Distinguish local fixtures from checks against a real Google account; do not imply live verification from mocked responses. Keep private mail, calendar, and document contents out of evidence.
 - PR review flow: when given a PR link, review via `gh pr view` / `gh pr diff` and do not change branches.
 - Maintain `CHANGELOG.md`: add user-visible changes to `Unreleased` as fixes and features land, with PR/issue references and contributor thanks. Finalize that section at release; do not put later work under an already published version. The release-time-only changelog exception for `openclaw/openclaw` does not apply to this repository.
 
@@ -50,3 +52,21 @@
 
 - Never commit OAuth client credential JSON files or tokens.
 - Prefer OS keychain backends; use `GOG_KEYRING_BACKEND=file` + `GOG_KEYRING_PASSWORD` only for headless environments.
+
+## Source comments
+
+Write first-party source without explanatory comments. Use clear names and control
+flow. Cover important invariants with tests.
+
+When removing source comments, preserve legal notices, shebangs, required type
+tags, compiler and tooling directives, and comments with a verified external
+consumer. Preserve documentation, runtime strings, docstrings and fixtures.
+Leave generated and vendored code intact. Remove trailing whitespace and redundant
+blank lines left by the removed comments.
+
+Keep the `//go:build integration` constraint that selects the live integration
+tests. [Integration tests](internal/integration/integration_test.go)
+
+## Shared Maintainer Skills
+
+Before Crabbox work, read [shared skill installation](.agents/skills/AGENTS.md).

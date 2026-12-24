@@ -1,16 +1,13 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/calendar/v3"
 	"google.golang.org/api/cloudidentity/v1"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/app"
 )
@@ -18,18 +15,13 @@ import (
 func executeCalendarTeamTest(t *testing.T, args []string, calSvc *calendar.Service, cloudSvc *cloudidentity.Service) executeTestResult {
 	t.Helper()
 	return executeWithTestRuntime(t, args, &app.Runtime{Services: app.Services{
-		Calendar: func(context.Context, string) (*calendar.Service, error) {
-			return calSvc, nil
-		},
-		CloudIdentity: func(context.Context, string) (*cloudidentity.Service, error) {
-			return cloudSvc, nil
-		},
+		Calendar:      fixedGoogleTestService(calSvc),
+		CloudIdentity: fixedGoogleTestService(cloudSvc),
 	}})
 }
 
 func TestExecute_CalendarTeam_JSON(t *testing.T) {
-	// Mock Cloud Identity server
-	cloudSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	cloudSvc := newCloudIdentityTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "groups:lookup"):
 			w.Header().Set("Content-Type", "application/json")
@@ -54,19 +46,8 @@ func TestExecute_CalendarTeam_JSON(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer cloudSrv.Close()
 
-	cloudSvc, err := cloudidentity.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(cloudSrv.Client()),
-		option.WithEndpoint(cloudSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService (cloud): %v", err)
-	}
-
-	// Mock Calendar server
-	calSrv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	calSvc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/calendars/alice@example.com/events"):
 			w.Header().Set("Content-Type", "application/json")
@@ -102,16 +83,7 @@ func TestExecute_CalendarTeam_JSON(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	})))
-	defer calSrv.Close()
-
-	calSvc, err := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(calSrv.Client()),
-		option.WithEndpoint(calSrv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService (cal): %v", err)
-	}
+	defer closeCalendar()
 
 	result := executeCalendarTeamTest(t, []string{
 		"--json",
@@ -183,8 +155,7 @@ func TestExecute_CalendarTeam_WrapsGroupPermissionError(t *testing.T) {
 }
 
 func TestExecute_CalendarTeam_FreeBusy(t *testing.T) {
-	// Mock Cloud Identity server
-	cloudSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	cloudSvc := newCloudIdentityTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "groups:lookup"):
 			w.Header().Set("Content-Type", "application/json")
@@ -200,15 +171,7 @@ func TestExecute_CalendarTeam_FreeBusy(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer cloudSrv.Close()
-
-	cloudSvc, _ := cloudidentity.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(cloudSrv.Client()),
-		option.WithEndpoint(cloudSrv.URL+"/"),
-	)
-	// Mock Calendar server
-	calSrv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	calSvc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "freeBusy") {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -224,13 +187,7 @@ func TestExecute_CalendarTeam_FreeBusy(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer calSrv.Close()
-
-	calSvc, _ := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(calSrv.Client()),
-		option.WithEndpoint(calSrv.URL+"/"),
-	)
+	defer closeCalendar()
 	result := executeCalendarTeamTest(t, []string{
 		"--json",
 		"--account", "a@b.com",
@@ -266,8 +223,7 @@ func TestExecute_CalendarTeam_FreeBusy(t *testing.T) {
 }
 
 func TestExecute_CalendarTeam_Text(t *testing.T) {
-	// Mock Cloud Identity server
-	cloudSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	cloudSvc := newCloudIdentityTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "groups:lookup"):
 			w.Header().Set("Content-Type", "application/json")
@@ -283,15 +239,7 @@ func TestExecute_CalendarTeam_Text(t *testing.T) {
 			http.NotFound(w, r)
 		}
 	}))
-	defer cloudSrv.Close()
-
-	cloudSvc, _ := cloudidentity.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(cloudSrv.Client()),
-		option.WithEndpoint(cloudSrv.URL+"/"),
-	)
-	// Mock Calendar server
-	calSrv := httptest.NewServer(withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	calSvc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.Path, "/calendars/alice@example.com/events") {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -308,13 +256,7 @@ func TestExecute_CalendarTeam_Text(t *testing.T) {
 		}
 		http.NotFound(w, r)
 	})))
-	defer calSrv.Close()
-
-	calSvc, _ := calendar.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(calSrv.Client()),
-		option.WithEndpoint(calSrv.URL+"/"),
-	)
+	defer closeCalendar()
 	result := executeCalendarTeamTest(t, []string{
 		"--account", "a@b.com",
 		"calendar", "team", "eng@example.com",

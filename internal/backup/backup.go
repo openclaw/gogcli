@@ -225,46 +225,20 @@ func PushCheckpoint(ctx context.Context, snapshot Snapshot, checkpoint Checkpoin
 }
 
 func Verify(ctx context.Context, opts Options) (Result, error) {
-	cfg, err := ResolveOptions(opts)
-	if err != nil {
-		return Result{}, err
-	}
-	if err := prepareReadRepo(ctx, cfg, opts.SkipPull); err != nil {
-		return Result{}, err
-	}
-	manifest, err := readManifest(cfg.Repo)
-	if err != nil {
-		return Result{}, err
-	}
-	if manifest.Format != formatVersion {
-		return Result{}, fmt.Errorf("unsupported backup format %d", manifest.Format)
-	}
 	counts := map[string]int{}
-	for _, shard := range manifest.Shards {
-		select {
-		case <-ctx.Done():
-			return Result{}, ctx.Err()
-		default:
-		}
-		plaintext, err := decryptShardFile(cfg, shard)
-		if err != nil {
-			return Result{}, err
-		}
-		if got := sha256Hex(plaintext); got != shard.SHA256 {
-			return Result{}, fmt.Errorf("backup shard hash mismatch for %s", shard.Path)
-		}
-		rows := countJSONLLines(plaintext)
-		if rows != shard.Rows {
-			return Result{}, fmt.Errorf("backup shard row count mismatch for %s: got %d, want %d", shard.Path, rows, shard.Rows)
-		}
+	manifest, repo, err := WalkSnapshot(ctx, opts, func(_ Manifest, _ string, shard PlainShard) error {
 		key := shard.Service
 		if strings.TrimSpace(shard.Kind) != "" {
 			key += "." + shard.Kind
 		}
-		counts[key] += rows
+		counts[key] += shard.Rows
+		return nil
+	})
+	if err != nil {
+		return Result{}, err
 	}
 	fillMissingCounts(counts, manifest.Counts)
-	return Result{Repo: cfg.Repo, Changed: false, Encrypted: manifest.Encrypted, Shards: len(manifest.Shards), Counts: counts}, nil
+	return Result{Repo: repo, Encrypted: manifest.Encrypted, Shards: len(manifest.Shards), Counts: counts}, nil
 }
 
 func Status(ctx context.Context, opts Options) (Manifest, string, error) {
@@ -322,10 +296,6 @@ func ExistingShard(entry ShardEntry, recipients []string) PlainShard {
 	}
 }
 
-func ReadCheckpointManifest(repo, rel string) (CheckpointManifest, error) {
-	return readCheckpointManifest(repo, rel)
-}
-
 func writeCheckpoint(ctx context.Context, cfg Config, snapshot Snapshot, checkpoint Checkpoint) (CheckpointManifest, error) {
 	checkpoint.Service = safePathPart(checkpoint.Service)
 	checkpoint.Account = safePathPart(checkpoint.Account)
@@ -342,7 +312,7 @@ func writeCheckpoint(ctx context.Context, cfg Config, snapshot Snapshot, checkpo
 	if err := rejectSymlinkPath(cfg.Repo, manifestPath); err != nil {
 		return CheckpointManifest{}, err
 	}
-	old, err := readCheckpointManifest(cfg.Repo, manifestRel)
+	old, err := ReadCheckpointManifest(cfg.Repo, manifestRel)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return CheckpointManifest{}, fmt.Errorf("read existing checkpoint manifest: %w", err)
 	}
@@ -671,7 +641,7 @@ func encodeJSONL(rows any) ([]byte, int, error) {
 }
 
 func DecodeJSONL[T any](plaintext []byte, out *[]T) error {
-	for _, line := range jsonlLines(plaintext) {
+	for line := range bytes.Lines(plaintext) {
 		line = bytes.TrimSpace(line)
 		if len(line) == 0 {
 			continue
@@ -687,16 +657,12 @@ func DecodeJSONL[T any](plaintext []byte, out *[]T) error {
 
 func countJSONLLines(plaintext []byte) int {
 	count := 0
-	for _, line := range jsonlLines(plaintext) {
+	for line := range bytes.Lines(plaintext) {
 		if len(bytes.TrimSpace(line)) > 0 {
 			count++
 		}
 	}
 	return count
-}
-
-func jsonlLines(plaintext []byte) [][]byte {
-	return bytes.Split(plaintext, []byte{'\n'})
 }
 
 func readManifest(repo string) (Manifest, error) {
@@ -711,7 +677,7 @@ func readManifest(repo string) (Manifest, error) {
 	return manifest, nil
 }
 
-func readCheckpointManifest(repo, rel string) (CheckpointManifest, error) {
+func ReadCheckpointManifest(repo, rel string) (CheckpointManifest, error) {
 	full, err := resolveCheckpointManifestPath(repo, rel)
 	if err != nil {
 		return CheckpointManifest{}, err

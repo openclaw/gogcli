@@ -15,8 +15,6 @@ func TestCompletionCmd(t *testing.T) {
 		"powershell": "Register-ArgumentCompleter",
 	}
 	for shell, marker := range cases {
-		shell := shell
-		marker := marker
 		t.Run(shell, func(t *testing.T) {
 			var output bytes.Buffer
 			cmd := &CompletionCmd{Shell: shell}

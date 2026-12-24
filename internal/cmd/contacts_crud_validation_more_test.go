@@ -39,7 +39,7 @@ func TestContactsValidationErrors(t *testing.T) {
 	if err := (&ContactsCreateCmd{}).Run(ctx, flags); err == nil {
 		t.Fatalf("expected create missing given")
 	}
-	if err := (&ContactsCreateCmd{Given: "Ada", Email: "nope"}).Run(ctx, &RootFlags{Account: "a@b.com", DryRun: true}); err == nil || !strings.Contains(err.Error(), "invalid --email") {
+	if err := (&ContactsCreateCmd{Given: "Ada", Email: []string{"nope"}}).Run(ctx, &RootFlags{Account: "a@b.com", DryRun: true}); err == nil || !strings.Contains(err.Error(), "invalid --email") {
 		t.Fatalf("expected create invalid email, got %v", err)
 	}
 

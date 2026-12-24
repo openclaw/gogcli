@@ -68,6 +68,18 @@ func invalidGrantError() error {
 }
 
 func TestRetryTransportAutoReauthOnInvalidGrant(t *testing.T) {
+	testAutoReauthOnInvalidGrant(t, context.Background())
+}
+
+// The send-once marker skips only the 5xx replay; re-auth after invalid_grant
+// happens before the request reaches Google, so it must still run.
+func TestRetryTransportAutoReauthOnInvalidGrantWithoutServerErrorRetries(t *testing.T) {
+	testAutoReauthOnInvalidGrant(t, WithoutServerErrorRetries(context.Background()))
+}
+
+func testAutoReauthOnInvalidGrant(t *testing.T, ctx context.Context) {
+	t.Helper()
+
 	tokenSource := &refreshableTestTokenSource{token: "stale-token"}
 	reauthCalls := 0
 	calls := 0
@@ -108,7 +120,7 @@ func TestRetryTransportAutoReauthOnInvalidGrant(t *testing.T) {
 		MaxRetries429: 0,
 		MaxRetries5xx: 0,
 		BaseDelay:     0,
-		Reauth: func(ctx context.Context) error {
+		Reauth: func(context.Context) error {
 			reauthCalls++
 			tokenSource.token = "fresh-token"
 
@@ -116,7 +128,7 @@ func TestRetryTransportAutoReauthOnInvalidGrant(t *testing.T) {
 		},
 	}
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://example.com", io.NopCloser(strings.NewReader("payload")))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://example.com", io.NopCloser(strings.NewReader("payload")))
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}

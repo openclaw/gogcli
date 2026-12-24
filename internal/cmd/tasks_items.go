@@ -96,16 +96,7 @@ func (c *TasksListCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"tasks":         items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "tasks", items, nextPageToken, c.FailEmpty)
 	}
 
 	if len(items) == 0 {
@@ -349,7 +340,7 @@ type TasksUpdateCmd struct {
 	Title      string `name:"title" help:"New title (set empty to clear)"`
 	Notes      string `name:"notes" help:"New notes (set empty to clear)"`
 	Due        string `name:"due" help:"New due date (RFC3339 or YYYY-MM-DD; time may be ignored; set empty to clear)"`
-	Status     string `name:"status" help:"New status: needsAction|completed (set empty to clear)"`
+	Status     string `name:"status" help:"New status: needsAction|completed"`
 }
 
 func (c *TasksUpdateCmd) Run(ctx context.Context, kctx *kong.Context, flags *RootFlags) error {

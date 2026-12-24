@@ -2,7 +2,6 @@ package cmd
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -10,9 +9,9 @@ import (
 	"strings"
 
 	"google.golang.org/api/drive/v3"
-	gapi "google.golang.org/api/googleapi"
 	"google.golang.org/api/slides/v1"
 
+	"github.com/openclaw/gogcli/internal/errfmt"
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
@@ -48,19 +47,25 @@ func resolveSlidesImageSource(localImage, imageURL string) (slidesImageSource, e
 		return slidesImageSource{imageURL: parsed.String()}, nil
 	}
 
-	ext := strings.ToLower(filepath.Ext(localImage))
-	var mimeType string
-	switch ext {
-	case extPNG:
-		mimeType = mimePNG
-	case imageExtJPG, imageExtJPEG:
-		mimeType = imageMimeJPEG
-	case imageExtGIF:
-		mimeType = imageMimeGIF
-	default:
-		return slidesImageSource{}, usagef("unsupported image format %q (use PNG, JPG, or GIF)", ext)
+	mimeType, err := slidesImageMIMEType(localImage)
+	if err != nil {
+		return slidesImageSource{}, err
 	}
 	return slidesImageSource{localPath: localImage, mimeType: mimeType}, nil
+}
+
+func slidesImageMIMEType(localImage string) (string, error) {
+	ext := strings.ToLower(filepath.Ext(localImage))
+	switch ext {
+	case extPNG:
+		return mimePNG, nil
+	case imageExtJPG, imageExtJPEG:
+		return imageMimeJPEG, nil
+	case imageExtGIF:
+		return imageMimeGIF, nil
+	default:
+		return "", usagef("unsupported image format %q (use PNG, JPG, or GIF)", ext)
+	}
 }
 
 func prepareSlidesImageURL(ctx context.Context, account string, source slidesImageSource) (string, func(), error) {
@@ -88,7 +93,7 @@ func prepareSlidesImageURL(ctx context.Context, account string, source slidesIma
 
 	cleanup := func() {
 		if err := driveSvc.Files.Delete(driveFile.Id).Context(context.WithoutCancel(ctx)).Do(); err != nil {
-			ui.FromContext(ctx).Err().Linef("Warning: failed to delete temporary Drive image %s; it may remain publicly readable until removed: %v", driveFile.Id, err)
+			ui.FromContext(ctx).Err().Linef("Warning: failed to delete temporary Drive image %s; it may remain publicly readable until removed: %v", driveFile.Id, errfmt.FormatDiagnostic(err))
 		}
 	}
 	if _, err := driveSvc.Permissions.Create(driveFile.Id, &drive.Permission{
@@ -104,10 +109,7 @@ func prepareSlidesImageURL(ctx context.Context, account string, source slidesIma
 
 func resolveSlidesNotesInput(notes *string, notesFile string) (string, bool, error) {
 	if notesFile != "" {
-		// The caller's Kong field uses type:"existingfile"; this helper only
-		// centralizes the read for the two Slides note commands.
-		//nolint:gosec
-		data, err := os.ReadFile(notesFile)
+		data, err := os.ReadFile(notesFile) //nolint:gosec // Kong validates --notes-file as an existing file.
 		if err != nil {
 			return "", false, fmt.Errorf("read notes file: %w", err)
 		}
@@ -279,33 +281,8 @@ func slidesTableCellLocation(row, col int64) *slides.TableCellLocation {
 }
 
 func batchUpdateSlidesImageRequests(ctx context.Context, svc *slides.Service, presentationID string, req *slides.BatchUpdatePresentationRequest) error {
-	var lastErr error
-	for attempt := 0; ; attempt++ {
+	return retryImageInsert(ctx, func() error {
 		_, err := svc.Presentations.BatchUpdate(presentationID, req).Context(ctx).Do()
-		if err == nil {
-			return nil
-		}
-		lastErr = err
-		if attempt >= len(docsImageInsertRetryDelays) || !isRetryableSlidesImageRequestError(err) {
-			return lastErr
-		}
-		if err := waitDocsImageInsertRetry(ctx, docsImageInsertRetryDelays[attempt]); err != nil {
-			return err
-		}
-	}
-}
-
-func isRetryableSlidesImageRequestError(err error) bool {
-	var apiErr *gapi.Error
-	if errors.As(err, &apiErr) {
-		if apiErr.Code >= 500 {
-			return true
-		}
-		if apiErr.Code == 400 && strings.Contains(apiErr.Message, "retrieving the image") {
-			return true
-		}
-	}
-	errStr := err.Error()
-	return strings.Contains(errStr, "retrieving the image") ||
-		strings.Contains(errStr, "provided image should be publicly accessible")
+		return err
+	})
 }

@@ -3,7 +3,6 @@ package cmd
 import (
 	"fmt"
 	"strings"
-	"unicode"
 
 	"google.golang.org/api/gmail/v1"
 
@@ -25,7 +24,7 @@ func gmailDraftColumns() []outfmt.Column[*gmail.Draft] {
 func gmailLabelColumns() []outfmt.Column[*gmail.Label] {
 	return []outfmt.Column[*gmail.Label]{
 		{Header: "ID", Value: func(label *gmail.Label) string { return label.Id }},
-		{Header: "NAME", Value: func(label *gmail.Label) string { return label.Name }},
+		{Header: "NAME", Value: func(label *gmail.Label) string { return messageField(label.Name) }},
 		{Header: "TYPE", Value: func(label *gmail.Label) string { return label.Type }},
 	}
 }
@@ -34,10 +33,10 @@ func gmailMessageColumns(includeBody, includeAttachments, full bool) []outfmt.Co
 	columns := []outfmt.Column[messageItem]{
 		{Header: "ID", Value: func(item messageItem) string { return item.ID }},
 		{Header: "THREAD", Value: func(item messageItem) string { return item.ThreadID }},
-		{Header: "DATE", Value: func(item messageItem) string { return item.Date }},
-		{Header: "FROM", Value: func(item messageItem) string { return sanitizeGmailTableValue(item.From) }},
-		{Header: "SUBJECT", Value: func(item messageItem) string { return sanitizeGmailTableValue(item.Subject) }},
-		{Header: "LABELS", Value: func(item messageItem) string { return strings.Join(item.Labels, ",") }},
+		{Header: "DATE", Value: func(item messageItem) string { return messageField(item.Date) }},
+		{Header: "FROM", Value: func(item messageItem) string { return messageField(item.From) }},
+		{Header: "SUBJECT", Value: func(item messageItem) string { return messageField(item.Subject) }},
+		{Header: "LABELS", Value: func(item messageItem) string { return messageField(strings.Join(item.Labels, ",")) }},
 	}
 	if includeBody {
 		columns = append(columns, outfmt.Column[messageItem]{
@@ -55,8 +54,8 @@ func gmailMessageColumns(includeBody, includeAttachments, full bool) []outfmt.Co
 				for i, a := range item.Attachments {
 					parts[i] = fmt.Sprintf(
 						"%s (%s, %s)",
-						sanitizeGmailTableValue(a.Filename),
-						sanitizeGmailTableValue(a.MimeType),
+						messageField(a.Filename),
+						messageField(a.MimeType),
 						a.SizeHuman,
 					)
 				}
@@ -67,22 +66,36 @@ func gmailMessageColumns(includeBody, includeAttachments, full bool) []outfmt.Co
 	return columns
 }
 
-func sanitizeGmailTableValue(value string) string {
-	return strings.Map(func(char rune) rune {
-		if unicode.IsControl(char) {
-			return ' '
+func gmailDisplayHeaders(payload *gmail.MessagePart, sanitize bool) func(string) string {
+	return func(name string) string {
+		value := headerValue(payload, name)
+		if sanitize {
+			value = sanitizeGmailText(value)
 		}
-		return char
-	}, value)
+		return messageField(value)
+	}
+}
+
+func gmailMessageIDColumns() []outfmt.Column[messageItem] {
+	return []outfmt.Column[messageItem]{
+		{Header: "ID", Value: func(item messageItem) string { return item.ID }},
+		{Header: "THREAD", Value: func(item messageItem) string { return item.ThreadID }},
+	}
+}
+
+func gmailThreadIDColumns() []outfmt.Column[threadItem] {
+	return []outfmt.Column[threadItem]{
+		{Header: "ID", Value: func(item threadItem) string { return item.ID }},
+	}
 }
 
 func gmailThreadColumns() []outfmt.Column[threadItem] {
 	return []outfmt.Column[threadItem]{
 		{Header: "ID", Value: func(item threadItem) string { return item.ID }},
-		{Header: "DATE", Value: func(item threadItem) string { return item.Date }},
-		{Header: "FROM", Value: func(item threadItem) string { return item.From }},
-		{Header: "SUBJECT", Value: func(item threadItem) string { return item.Subject }},
-		{Header: "LABELS", Value: func(item threadItem) string { return strings.Join(item.Labels, ",") }},
+		{Header: "DATE", Value: func(item threadItem) string { return messageField(item.Date) }},
+		{Header: "FROM", Value: func(item threadItem) string { return messageField(item.From) }},
+		{Header: "SUBJECT", Value: func(item threadItem) string { return messageField(item.Subject) }},
+		{Header: "LABELS", Value: func(item threadItem) string { return messageField(strings.Join(item.Labels, ",")) }},
 		{Header: "THREAD", Value: func(item threadItem) string {
 			if item.MessageCount > 1 {
 				return fmt.Sprintf("[%d msgs]", item.MessageCount)
@@ -97,14 +110,4 @@ func gmailEmailStatusColumns() []outfmt.Column[gmailEmailStatusRow] {
 		{Header: "EMAIL", Value: func(row gmailEmailStatusRow) string { return sanitizeTab(row.Email) }},
 		{Header: "STATUS", Value: func(row gmailEmailStatusRow) string { return sanitizeTab(row.Status) }},
 	}
-}
-
-func compactGmailRows[T any](rows []*T) []*T {
-	filtered := make([]*T, 0, len(rows))
-	for _, row := range rows {
-		if row != nil {
-			filtered = append(filtered, row)
-		}
-	}
-	return filtered
 }

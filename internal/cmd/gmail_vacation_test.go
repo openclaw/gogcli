@@ -95,11 +95,3 @@ func TestStripHTML(t *testing.T) {
 		})
 	}
 }
-
-func TestVacationCommandExists(t *testing.T) {
-	// Unit tests for the actual API call live in integration; here we just ensure
-	// the command exists and is properly structured. (Compile-time coverage.)
-	_ = GmailVacationCmd{}
-	_ = GmailVacationGetCmd{}
-	_ = GmailVacationUpdateCmd{}
-}

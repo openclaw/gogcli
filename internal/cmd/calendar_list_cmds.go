@@ -18,7 +18,6 @@ type CalendarCalendarsCmd struct {
 }
 
 func (c *CalendarCalendarsCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	if c.Max <= 0 {
 		return usage("max must be > 0")
 	}
@@ -49,32 +48,9 @@ func (c *CalendarCalendarsCmd) Run(ctx context.Context, flags *RootFlags) error 
 		return err
 	}
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"calendars":     items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "calendars", items, nextPageToken, c.FailEmpty)
 	}
-	if len(items) == 0 {
-		u.Err().Println("No calendars")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(
-		ctx,
-		stdoutWriter(ctx),
-		compactCalendarRows(items),
-		calendarListColumns(),
-	); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeListPageTable(ctx, items, calendarListColumns(), nextPageToken, "No calendars", c.FailEmpty)
 }
 
 type CalendarSubscribeCmd struct {
@@ -143,7 +119,6 @@ type CalendarAclCmd struct {
 }
 
 func (c *CalendarAclCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	if c.Max <= 0 {
 		return usage("max must be > 0")
 	}
@@ -186,30 +161,7 @@ func (c *CalendarAclCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"rules":         items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "rules", items, nextPageToken, c.FailEmpty)
 	}
-	if len(items) == 0 {
-		u.Err().Println("No ACL rules")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(
-		ctx,
-		stdoutWriter(ctx),
-		compactCalendarRows(items),
-		calendarACLColumns(),
-	); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeListPageTable(ctx, items, calendarACLColumns(), nextPageToken, "No ACL rules", c.FailEmpty)
 }

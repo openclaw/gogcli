@@ -10,6 +10,7 @@ import (
 )
 
 type calendarMutationContext struct {
+	account    string
 	u          *ui.UI
 	svc        *calendar.Service
 	calendarID string
@@ -22,7 +23,7 @@ type calendarInsertOptions struct {
 }
 
 func newCalendarMutationContext(ctx context.Context, flags *RootFlags, calendarID string) (*calendarMutationContext, error) {
-	_, svc, err := requireCalendarService(ctx, flags)
+	account, svc, err := requireCalendarService(ctx, flags)
 	if err != nil {
 		return nil, err
 	}
@@ -31,6 +32,7 @@ func newCalendarMutationContext(ctx context.Context, flags *RootFlags, calendarI
 		return nil, err
 	}
 	return &calendarMutationContext{
+		account:    account,
 		u:          ui.FromContext(ctx),
 		svc:        svc,
 		calendarID: resolvedCalendarID,
@@ -48,6 +50,9 @@ func (m *calendarMutationContext) insertEvent(ctx context.Context, event *calend
 	if opts.supportsAttachments {
 		call = call.SupportsAttachments(true)
 	}
+	if eventHasLabelMutation(event) {
+		call = call.EventLabelVersion(eventLabelVersion)
+	}
 	return call.Do()
 }
 
@@ -61,6 +66,9 @@ func (m *calendarMutationContext) patchEvent(ctx context.Context, eventID string
 	}
 	if patchHasAttachmentsMutation(patch) {
 		call = call.SupportsAttachments(true)
+	}
+	if eventHasLabelMutation(patch) {
+		call = call.EventLabelVersion(eventLabelVersion)
 	}
 	return call.Do()
 }

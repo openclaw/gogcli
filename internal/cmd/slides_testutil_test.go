@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -25,7 +26,9 @@ func newSlidesImageDriveTestService(t *testing.T, fileID string, deleted *bool) 
 		case strings.Contains(r.URL.Path, "/files/"+fileID+"/permissions") && r.Method == http.MethodPost:
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": "perm1"})
 		case strings.Contains(r.URL.Path, "/files/"+fileID) && r.Method == http.MethodDelete:
-			*deleted = true
+			if deleted != nil {
+				*deleted = true
+			}
 			w.WriteHeader(http.StatusNoContent)
 		default:
 			http.NotFound(w, r)
@@ -58,4 +61,9 @@ func withSlidesTestServiceFactory(ctx context.Context, factory app.SlidesService
 
 func withSlidesAndDriveTestServices(ctx context.Context, slidesSvc *slides.Service, driveSvc *drive.Service) context.Context {
 	return withSlidesTestService(withDriveTestService(ctx, driveSvc), slidesSvc)
+}
+
+func newSlidesServiceFromServer(t *testing.T, srv *httptest.Server) *slides.Service {
+	t.Helper()
+	return newGoogleTestServiceWithEndpoint(t, srv.Client(), srv.URL+"/", slides.NewService)
 }

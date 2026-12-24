@@ -200,7 +200,7 @@ func (c *DocsWriteCmd) appendMarkdown(
 	insertResult, err := insertPreparedDocsMarkdownAt(ctx, svc, docID, insertIndex, markdown, c.Tab, true)
 	if err != nil {
 		if isDocsNotFound(err) {
-			return fmt.Errorf("doc not found or not a Google Doc (id=%s)", docID)
+			return docsNotFoundError(docID, err)
 		}
 		return err
 	}
@@ -330,20 +330,13 @@ func (c *DocsWriteCmd) replaceMarkdownLocally(
 	}
 	c.Tab = tabID
 
-	// Wipe existing tab body (everything between the implicit start index 1
-	// and the last segment endIndex - 1). Skipped when the tab is already
-	// empty (endIndex <= 2 means a single newline segment).
-	deleteEnd := endIndex - 1
-	if deleteEnd > 1 {
+	clearRequests := docsMarkdownClearRequests(endIndex, tabID)
+	if len(clearRequests) > 0 {
 		if _, derr := svc.Documents.BatchUpdate(docID, &docs.BatchUpdateDocumentRequest{
-			Requests: []*docs.Request{{
-				DeleteContentRange: &docs.DeleteContentRangeRequest{
-					Range: &docs.Range{StartIndex: 1, EndIndex: deleteEnd, TabId: tabID},
-				},
-			}},
+			Requests: clearRequests,
 		}).Context(ctx).Do(); derr != nil {
 			if isDocsNotFound(derr) {
-				return fmt.Errorf("doc not found or not a Google Doc (id=%s)", docID)
+				return docsNotFoundError(docID, derr)
 			}
 			return fmt.Errorf("clear tab content: %w", derr)
 		}
@@ -352,7 +345,7 @@ func (c *DocsWriteCmd) replaceMarkdownLocally(
 	insertResult, err := insertPreparedDocsMarkdownAt(ctx, svc, docID, 1, markdown, tabID, true)
 	if err != nil {
 		if isDocsNotFound(err) {
-			return fmt.Errorf("doc not found or not a Google Doc (id=%s)", docID)
+			return docsNotFoundError(docID, err)
 		}
 		return err
 	}
@@ -405,4 +398,33 @@ func (c *DocsWriteCmd) replaceMarkdownLocally(
 		u.Out().Linef("pageless\ttrue")
 	}
 	return nil
+}
+
+func docsMarkdownClearRequests(endIndex int64, tabID string) []*docs.Request {
+	// The terminal newline cannot be deleted, so reset its list and indentation
+	// before clearing the body. Otherwise inserted paragraphs inherit that list.
+	deleteEnd := endIndex - 1
+	var clearRequests []*docs.Request
+	if endIndex > 1 {
+		clearRequests = append(clearRequests,
+			&docs.Request{DeleteParagraphBullets: &docs.DeleteParagraphBulletsRequest{
+				Range: &docs.Range{StartIndex: 1, EndIndex: endIndex, TabId: tabID},
+			}},
+			&docs.Request{UpdateParagraphStyle: &docs.UpdateParagraphStyleRequest{
+				Range: &docs.Range{StartIndex: 1, EndIndex: endIndex, TabId: tabID},
+				ParagraphStyle: &docs.ParagraphStyle{
+					IndentStart:     &docs.Dimension{Magnitude: 0, Unit: "PT"},
+					IndentEnd:       &docs.Dimension{Magnitude: 0, Unit: "PT"},
+					IndentFirstLine: &docs.Dimension{Magnitude: 0, Unit: "PT"},
+				},
+				Fields: "indentStart,indentEnd,indentFirstLine",
+			}},
+		)
+	}
+	if deleteEnd > 1 {
+		clearRequests = append(clearRequests, &docs.Request{DeleteContentRange: &docs.DeleteContentRangeRequest{
+			Range: &docs.Range{StartIndex: 1, EndIndex: deleteEnd, TabId: tabID},
+		}})
+	}
+	return clearRequests
 }

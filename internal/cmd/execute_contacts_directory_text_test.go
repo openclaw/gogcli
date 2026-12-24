@@ -1,19 +1,14 @@
 package cmd
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
-
-	"google.golang.org/api/option"
-	"google.golang.org/api/people/v1"
 )
 
 func TestExecute_ContactsDirectoryList_Text(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closePeople := newPeopleService(t, func(w http.ResponseWriter, r *http.Request) {
 		if !strings.Contains(r.URL.Path, "people:listDirectoryPeople") {
 			http.NotFound(w, r)
 			return
@@ -31,17 +26,8 @@ func TestExecute_ContactsDirectoryList_Text(t *testing.T) {
 			},
 			"nextPageToken": "npt",
 		})
-	}))
-	defer srv.Close()
-
-	svc, err := people.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
+	})
+	defer closePeople()
 
 	result := executeWithPeopleDirectoryTestService(t, []string{"--account", "a@b.com", "contacts", "directory", "list", "--max", "1"}, svc)
 	if result.err != nil {

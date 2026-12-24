@@ -126,7 +126,7 @@ func TestRetryTransportRoundTripRetries429(t *testing.T) {
 
 	rt := &RetryTransport{
 		Base:          base,
-		MaxRetries429: 1,
+		MaxRetries429: 2,
 		MaxRetries5xx: 0,
 		BaseDelay:     0,
 	}
@@ -151,7 +151,7 @@ func TestRetryTransportRoundTripRetries429(t *testing.T) {
 	}
 }
 
-func TestRetryTransportRoundTripStopsAfter429Retries(t *testing.T) {
+func TestRetryTransportRoundTripStopsAtFirst429WithCeilingOne(t *testing.T) {
 	calls := 0
 	base := roundTripFunc(func(req *http.Request) (*http.Response, error) {
 		calls++
@@ -180,8 +180,8 @@ func TestRetryTransportRoundTripStopsAfter429Retries(t *testing.T) {
 		t.Fatalf("expected 429, got %d", resp.StatusCode)
 	}
 
-	if calls != 2 {
-		t.Fatalf("expected 2 calls, got %d", calls)
+	if calls != 1 {
+		t.Fatalf("expected 1 call, got %d", calls)
 	}
 }
 
@@ -241,8 +241,10 @@ func TestRetryTransportRoundTripWithoutRetries(t *testing.T) {
 				Base:          base,
 				MaxRetries429: 1,
 				MaxRetries5xx: 1,
-				BaseDelay:     0,
+				BaseDelay:     time.Second,
 			}
+			delays := recordBackoff(rt)
+			rt.pauseUntil = rt.now().Add(time.Minute)
 
 			ctx := WithoutRetries(context.Background())
 
@@ -264,11 +266,27 @@ func TestRetryTransportRoundTripWithoutRetries(t *testing.T) {
 			if calls != 1 {
 				t.Fatalf("calls = %d, want exactly 1", calls)
 			}
+
+			if len(*delays) != 0 {
+				t.Fatalf("waits = %v, want no wait at the active gate", *delays)
+			}
 		})
 	}
 }
 
 func TestRetryTransportRefreshesAuthOnceForInsufficientScope403(t *testing.T) {
+	testRefreshesAuthOnceForInsufficientScope403(t, context.Background())
+}
+
+// The send-once marker skips only the 5xx replay; an insufficient-scope 403
+// rejects the request, so the token refresh and retry must still run.
+func TestRetryTransportRefreshesAuthForInsufficientScope403WithoutServerErrorRetries(t *testing.T) {
+	testRefreshesAuthOnceForInsufficientScope403(t, WithoutServerErrorRetries(context.Background()))
+}
+
+func testRefreshesAuthOnceForInsufficientScope403(t *testing.T, ctx context.Context) {
+	t.Helper()
+
 	tokenSource := &refreshableTestTokenSource{token: "stale-token"}
 	var gotBodies []string
 	calls := 0
@@ -313,7 +331,7 @@ func TestRetryTransportRefreshesAuthOnceForInsufficientScope403(t *testing.T) {
 		RefreshAuth:   tokenSource.ForceRefresh,
 	}
 
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, "http://example.com", io.NopCloser(strings.NewReader("payload")))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://example.com", io.NopCloser(strings.NewReader("payload")))
 	if err != nil {
 		t.Fatalf("new request: %v", err)
 	}
@@ -521,7 +539,7 @@ func TestResponseIndicatesInsufficientScopesRecognizesGoogleVariants(t *testing.
 }
 
 func TestResponseIndicatesInsufficientScopesPreservesOversizedUnknownLengthBody(t *testing.T) {
-	want := strings.Repeat("x", int(maxAuthRetryResponseBodyBytes)+128)
+	want := strings.Repeat("x", int(maxInspectedResponseBodyBytes)+128)
 	resp := newTestResponse(http.StatusForbidden, want)
 	resp.ContentLength = -1
 
@@ -584,37 +602,39 @@ func TestRetryTransportCalculateBackoffRetryAfter(t *testing.T) {
 	rt := &RetryTransport{BaseDelay: time.Second}
 	resp := &http.Response{Header: http.Header{"Retry-After": []string{"5"}}}
 
-	if got := rt.calculateBackoff(0, resp); got != 5*time.Second {
+	now := time.Unix(0, 0)
+	if got := rt.calculateBackoff(0, resp, now); got != 5*time.Second {
 		t.Fatalf("expected 5s, got %v", got)
 	}
 
 	resp = &http.Response{Header: http.Header{"Retry-After": []string{"-1"}}}
-	if got := rt.calculateBackoff(0, resp); got != 0 {
+	if got := rt.calculateBackoff(0, resp, now); got != 0 {
 		t.Fatalf("expected 0, got %v", got)
 	}
 
-	date := time.Now().Add(2 * time.Second).UTC().Format(http.TimeFormat)
+	date := now.Add(2 * time.Second).UTC().Format(http.TimeFormat)
 	resp = &http.Response{Header: http.Header{"Retry-After": []string{date}}}
 
-	if got := rt.calculateBackoff(0, resp); got <= 0 {
+	if got := rt.calculateBackoff(0, resp, now); got != 2*time.Second {
 		t.Fatalf("expected positive delay, got %v", got)
 	}
 }
 
 func TestRetryTransportCalculateBackoffRetryAfterCaps(t *testing.T) {
 	rt := &RetryTransport{BaseDelay: time.Second}
+	now := time.Unix(0, 0)
 
 	for _, header := range []string{"60", "3600", "2147483648", "9223372036854775807", "9999999999999999999999999999999999999999"} {
 		resp := &http.Response{Header: http.Header{"Retry-After": []string{header}}}
-		if got := rt.calculateBackoff(0, resp); got != 60*time.Second {
+		if got := rt.calculateBackoff(0, resp, now); got != 60*time.Second {
 			t.Fatalf("Retry-After %s = %s, want 60s", header, got)
 		}
 	}
 
-	date := time.Now().Add(24 * time.Hour).UTC().Format(http.TimeFormat)
+	date := now.Add(24 * time.Hour).UTC().Format(http.TimeFormat)
 	resp := &http.Response{Header: http.Header{"Retry-After": []string{date}}}
 
-	if got := rt.calculateBackoff(0, resp); got != 60*time.Second {
+	if got := rt.calculateBackoff(0, resp, now); got != 60*time.Second {
 		t.Fatalf("Retry-After HTTP-date +24h = %s, want 60s", got)
 	}
 }
@@ -623,7 +643,7 @@ func TestRetryTransportCalculateBackoffDefault(t *testing.T) {
 	rt := &RetryTransport{BaseDelay: time.Nanosecond}
 	resp := &http.Response{Header: http.Header{}}
 
-	if got := rt.calculateBackoff(0, resp); got != time.Nanosecond {
+	if got := rt.calculateBackoff(0, resp, time.Unix(0, 0)); got != time.Nanosecond {
 		t.Fatalf("expected base delay, got %v", got)
 	}
 }
@@ -759,7 +779,7 @@ func TestRetryTransportRoundTripResetsBody(t *testing.T) {
 
 	rt := &RetryTransport{
 		Base:          base,
-		MaxRetries429: 1,
+		MaxRetries429: 2,
 		MaxRetries5xx: 0,
 		BaseDelay:     0,
 	}
@@ -850,5 +870,69 @@ func TestRetryTransportRoundTripError(t *testing.T) {
 
 	if err == nil {
 		t.Fatalf("expected error")
+	}
+}
+
+// TestRetryTransportWithoutServerErrorRetries proves the send-once marker
+// stops the 5xx replay (a 5xx does not prove the write was not applied) while
+// still retrying a rate-limit rejection, which Google returns before acting.
+func TestRetryTransportWithoutServerErrorRetries(t *testing.T) {
+	cases := []struct {
+		name      string
+		statuses  []int
+		wantCalls int
+		wantFinal int
+	}{
+		{name: "503 is not replayed", statuses: []int{http.StatusServiceUnavailable, http.StatusOK}, wantCalls: 1, wantFinal: http.StatusServiceUnavailable},
+		{name: "500 is not replayed", statuses: []int{http.StatusInternalServerError, http.StatusOK}, wantCalls: 1, wantFinal: http.StatusInternalServerError},
+		{name: "429 is still retried", statuses: []int{http.StatusTooManyRequests, http.StatusOK}, wantCalls: 2, wantFinal: http.StatusOK},
+		{name: "rate-limit 403 is still retried", statuses: []int{http.StatusForbidden, http.StatusOK}, wantCalls: 2, wantFinal: http.StatusOK},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			calls := 0
+			base := roundTripFunc(func(*http.Request) (*http.Response, error) {
+				status := tc.statuses[min(calls, len(tc.statuses)-1)]
+				calls++
+
+				if status == http.StatusForbidden {
+					return &http.Response{StatusCode: status, Header: make(http.Header), Body: rateLimit403Body("rateLimitExceeded")}, nil
+				}
+
+				return newTestResponse(status, "response"), nil
+			})
+			rt := &RetryTransport{
+				Base:          base,
+				MaxRetries429: 3,
+				MaxRetries5xx: 1,
+				BaseDelay:     time.Millisecond,
+			}
+			delays := recordBackoff(rt)
+
+			ctx := WithoutServerErrorRetries(context.Background())
+
+			req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://example.com", strings.NewReader("payload"))
+			if err != nil {
+				t.Fatalf("new request: %v", err)
+			}
+
+			resp, err := rt.RoundTrip(req)
+			if err != nil {
+				t.Fatalf("round trip: %v", err)
+			}
+			_ = resp.Body.Close()
+
+			if resp.StatusCode != tc.wantFinal {
+				t.Fatalf("status = %d, want %d", resp.StatusCode, tc.wantFinal)
+			}
+
+			if calls != tc.wantCalls {
+				t.Fatalf("calls = %d, want %d", calls, tc.wantCalls)
+			}
+
+			if retried := tc.wantCalls > 1; retried != (len(*delays) > 0) {
+				t.Fatalf("waits = %v, want a backoff wait only before a retry", *delays)
+			}
+		})
 	}
 }

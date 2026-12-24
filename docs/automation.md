@@ -15,9 +15,23 @@ gog --help
 gog help drive ls
 ```
 
-`gog help <command>` and `gog <command> --help` are equivalent. Once a help
-flag is present, trailing arguments are ignored so recovery help remains
-available after a malformed command attempt.
+Before `--`, a standalone `--help` or `-h` anywhere prints help for the most
+specific command and exits successfully. This works even after an incomplete
+option, as in `gog drive ls --parent --help`. You can also use `gog help drive ls`.
+For the configured keyring backend, run `gog auth keyring`.
+
+Omit an optional flag to use its default. A missing, empty, or whitespace-only
+value or positional target exits with usage code 2 before the command runs.
+For example, `--account "$account"` fails if the variable is empty, so the
+command cannot silently run under another account. Explicit clears still work
+where documented, such as `gog tasks update LIST TASK --notes ''`.
+
+Option values can start with a dash. Negative numbers and text such as
+`--content "- first item"` work with a space. A registered flag or alias,
+or a token shaped like a long flag such as `--jsn`, signals a missing value.
+Use the equals form to pass such a value literally, as in `--content=--help`.
+Use `--` before positional values that look like flags. A lone `-` still
+works for standard input on commands that support it.
 
 The machine-readable contract is:
 
@@ -86,6 +100,11 @@ Runtime command lists (`--enable-commands`, `--enable-commands-exact`, and
 values containing only commas and whitespace with usage exit code `2`. Empty
 values still clear that runtime list; omit a list or pass an empty value to leave
 it unset. Extra commas around actual command names are accepted.
+
+Runtime command lists treat Gmail settings shortcuts and their full paths
+as the same command. For example, `gmail.settings` covers `gmail watch`,
+and `gmail.watch.serve` also matches `gmail settings watch serve`. Exact
+lists still require the complete command path in either spelling.
 
 The top-level `automation` object has three parts:
 
@@ -164,14 +183,30 @@ least-privilege read against the intended service.
 
 ## Exit codes
 
-Google API rate-limit retries honor `Retry-After` delays up to 60 seconds per
-retry, including numeric seconds and HTTP dates. Cancelling the command also
-cancels a pending retry wait. Upload bodies are closed even when a request is
+Google API rate-limit retries cover HTTP 429 and HTTP 403 responses whose
+reason is `rateLimitExceeded` or `userRateLimitExceeded`. Concurrent requests
+using the same HTTP transport share one pause. Without `Retry-After`, the pause
+doubles from 1 second to at most 8 seconds, with jitter, and responses from
+requests already in flight when it started do not lengthen it. A pause holds new
+attempts and retries, then spreads their release over as much as 250
+milliseconds. gog honors `Retry-After` in seconds or as an HTTP date, up to 60
+seconds per wait. A request returns the rate-limit error
+if it reaches 12 rate-limit responses or runs out of its 120-second retry
+budget, measured from its first rate-limit response. Cancelling the command
+cancels a pending wait. Upload bodies are closed even when a request is
 rejected by the circuit breaker or cannot be buffered for retry, so those
 failures release the associated file or stream resources.
 
 Command cancellation also stops in-flight YouTube requests, Chat unread-message
 lookups and sends, and People profile and relation reads.
+
+Gmail sends, imports, and draft creation do not retry the whole request after a
+server error (5xx), including when called through `api call`. Gmail may have
+applied the write before returning the error. Check Sent or Drafts before
+retrying a send or draft creation. For imports and inserts, search the destination
+mailbox by the original Message-ID when available before retrying. Rate-limit and
+authentication retries still apply. Large imports also fail closed if upload
+session setup returns a 5xx; existing resumable sessions retain chunk recovery.
 
 If `sheets append` reports missing update metadata, it returns an error without
 success output or another append attempt. Inspect the spreadsheet before
@@ -247,6 +282,27 @@ checks still run on every call.
 `DESCRIPTION`, and `PREFERRED`. Embedded line breaks and terminal controls are
 normalized or escaped so each API occupies one row. Default output and `--json`
 preserve the full Discovery catalog response, including its metadata.
+
+## API endpoints for tests and relays
+
+Generic API commands support service-hosted Discovery documents such as Meet v2
+when the default central Directory returns 404. Explicit
+`GOG_DISCOVERY_BASE_URL` overrides retain their existing behavior.
+
+`GOG_GOOGLE_API_BASE_URL=http(s)://host[:port]` sends Google API requests for
+`https://googleapis.com` and `https://*.googleapis.com` to a test server,
+emulator, proxy, or relay that adds credentials outside gog. Path and query are
+kept and the original host is sent as `X-Forwarded-Host`. While it is set, gog
+attaches no credentials to Google API requests (no OAuth, ADC, service-account,
+`--access-token`, or API-key credentials), does not need stored tokens, and
+refuses cross-origin redirects, so the relay handles any upstream redirects.
+`--account` still selects the account label. Use https for endpoints that are
+not on loopback.
+Discovery documents still use `GOG_DISCOVERY_BASE_URL`; gRPC clients such as
+the Pub/Sub pull used by `gmail watch pull`, Maps/Places API-key calls, and
+downloads from non-googleapis.com URLs are not redirected, and `gog auth` commands
+still talk to Google directly. Invalid values fail
+with a usage error.
 
 ## MCP discovery
 

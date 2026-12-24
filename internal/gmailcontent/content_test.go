@@ -1,6 +1,7 @@
 package gmailcontent
 
 import (
+	"bytes"
 	"encoding/base64"
 	"testing"
 
@@ -35,27 +36,23 @@ func TestBestBodyText_MimeTypeWithParams(t *testing.T) {
 	}
 }
 
-func TestDecodeBase64URL(t *testing.T) {
-	got, err := decodeBase64URL(base64.RawURLEncoding.EncodeToString([]byte("ok")))
-	if err != nil {
-		t.Fatalf("err: %v", err)
+func TestDecodeBase64URLBytes(t *testing.T) {
+	// The first two bytes distinguish the URL and standard alphabets.
+	want := []byte{0xfb, 0xff}
+
+	for _, encoded := range []string{"-_8", "-_8=", "+/8", "+/8="} {
+		got, err := DecodeBase64URLBytes(encoded)
+		if err != nil {
+			t.Fatalf("decode %q: %v", encoded, err)
+		}
+
+		if !bytes.Equal(got, want) {
+			t.Errorf("decode %q = %x, want %x", encoded, got, want)
+		}
 	}
 
-	if got != "ok" {
-		t.Fatalf("unexpected: %q", got)
-	}
-
-	got, err = decodeBase64URL(base64.URLEncoding.EncodeToString([]byte("ok")))
-	if err != nil {
-		t.Fatalf("err padded: %v", err)
-	}
-
-	if got != "ok" {
-		t.Fatalf("unexpected padded: %q", got)
-	}
-
-	if _, err := decodeBase64URL("!!!"); err == nil {
-		t.Fatalf("expected error")
+	if _, err := DecodeBase64URLBytes("!!!"); err == nil {
+		t.Fatal("expected error for invalid input")
 	}
 }
 
@@ -161,6 +158,51 @@ func TestBestBodyForDisplay(t *testing.T) {
 	body, isHTML = BestBodyForDisplay(htmlOnly)
 	if body == "" || !isHTML {
 		t.Fatalf("expected html body, got %q (html=%v)", body, isHTML)
+	}
+}
+
+func TestBestBodyWhitespacePlainFallsBackToHTML(t *testing.T) {
+	p := &gmail.MessagePart{
+		MimeType: "multipart/alternative",
+		Parts: []*gmail.MessagePart{
+			{
+				MimeType: "text/plain",
+				Body: &gmail.MessagePartBody{
+					Data: encodeBase64URL("\r\n\r\n \t\r\n"),
+				},
+			},
+			{
+				MimeType: "text/html",
+				Body: &gmail.MessagePartBody{
+					Data: encodeBase64URL("<p>html body</p>"),
+				},
+			},
+		},
+	}
+
+	if got := BestBodyText(p); got != "<p>html body</p>" {
+		t.Fatalf("BestBodyText: expected html body, got %q", got)
+	}
+
+	body, isHTML := BestBodyForDisplay(p)
+	if body != "<p>html body</p>" || !isHTML {
+		t.Fatalf("BestBodyForDisplay: expected html body, got %q (html=%v)", body, isHTML)
+	}
+
+	plainOnly := &gmail.MessagePart{
+		MimeType: "text/plain",
+		Body: &gmail.MessagePartBody{
+			Data: encodeBase64URL("\r\n\r\n"),
+		},
+	}
+
+	if got := BestBodyText(plainOnly); got != "\r\n\r\n" {
+		t.Fatalf("BestBodyText without html: expected plain body, got %q", got)
+	}
+
+	body, isHTML = BestBodyForDisplay(plainOnly)
+	if body != "\r\n\r\n" || isHTML {
+		t.Fatalf("BestBodyForDisplay without html: expected plain body, got %q (html=%v)", body, isHTML)
 	}
 }
 

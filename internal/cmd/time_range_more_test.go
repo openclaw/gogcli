@@ -14,7 +14,7 @@ import (
 func newCalendarServiceWithTimezone(t *testing.T, tz string) *calendar.Service {
 	t.Helper()
 
-	svc, closeServer := newTestCalendarService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeServer := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/calendars/primary" && r.Method == http.MethodGet {
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -169,7 +169,7 @@ func TestGetUserTimezoneInvalid(t *testing.T) {
 }
 
 func TestGetUserTimezonePrimaryAlias404FallsBackToCalendarsGet(t *testing.T) {
-	svc, closeServer := newTestCalendarService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeServer := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/calendarList/primary") && r.Method == http.MethodGet:
 			http.NotFound(w, r)
@@ -195,7 +195,7 @@ func TestGetUserTimezonePrimaryAlias404FallsBackToCalendarsGet(t *testing.T) {
 }
 
 func TestGetUserTimezoneCalendarListFallbackPrefersPrimaryAndSkipsInvalid(t *testing.T) {
-	svc, closeServer := newTestCalendarService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	svc, closeServer := newCalendarServiceForTest(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case strings.Contains(r.URL.Path, "/calendarList/primary") && r.Method == http.MethodGet:
 			http.NotFound(w, r)

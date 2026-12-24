@@ -8,6 +8,8 @@ import (
 
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+
+	"github.com/openclaw/gogcli/internal/googleauth"
 )
 
 func serviceAccountSubject(subject string, serviceAccountEmail string) string {
@@ -56,6 +58,17 @@ func tokenSourceForServiceAccountScopes(
 
 	if !exists {
 		return nil, "", false, nil
+	}
+
+	if serviceLabel == "gmail" {
+		_, registered, scopeErr := googleauth.ServiceAccountGmailScopes(file.Data)
+		if scopeErr != nil {
+			return nil, "", false, fmt.Errorf("service account Gmail scopes: %w", scopeErr)
+		}
+
+		if registered != nil {
+			scopes = registered
+		}
 	}
 
 	ts, err := dependencies.serviceAccountTokenSource(ctx, file.Data, email, scopes)

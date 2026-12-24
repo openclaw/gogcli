@@ -13,6 +13,18 @@ import (
 	"github.com/openclaw/gogcli/internal/sheetsa1"
 )
 
+func validateSheetsRangeTarget(rawSpreadsheetID, rawRange string) (string, string, error) {
+	spreadsheetID := normalizeGoogleID(strings.TrimSpace(rawSpreadsheetID))
+	rangeSpec := cleanRange(rawRange)
+	if spreadsheetID == "" {
+		return "", "", usage("empty spreadsheetId")
+	}
+	if strings.TrimSpace(rangeSpec) == "" {
+		return "", "", usage("empty range")
+	}
+	return spreadsheetID, rangeSpec, nil
+}
+
 type spreadsheetRangeCatalog struct {
 	SheetIDsByTitle       map[string]int64
 	SheetTitlesByID       map[int64]string

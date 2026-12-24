@@ -29,7 +29,6 @@ type ContactsDirectoryListCmd struct {
 }
 
 func (c *ContactsDirectoryListCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	if c.Max <= 0 {
 		return usage("max must be > 0")
 	}
@@ -67,50 +66,7 @@ func (c *ContactsDirectoryListCmd) Run(ctx context.Context, flags *RootFlags) er
 	if err != nil {
 		return err
 	}
-	if outfmt.IsJSON(ctx) {
-		type item struct {
-			Resource string `json:"resource"`
-			Name     string `json:"name,omitempty"`
-			Email    string `json:"email,omitempty"`
-		}
-		items := make([]item, 0, len(peopleList))
-		for _, p := range peopleList {
-			if p == nil {
-				continue
-			}
-			items = append(items, item{
-				Resource: p.ResourceName,
-				Name:     primaryName(p),
-				Email:    primaryEmail(p),
-			})
-		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"people":        items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
-	}
-
-	if len(peopleList) == 0 {
-		u.Err().Println("No results")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(
-		ctx,
-		stdoutWriter(ctx),
-		compactPeopleRows(peopleList),
-		directoryPersonColumns(),
-	); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeDirectoryPeople(ctx, peopleList, nextPageToken, c.FailEmpty)
 }
 
 type ContactsDirectorySearchCmd struct {
@@ -122,7 +78,6 @@ type ContactsDirectorySearchCmd struct {
 }
 
 func (c *ContactsDirectorySearchCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	query := strings.Join(c.Query, " ")
 	if c.Max <= 0 {
 		return usage("max must be > 0")
@@ -161,50 +116,7 @@ func (c *ContactsDirectorySearchCmd) Run(ctx context.Context, flags *RootFlags) 
 	if err != nil {
 		return err
 	}
-	if outfmt.IsJSON(ctx) {
-		type item struct {
-			Resource string `json:"resource"`
-			Name     string `json:"name,omitempty"`
-			Email    string `json:"email,omitempty"`
-		}
-		items := make([]item, 0, len(peopleList))
-		for _, p := range peopleList {
-			if p == nil {
-				continue
-			}
-			items = append(items, item{
-				Resource: p.ResourceName,
-				Name:     primaryName(p),
-				Email:    primaryEmail(p),
-			})
-		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"people":        items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
-	}
-
-	if len(peopleList) == 0 {
-		u.Err().Println("No results")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(
-		ctx,
-		stdoutWriter(ctx),
-		compactPeopleRows(peopleList),
-		directoryPersonColumns(),
-	); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeDirectoryPeople(ctx, peopleList, nextPageToken, c.FailEmpty)
 }
 
 type ContactsOtherCmd struct {
@@ -222,7 +134,6 @@ type ContactsOtherListCmd struct {
 }
 
 func (c *ContactsOtherListCmd) Run(ctx context.Context, flags *RootFlags) error {
-	u := ui.FromContext(ctx)
 	if c.Max <= 0 {
 		return usage("max must be > 0")
 	}
@@ -274,38 +185,15 @@ func (c *ContactsOtherListCmd) Run(ctx context.Context, flags *RootFlags) error 
 				Phone:    primaryPhone(p),
 			})
 		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"contacts":      items,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(items) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "contacts", items, nextPageToken, c.FailEmpty)
 	}
 
-	if len(contacts) == 0 {
-		u.Err().Println("No results")
-		return failEmptyExit(c.FailEmpty)
-	}
-
-	if err := outfmt.WriteTable(
-		ctx,
-		stdoutWriter(ctx),
-		compactPeopleRows(contacts),
-		otherContactColumns(),
-	); err != nil {
-		return err
-	}
-	printNextPageHintWithAll(u, nextPageToken, "--all/--all-pages")
-	return nil
+	return writeListPageTable(ctx, contacts, otherContactColumns(), nextPageToken, "No results", c.FailEmpty)
 }
 
 type ContactsOtherSearchCmd struct {
 	Query []string `arg:"" name:"query" help:"Search query"`
-	Max   int64    `name:"max" aliases:"limit" help:"Max results" default:"50"`
+	Max   int64    `name:"max" aliases:"limit" help:"Max results (Google returns at most 30)" default:"30"`
 }
 
 func (c *ContactsOtherSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
@@ -328,7 +216,7 @@ func (c *ContactsOtherSearchCmd) Run(ctx context.Context, flags *RootFlags) erro
 	resp, err := svc.OtherContacts.Search().
 		Query(query).
 		ReadMask(contactsOtherReadMask).
-		PageSize(c.Max).
+		PageSize(peopleSearchPageSize(u, c.Max)).
 		Do()
 	if err != nil {
 		return err
@@ -362,4 +250,28 @@ func (c *ContactsOtherSearchCmd) Run(ctx context.Context, flags *RootFlags) erro
 	}
 
 	return outfmt.WriteTable(ctx, stdoutWriter(ctx), contactSearchRows(resp.Results), otherContactColumns())
+}
+
+func writeDirectoryPeople(ctx context.Context, peopleList []*people.Person, nextPageToken string, failEmpty bool) error {
+	if outfmt.IsJSON(ctx) {
+		type item struct {
+			Resource string `json:"resource"`
+			Name     string `json:"name,omitempty"`
+			Email    string `json:"email,omitempty"`
+		}
+		items := make([]item, 0, len(peopleList))
+		for _, p := range peopleList {
+			if p == nil {
+				continue
+			}
+			items = append(items, item{
+				Resource: p.ResourceName,
+				Name:     primaryName(p),
+				Email:    primaryEmail(p),
+			})
+		}
+		return writeListPageJSON(ctx, "people", items, nextPageToken, failEmpty)
+	}
+
+	return writeListPageTable(ctx, peopleList, directoryPersonColumns(), nextPageToken, "No results", failEmpty)
 }

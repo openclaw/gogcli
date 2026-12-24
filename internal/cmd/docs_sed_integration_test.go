@@ -97,19 +97,11 @@ func TestRunAddressedSubstituteUsesUTF16AndSkipsTablePreview(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 	ctx := mockDocsContext(t, service)
 	command := &DocsSedCmd{}
 
-	err = command.runAddressedSubstitute(ctx, sedTestUI(), "", document.DocumentId, "", sedExpr{
+	err := command.runAddressedSubstitute(ctx, sedTestUI(), "", document.DocumentId, "", sedExpr{
 		pattern:     "foo",
 		replacement: "bar",
 		addr:        &sedAddress{Start: 1},
@@ -152,17 +144,9 @@ func TestRunTableCellReplaceUsesUTF16Ranges(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
-	err = (&DocsSedCmd{}).runTableCellReplace(
+	err := (&DocsSedCmd{}).runTableCellReplace(
 		mockDocsContext(t, service),
 		sedTestUI(),
 		"",
@@ -199,17 +183,9 @@ func TestRunTableWildcardReplaceExpandsEachCellInReverseOrder(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
-	err = (&DocsSedCmd{}).runTableCellReplace(
+	err := (&DocsSedCmd{}).runTableCellReplace(
 		mockDocsContext(t, service),
 		sedTestUI(),
 		"",
@@ -254,15 +230,7 @@ func TestProcessCellExprsRefetchesBeforeRepeatedCell(t *testing.T) {
 		batchCalls++
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
 	ref := &tableCellRef{tableIndex: 1, row: 1, col: 1}
 	replaced, err := (&DocsSedCmd{}).processCellExprs(
@@ -301,17 +269,9 @@ func TestRunTableCreateUsesUTF16PlaceholderRange(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
-	err = (&DocsSedCmd{}).runTableCreate(
+	err := (&DocsSedCmd{}).runTableCreate(
 		mockDocsContext(t, service),
 		sedTestUI(),
 		"",
@@ -358,17 +318,9 @@ func TestFillTableCellsUsesSharedMarkdownPlan(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
-	err = (&DocsSedCmd{}).fillTableCells(
+	err := (&DocsSedCmd{}).fillTableCells(
 		context.Background(),
 		service,
 		document.DocumentId,
@@ -415,19 +367,11 @@ func TestRunParagraphCommandsUseTopLevelReversePlans(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 	ctx := mockDocsContext(t, service)
 	command := &DocsSedCmd{}
 
-	err = command.runDeleteCommand(ctx, sedTestUI(), "", document.DocumentId, sedExpr{pattern: "match"})
+	err := command.runDeleteCommand(ctx, sedTestUI(), "", document.DocumentId, sedExpr{pattern: "match"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -438,7 +382,8 @@ func TestRunParagraphCommandsUseTopLevelReversePlans(t *testing.T) {
 	}
 
 	captured = nil
-	err = command.runInsertCommand(ctx, sedTestUI(), "", document.DocumentId, sedExpr{
+	err = command.runSingle(ctx, sedTestUI(), "", document.DocumentId, sedExpr{
+		command:     'i',
 		pattern:     "match",
 		replacement: `one\ntwo`,
 	})
@@ -453,7 +398,8 @@ func TestRunParagraphCommandsUseTopLevelReversePlans(t *testing.T) {
 	}
 
 	captured = nil
-	err = command.runAppendCommand(ctx, sedTestUI(), "", document.DocumentId, sedExpr{
+	err = command.runSingle(ctx, sedTestUI(), "", document.DocumentId, sedExpr{
+		command:     'a',
 		pattern:     "match",
 		replacement: "after",
 	})
@@ -547,20 +493,13 @@ func TestRunAddressedMutationsUsePlannedRanges(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 	ctx := mockDocsContext(t, service)
 	command := &DocsSedCmd{}
 	ui := sedTestUI()
 
-	err = command.runAddressedInsert(ctx, ui, "", document.DocumentId, "", sedExpr{
+	err := command.runSingle(ctx, ui, "", document.DocumentId, sedExpr{
+		command:     'i',
 		replacement: "before",
 		addr:        &sedAddress{Start: 1},
 	})
@@ -574,7 +513,8 @@ func TestRunAddressedMutationsUsePlannedRanges(t *testing.T) {
 	}
 
 	captured = nil
-	err = command.runAddressedAppend(ctx, ui, "", document.DocumentId, "", sedExpr{
+	err = command.runSingle(ctx, ui, "", document.DocumentId, sedExpr{
+		command:     'a',
 		replacement: "after",
 		addr:        &sedAddress{Start: 2},
 	})
@@ -588,8 +528,9 @@ func TestRunAddressedMutationsUsePlannedRanges(t *testing.T) {
 	}
 
 	captured = nil
-	err = command.runAddressedDelete(ctx, ui, "", document.DocumentId, "", sedExpr{
-		addr: &sedAddress{Start: 2},
+	err = command.runSingle(ctx, ui, "", document.DocumentId, sedExpr{
+		command: 'd',
+		addr:    &sedAddress{Start: 2},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -619,15 +560,7 @@ func TestRunManualInnerFormatsFinalRangesAfterLengthChanges(t *testing.T) {
 		captured = append(captured, requests...)
 	})
 	defer server.Close()
-	service, err := docs.NewService(
-		context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(server.Client()),
-		option.WithEndpoint(server.URL+"/"),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
+	service := newMockDocsService(t, server)
 
 	command := &DocsSedCmd{}
 	count, _, err := command.runManualInner(
@@ -670,7 +603,7 @@ func buildDoc(paragraphs ...testDocParagraph) *docs.Document {
 		paraStart := idx
 		for _, run := range p.runs {
 			startIdx := idx
-			endIdx := idx + int64(len(run.text))
+			endIdx := idx + utf16Len(run.text)
 			pe := &docs.ParagraphElement{
 				StartIndex: startIdx,
 				EndIndex:   endIdx,
@@ -682,7 +615,6 @@ func buildDoc(paragraphs ...testDocParagraph) *docs.Document {
 			para.Elements = append(para.Elements, pe)
 			idx = endIdx
 		}
-		// Add newline
 		para.Elements = append(para.Elements, &docs.ParagraphElement{
 			StartIndex: idx,
 			EndIndex:   idx + 1,
@@ -710,14 +642,14 @@ func buildDocWithTable(preText string, rows int, cols int, cellTexts [][]string,
 
 	// Pre-table paragraph
 	if preText != "" {
-		endIdx := idx + int64(len(preText)) + 1
+		endIdx := idx + utf16Len(preText) + 1
 		content = append(content, &docs.StructuralElement{
 			StartIndex: idx,
 			EndIndex:   endIdx,
 			Paragraph: &docs.Paragraph{
 				Elements: []*docs.ParagraphElement{
-					{StartIndex: idx, EndIndex: idx + int64(len(preText)), TextRun: &docs.TextRun{Content: preText}},
-					{StartIndex: idx + int64(len(preText)), EndIndex: endIdx, TextRun: &docs.TextRun{Content: "\n"}},
+					{StartIndex: idx, EndIndex: endIdx - 1, TextRun: &docs.TextRun{Content: preText}},
+					{StartIndex: endIdx - 1, EndIndex: endIdx, TextRun: &docs.TextRun{Content: "\n"}},
 				},
 			},
 		})
@@ -735,7 +667,7 @@ func buildDocWithTable(preText string, rows int, cols int, cellTexts [][]string,
 				text = cellTexts[r][c]
 			}
 			cellStart := idx
-			cellEnd := idx + int64(len(text)) + 1
+			cellEnd := idx + utf16Len(text) + 1
 			cells = append(cells, &docs.TableCell{
 				Content: []*docs.StructuralElement{
 					{
@@ -743,8 +675,8 @@ func buildDocWithTable(preText string, rows int, cols int, cellTexts [][]string,
 						EndIndex:   cellEnd,
 						Paragraph: &docs.Paragraph{
 							Elements: []*docs.ParagraphElement{
-								{StartIndex: cellStart, EndIndex: cellStart + int64(len(text)), TextRun: &docs.TextRun{Content: text}},
-								{StartIndex: cellStart + int64(len(text)), EndIndex: cellEnd, TextRun: &docs.TextRun{Content: "\n"}},
+								{StartIndex: cellStart, EndIndex: cellEnd - 1, TextRun: &docs.TextRun{Content: text}},
+								{StartIndex: cellEnd - 1, EndIndex: cellEnd, TextRun: &docs.TextRun{Content: "\n"}},
 							},
 						},
 					},
@@ -762,14 +694,14 @@ func buildDocWithTable(preText string, rows int, cols int, cellTexts [][]string,
 
 	// Post-table paragraph
 	if postText != "" {
-		endIdx := idx + int64(len(postText)) + 1
+		endIdx := idx + utf16Len(postText) + 1
 		content = append(content, &docs.StructuralElement{
 			StartIndex: idx,
 			EndIndex:   endIdx,
 			Paragraph: &docs.Paragraph{
 				Elements: []*docs.ParagraphElement{
-					{StartIndex: idx, EndIndex: idx + int64(len(postText)), TextRun: &docs.TextRun{Content: postText}},
-					{StartIndex: idx + int64(len(postText)), EndIndex: endIdx, TextRun: &docs.TextRun{Content: "\n"}},
+					{StartIndex: idx, EndIndex: endIdx - 1, TextRun: &docs.TextRun{Content: postText}},
+					{StartIndex: endIdx - 1, EndIndex: endIdx, TextRun: &docs.TextRun{Content: "\n"}},
 				},
 			},
 		})

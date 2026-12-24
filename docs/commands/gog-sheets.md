@@ -37,6 +37,7 @@ gog sheets (sheet) <command> [flags]
 - [gog sheets format](gog-sheets-format.md) - Apply cell formatting to a range
 - [gog sheets freeze](gog-sheets-freeze.md) - Freeze rows and columns on a sheet
 - [gog sheets get](gog-sheets-get.md) - Get values from a range
+- [gog sheets import](gog-sheets-import.md) - Import CSV or TSV into an existing sheet (literal text by default)
 - [gog sheets insert](gog-sheets-insert.md) - Insert empty rows or columns into a sheet
 - [gog sheets links](gog-sheets-links.md) - Get or set cell hyperlinks
 - [gog sheets merge](gog-sheets-merge.md) - Merge cells in a range
@@ -46,6 +47,7 @@ gog sheets (sheet) <command> [flags]
 - [gog sheets number-format](gog-sheets-number-format.md) - Apply number format to a range
 - [gog sheets raw](gog-sheets-raw.md) - Dump raw Google Sheets API response as JSON (Spreadsheets.Get; lossless; for scripting and LLM consumption)
 - [gog sheets read-format](gog-sheets-read-format.md) - Read cell formatting from a range
+- [gog sheets reconcile](gog-sheets-reconcile.md) - Preview cell differences, optionally apply literal values and verify them
 - [gog sheets rename-tab](gog-sheets-rename-tab.md) - Rename a tab/sheet in a spreadsheet
 - [gog sheets reorder-tab](gog-sheets-reorder-tab.md) - Move a tab/sheet to a specific 0-based position in the spreadsheet
 - [gog sheets resize-columns](gog-sheets-resize-columns.md) - Resize sheet columns
@@ -54,6 +56,7 @@ gog sheets (sheet) <command> [flags]
 - [gog sheets unmerge](gog-sheets-unmerge.md) - Unmerge cells in a range
 - [gog sheets update](gog-sheets-update.md) - Update values in a range
 - [gog sheets update-note](gog-sheets-update-note.md) - Set or clear a cell note
+- [gog sheets upsert](gog-sheets-upsert.md) - Match string keys and update only explicitly selected columns
 - [gog sheets validation](gog-sheets-validation.md) - Manage cell data validation rules
 
 ## Flags

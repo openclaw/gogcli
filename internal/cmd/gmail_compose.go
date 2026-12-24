@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -41,6 +42,11 @@ func requireGmailSendService(ctx context.Context, flags *RootFlags) (string, *gm
 		return "", nil, err
 	}
 	return account, svc, nil
+}
+
+// An empty --attach must preserve the existing attachments on draft updates.
+func nonEmptyAttachmentPaths(paths []string) []string {
+	return slices.DeleteFunc(paths, func(path string) bool { return path == "" })
 }
 
 func expandComposeAttachmentPaths(paths []string) ([]string, error) {
@@ -205,45 +211,6 @@ func applyReplyQuote(ctx context.Context, quote bool, info *replyInfo, plainBody
 	}
 	plainBody, htmlBody = applyQuoteToBodies(plainBody, htmlBody, quote, info, loc)
 	return plainBody, htmlBody, nil
-}
-
-// composeText is the user's text above a quote or a forwarded message (a quoted
-// reply's body, which by then includes any signature, or a forward's note) in
-// whichever forms were given. A form that was given comes back as given; a
-// missing one is filled in from the other and trimmed. Whitespace-only counts
-// as missing.
-type composeText struct {
-	plain string
-	html  string
-}
-
-// hasHTML reports whether HTML was given.
-func (t composeText) hasHTML() bool {
-	return strings.TrimSpace(t.html) != ""
-}
-
-// plainVersion returns the plain text, derived from the HTML when only HTML
-// was given.
-func (t composeText) plainVersion() string {
-	if strings.TrimSpace(t.plain) == "" && t.hasHTML() {
-		return htmlToPlainText(t.html)
-	}
-	return t.plain
-}
-
-// htmlVersion returns the HTML, or the plain text escaped with its line breaks
-// kept when only plain text was given.
-func (t composeText) htmlVersion() string {
-	if !t.hasHTML() {
-		return escapeTextToHTML(strings.TrimSpace(t.plain))
-	}
-	return t.html
-}
-
-// htmlOnlyWithoutText reports whether the text was given only as HTML with no
-// plain-text rendering, such as a lone image, so a plain part could not carry it.
-func (t composeText) htmlOnlyWithoutText() bool {
-	return t.hasHTML() && strings.TrimSpace(t.plainVersion()) == ""
 }
 
 func buildGmailMessage(ctx context.Context, opts sendMessageOptions, batch sendBatch, allowMissingTo bool) (*gmail.Message, error) {

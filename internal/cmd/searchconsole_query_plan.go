@@ -175,7 +175,8 @@ func buildSearchConsoleRequestFromSpec(spec string, input io.Reader) (*searchcon
 		return nil, err
 	}
 	req.Type = searchType
-	req.SearchType = searchType
+	// Google rejects the deprecated alias when the canonical field is present.
+	req.SearchType = ""
 
 	if value := strings.TrimSpace(req.AggregationType); value != "" {
 		aggregation, err := normalizeSearchConsoleAggregation(value)

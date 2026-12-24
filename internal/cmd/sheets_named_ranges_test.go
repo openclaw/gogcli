@@ -20,6 +20,32 @@ func newSheetsNamedRangesTestContext(t *testing.T, handler http.Handler) context
 	return withSheetsTestService(newCmdRuntimeOutputContext(t, io.Discard, io.Discard), svc)
 }
 
+func TestSheetsNamedRangesGetWholeSheetA1(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{
+			"sheets": [{"properties": {"sheetId": 7, "title": "A1"}}],
+			"namedRanges": [{"namedRangeId": "nr1", "name": "AllData", "range": {"sheetId": 7}}]
+		}`)
+	}))
+	t.Cleanup(srv.Close)
+
+	var output strings.Builder
+	ctx := withSheetsTestService(newCmdRuntimeJSONOutputContext(t, &output, io.Discard), newSheetsServiceFromServer(t, srv))
+	if err := runKong(t, &SheetsNamedRangesCmd{}, []string{"get", "s1", "AllData"}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		NamedRange namedRangeItem `json:"namedRange"`
+	}
+	if err := json.Unmarshal([]byte(output.String()), &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.NamedRange.A1 != "'A1'" {
+		t.Fatalf("whole-sheet a1 = %q, want %q", got.NamedRange.A1, "'A1'")
+	}
+}
+
 func TestSheetsNamedRangesAdd(t *testing.T) {
 	var gotAdd *sheets.AddNamedRangeRequest
 

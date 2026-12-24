@@ -11,7 +11,6 @@ import (
 	"testing"
 
 	"google.golang.org/api/docs/v1"
-	"google.golang.org/api/option"
 
 	"github.com/openclaw/gogcli/internal/ui"
 )
@@ -138,20 +137,6 @@ func newDocsRawTestServerWithRequest(
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(body)
 	}))
-}
-
-func newMockDocsService(t *testing.T, srv *httptest.Server) *docs.Service {
-	t.Helper()
-
-	docSvc, err := docs.NewService(context.Background(),
-		option.WithoutAuthentication(),
-		option.WithHTTPClient(srv.Client()),
-		option.WithEndpoint(srv.URL+"/"),
-	)
-	if err != nil {
-		t.Fatalf("NewService: %v", err)
-	}
-	return docSvc
 }
 
 func rawTestContext(t *testing.T) context.Context {
@@ -407,6 +392,9 @@ func TestDocsRaw_NotFound(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("expected 'not found' in error, got: %v", err)
+	}
+	if got := ExitCode(stableExitCode(err)); got != exitCodeNotFound {
+		t.Fatalf("expected exit code %d, got %d", exitCodeNotFound, got)
 	}
 }
 

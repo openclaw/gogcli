@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/openclaw/gogcli/internal/config"
+	"github.com/openclaw/gogcli/internal/googleauth"
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
 )
@@ -44,10 +45,13 @@ func parseServiceAccountJSON(data []byte) (serviceAccountJSONInfo, error) {
 }
 
 type AuthServiceAccountSetCmd struct {
-	Email    string `arg:"" name:"email" help:"Email to impersonate (Workspace user email)" required:""`
-	Key      string `name:"key" help:"Path to service account JSON key file, or '-' for stdin"`
-	KeyStdin bool   `name:"key-stdin" help:"Read service account JSON key from stdin"`
-	KeyEnv   string `name:"key-env" help:"Read service account JSON key from the named environment variable"`
+	GmailScope string `name:"gmail-scope" help:"Persist a Gmail scope preset: full|readonly|send|read-send|modify"`
+	DWDScopes  string `name:"dwd-scopes" help:"Validate Gmail preset against this comma-separated Admin console DWD scope list (offline)"`
+	Email      string `arg:"" name:"email" help:"Email to impersonate (Workspace user email)" required:""`
+	Key        string `name:"key" help:"Path to service account JSON key file, or '-' for stdin"`
+	KeyStdin   bool   `name:"key-stdin" help:"Read service account JSON key from stdin"`
+	KeyEnv     string `name:"key-env" help:"Read service account JSON key from the named environment variable"`
+	Keyring    bool   `name:"keyring" help:"Store the key in gog's keyring; the service account file keeps only a reference to it"`
 }
 
 func (c *AuthServiceAccountSetCmd) Run(ctx context.Context, flags *RootFlags) error {
@@ -68,28 +72,64 @@ func (c *AuthServiceAccountSetCmd) Run(ctx context.Context, flags *RootFlags) er
 		return err
 	}
 
+	if c.GmailScope != "" {
+		data, err = googleauth.WithServiceAccountGmailScope(data, googleauth.GmailScopeMode(c.GmailScope))
+		if err != nil {
+			return usage(err.Error())
+		}
+	}
+	mode, scopes, err := googleauth.ServiceAccountGmailScopes(data)
+	if err != nil {
+		return usage(err.Error())
+	}
+	if c.DWDScopes != "" {
+		if mode == "" {
+			return usage("--dwd-scopes requires an explicit --gmail-scope preset")
+		}
+		granted := make(map[string]bool)
+		for _, scope := range strings.Split(c.DWDScopes, ",") {
+			granted[strings.TrimSpace(scope)] = true
+		}
+		for _, scope := range scopes {
+			if !granted[scope] {
+				return usagef("DWD scope list is missing %s required by Gmail preset %s", scope, mode)
+			}
+		}
+	}
+
 	store, err := commandServiceAccountStore(ctx)
 	if err != nil {
 		return err
 	}
 	destPath := store.Path(email)
 
-	if err := dryRunExit(ctx, flags, "auth.service-account.set", map[string]any{
+	if dryRunErr := dryRunExit(ctx, flags, "auth.service-account.set", map[string]any{
 		"email":        email,
 		"key_source":   keySource,
+		"keyring":      c.Keyring,
+		"gmail_scope":  mode,
+		"gmail_scopes": scopes,
 		"dest_path":    destPath,
 		"client_email": info.ClientEmail,
 		"client_id":    info.ClientID,
-	}); err != nil {
-		return err
+	}); dryRunErr != nil {
+		return dryRunErr
 	}
 
-	if _, err := store.Write(email, data); err != nil {
+	if c.Keyring {
+		_, err = store.WriteKeyring(email, data)
+	} else {
+		_, err = store.Write(email, data)
+	}
+
+	if err != nil {
 		return err
 	}
 
 	if outfmt.IsJSON(ctx) {
 		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+			"gmail_scope":  mode,
+			"gmail_scopes": scopes,
 			"stored":       true,
 			"email":        email,
 			"path":         destPath,
@@ -104,6 +144,10 @@ func (c *AuthServiceAccountSetCmd) Run(ctx context.Context, flags *RootFlags) er
 	}
 	if info.ClientID != "" {
 		u.Out().Linef("client_id\t%s", info.ClientID)
+	}
+	if mode != "" {
+		u.Out().Linef("gmail_scope\t%s", mode)
+		u.Out().Linef("gmail_scopes\t%s", strings.Join(scopes, ","))
 	}
 	u.Out().Println("Service account configured. Use: gog <cmd> --account " + email)
 	return nil
@@ -244,10 +288,17 @@ func (c *AuthServiceAccountStatusCmd) Run(ctx context.Context) error {
 		return parseErr
 	}
 
+	mode, scopes, err := googleauth.ServiceAccountGmailScopes(file.Data)
+	if err != nil {
+		return err
+	}
+
 	if outfmt.IsJSON(ctx) {
 		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
 			"email":        email,
 			"path":         path,
+			"gmail_scope":  mode,
+			"gmail_scopes": scopes,
 			"exists":       true,
 			"stored":       true,
 			"client_email": info.ClientEmail,
@@ -255,6 +306,8 @@ func (c *AuthServiceAccountStatusCmd) Run(ctx context.Context) error {
 		})
 	}
 	kvs := []resultKV{
+		kv("gmail_scope", mode),
+		kv("gmail_scopes", strings.Join(scopes, ",")),
 		kv("email", email),
 		kv("path", path),
 		kv("exists", true),

@@ -18,9 +18,9 @@ type FormsAddQuestionCmd struct {
 	Title    string   `name:"title" help:"Question title/text" required:""`
 	Type     string   `name:"type" help:"Question type: text|paragraph|radio|checkbox|dropdown|scale|date|time" default:"text"`
 	Required bool     `name:"required" help:"Whether an answer is required"`
-	Options  []string `name:"option" help:"Choice options (for radio/checkbox/dropdown, repeat for each)" short:"o"`
+	Options  []string `name:"option" sep:"none" help:"Choice option (for radio/checkbox/dropdown; repeat for each; commas are preserved)" short:"o"`
 	Index    int      `name:"index" help:"Position to insert (0-based, default append)" default:"-1"`
-	Correct  []string `name:"correct" help:"Correct answer value for quiz grading (repeat for multiple accepted/checkbox answers)"`
+	Correct  []string `name:"correct" sep:"none" help:"Correct answer value for quiz grading (repeat for multiple accepted/checkbox answers; commas are preserved)"`
 	Points   int      `name:"points" help:"Positive quiz points for the question when --correct is set"`
 
 	// Scale-specific
@@ -72,11 +72,7 @@ func (c *FormsAddQuestionCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return queueErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := formsService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, formsService)
 	if err != nil {
 		return err
 	}
@@ -261,11 +257,7 @@ func (c *FormsDeleteQuestionCmd) Run(ctx context.Context, flags *RootFlags) erro
 		return queueErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := formsService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, formsService)
 	if err != nil {
 		return err
 	}
@@ -347,12 +339,7 @@ func (c *FormsMoveQuestionCmd) Run(ctx context.Context, flags *RootFlags) error 
 		return queueErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-
-	svc, err := formsService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, formsService)
 	if err != nil {
 		return err
 	}
@@ -429,11 +416,7 @@ func (c *FormsUpdateCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return queueErr
 	}
 
-	account, err := requireAccount(flags)
-	if err != nil {
-		return err
-	}
-	svc, err := formsService(ctx, account)
+	_, svc, err := requireGoogleService(ctx, flags, formsService)
 	if err != nil {
 		return err
 	}

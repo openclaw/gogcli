@@ -8,8 +8,6 @@ import (
 
 	"google.golang.org/api/docs/v1"
 
-	"github.com/alecthomas/kong"
-
 	"github.com/openclaw/gogcli/internal/docsmarkdown"
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
@@ -146,31 +144,6 @@ func (c *DocsCellUpdateCmd) resolveContent() (string, error) {
 		return "", fmt.Errorf("read content file: %w", err)
 	}
 	return string(data), nil
-}
-
-func rewriteDocsCellUpdateContentArgs(model *kong.Application, args []string) []string {
-	if model == nil || model.Node == nil {
-		return args
-	}
-	for i := 0; i+1 < len(args); i++ {
-		if args[i] != "--content" ||
-			!strings.HasPrefix(args[i+1], "- ") ||
-			!isDocsCellUpdateCommand(commandNodeBefore(model.Node, args[:i])) {
-			continue
-		}
-		out := append([]string(nil), args[:i]...)
-		out = append(out, "--content="+args[i+1])
-		out = append(out, args[i+2:]...)
-		return out
-	}
-	return args
-}
-
-func isDocsCellUpdateCommand(node *kong.Node) bool {
-	return node != nil &&
-		node.Name == "cell-update" &&
-		node.Parent != nil &&
-		node.Parent.Name == "docs"
 }
 
 func updateDocsCellContent(ctx context.Context, svc *docs.Service, doc *docs.Document, startIdx, endIdx int64, content, format string, appendOnly bool, prefixBoundary bool, tabID string) error {

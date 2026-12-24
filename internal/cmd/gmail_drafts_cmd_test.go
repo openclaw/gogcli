@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -489,7 +490,7 @@ func TestGmailDraftsCreateCmd_NoTo(t *testing.T) {
 }
 
 func TestGmailDraftsCreateCmd_WithFromAndReply(t *testing.T) {
-	attachPath := filepath.Join(t.TempDir(), "note.txt")
+	attachPath := filepath.Join(t.TempDir(), "Note, final.txt")
 	if err := os.WriteFile(attachPath, []byte("hello"), 0o600); err != nil {
 		t.Fatalf("write attach: %v", err)
 	}
@@ -547,6 +548,7 @@ func TestGmailDraftsCreateCmd_WithFromAndReply(t *testing.T) {
 		"--from", "alias@example.com",
 		"--reply-to-message-id", "m1",
 		"--attach", attachPath,
+		"--attach=",
 	}, ctx, flags); err != nil {
 		t.Fatalf("execute: %v", err)
 	}
@@ -556,7 +558,7 @@ func TestGmailDraftsCreateCmd_WithFromAndReply(t *testing.T) {
 	if err := json.Unmarshal(jsonOut.Bytes(), &parsed); err != nil {
 		t.Fatalf("decode output: %v", err)
 	}
-	if len(parsed.Attachments) != 1 || parsed.Attachments[0].Filename != "note.txt" || parsed.Attachments[0].Size != 5 {
+	if len(parsed.Attachments) != 1 || parsed.Attachments[0].Filename != "Note, final.txt" || parsed.Attachments[0].Size != 5 {
 		t.Fatalf("unexpected attachment metadata: %#v", parsed.Attachments)
 	}
 }
@@ -583,14 +585,11 @@ func TestGmailDraftsCreateCmd_WithQuote(t *testing.T) {
 			if plain := rawTextPart(t, s, "text/plain"); !strings.Contains(plain, "On Mon, Jan 1, 2024 at 12:00\u202fAM Alice <alice@example.com> wrote:") {
 				t.Fatalf("missing quoted attribution in text/plain part:\n%s", plain)
 			}
-			if htmlPart := rawTextPart(t, s, "text/html"); !strings.Contains(htmlPart, `On Mon, Jan 1, 2024 at 12:00`+"\u202f"+`AM Alice &lt;<a href="mailto:alice@example.com">alice@example.com</a>&gt; wrote:`) {
-				t.Fatalf("missing linked HTML attribution in text/html part:\n%s", htmlPart)
+			if htmlPart := rawTextPart(t, s, "text/html"); !strings.Contains(htmlPart, gmailQuoteOpen+"On "+isolatedHTML("Mon, Jan 1, 2024 at 12:00\u202fAM")+" "+isolatedHTML("Alice")+" "+quoteAddressHTML("alice@example.com")+" wrote:</div>") {
+				t.Fatalf("missing quoted HTML block with linked attribution in text/html part:\n%s", htmlPart)
 			}
 			if !strings.Contains(s, "> Original plain line") {
 				t.Fatalf("missing quoted plain body in raw:\n%s", s)
-			}
-			if !strings.Contains(s, "gmail_quote") {
-				t.Fatalf("missing quoted html block in raw:\n%s", s)
 			}
 			writeGmailDraftResponse(w)
 			return
@@ -676,7 +675,7 @@ func TestGmailDraftsCreateCmd_WithFromWorkspaceAliasNoVerificationStatus(t *test
 
 func TestGmailDraftsUpdateCmd_JSON(t *testing.T) {
 	attData := []byte("attachment")
-	attachPath := filepath.Join(t.TempDir(), "note.txt")
+	attachPath := filepath.Join(t.TempDir(), "Note, revised.txt")
 	if err := os.WriteFile(attachPath, attData, 0o600); err != nil {
 		t.Fatalf("WriteFile: %v", err)
 	}
@@ -748,7 +747,7 @@ func TestGmailDraftsUpdateCmd_JSON(t *testing.T) {
 			if !strings.Contains(s, "Hello") {
 				t.Fatalf("missing body in raw:\n%s", s)
 			}
-			if !strings.Contains(s, "Content-Disposition: attachment; filename=\"note.txt\"") {
+			if !strings.Contains(s, "Content-Disposition: attachment; filename=\"Note, revised.txt\"") {
 				t.Fatalf("missing attachment header in raw:\n%s", s)
 			}
 			if !strings.Contains(s, base64.StdEncoding.EncodeToString(attData)) {
@@ -796,7 +795,7 @@ func TestGmailDraftsUpdateCmd_JSON(t *testing.T) {
 	if parsed.DraftID != "d1" || parsed.ThreadID != "t1" {
 		t.Fatalf("unexpected json: %#v", parsed)
 	}
-	if len(parsed.Attachments) != 1 || parsed.Attachments[0].Filename != "note.txt" || parsed.Attachments[0].Size != int64(len(attData)) {
+	if len(parsed.Attachments) != 1 || parsed.Attachments[0].Filename != "Note, revised.txt" || parsed.Attachments[0].Size != int64(len(attData)) {
 		t.Fatalf("unexpected attachment metadata: %#v", parsed.Attachments)
 	}
 }
@@ -1418,8 +1417,8 @@ func TestGmailDraftsUpdateCmd_WithQuoteFromExistingThread(t *testing.T) {
 			if !strings.Contains(s, "> Original thread message") {
 				t.Fatalf("missing quoted plain body in raw:\n%s", s)
 			}
-			if !strings.Contains(s, "gmail_quote") {
-				t.Fatalf("missing quoted html block in raw:\n%s", s)
+			if htmlPart := rawTextPart(t, s, "text/html"); !strings.Contains(htmlPart, gmailQuoteOpen) {
+				t.Fatalf("missing quoted html block in text/html part:\n%s", htmlPart)
 			}
 			w.Header().Set("Content-Type", "application/json")
 			_ = json.NewEncoder(w).Encode(map[string]any{
@@ -1559,6 +1558,9 @@ func TestGmailDraftsUpdateCmd_WithQuoteAndReplyToMessageID(t *testing.T) {
 			}
 			if !strings.Contains(s, "> Quoted from explicit message id") {
 				t.Fatalf("missing quoted plain body in raw:\n%s", s)
+			}
+			if htmlPart := rawTextPart(t, s, "text/html"); !strings.Contains(htmlPart, gmailQuoteOpen) {
+				t.Fatalf("missing quoted html block in text/html part:\n%s", htmlPart)
 			}
 			writeGmailDraftResponse(w)
 			return
@@ -1891,7 +1893,7 @@ func TestBuildDraftMessageAutoSelectsFromAddressedAliasOnlyWhenRequested(t *test
 		{name: "opt in", autoSelect: true, wantFrom: "alias@example.com"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			msg, _, _, err := buildDraftMessage(context.Background(), svc, "me@example.com", draftComposeInput{
+			msg, _, _, _, err := buildDraftMessage(context.Background(), svc, "me@example.com", draftComposeInput{
 				Body:                   "Thanks",
 				ReplyToMessageID:       "m1",
 				AutoFromAddressedAlias: tc.autoSelect,
@@ -2144,12 +2146,22 @@ func runDraftUpdate(t *testing.T, srv *httptest.Server, args []string) string {
 
 // Omitting --attach on update preserves the draft's existing attachments.
 func TestGmailDraftsUpdateCmd_PreservesAttachmentsWhenOmitted(t *testing.T) {
+	checkDraftPreservesAttachments(t)
+}
+
+func TestGmailDraftsUpdateCmd_PreservesAttachmentsWhenEmpty(t *testing.T) {
+	checkDraftPreservesAttachments(t, "--attach=", "--attach", "")
+}
+
+func checkDraftPreservesAttachments(t *testing.T, extra ...string) {
+	t.Helper()
 	var posted gmail.Draft
 	attBytesHit := false
 	srv := draftUpdateAttachmentServer(t, &posted, &attBytesHit)
 	defer srv.Close()
 
-	jsonOut := runDraftUpdate(t, srv, []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body"})
+	args := []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body"}
+	jsonOut := runDraftUpdate(t, srv, slices.Concat(args, extra))
 
 	if !attBytesHit {
 		t.Fatal("expected attachment bytes to be fetched for preservation")
@@ -2201,12 +2213,22 @@ func TestGmailDraftsUpdateCmd_PreservesAttachmentsWhenOmitted(t *testing.T) {
 
 // --clear-attachments drops the draft's existing attachments and skips the byte fetch.
 func TestGmailDraftsUpdateCmd_ClearAttachmentsRemovesThem(t *testing.T) {
+	checkDraftClearsAttachments(t)
+}
+
+func TestGmailDraftsUpdateCmd_ClearAttachmentsWithEmptyPath(t *testing.T) {
+	checkDraftClearsAttachments(t, "--attach=")
+}
+
+func checkDraftClearsAttachments(t *testing.T, extra ...string) {
+	t.Helper()
 	var posted gmail.Draft
 	attBytesHit := false
 	srv := draftUpdateAttachmentServer(t, &posted, &attBytesHit)
 	defer srv.Close()
 
-	jsonOut := runDraftUpdate(t, srv, []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body", "--clear-attachments"})
+	args := []string{"d1", "--to", "keep@example.com", "--subject", "S", "--body", "new body", "--clear-attachments"}
+	jsonOut := runDraftUpdate(t, srv, slices.Concat(args, extra))
 
 	if attBytesHit {
 		t.Fatal("did not expect attachment bytes to be fetched when clearing")

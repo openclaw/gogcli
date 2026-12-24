@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"go/parser"
 	"go/token"
+	"io"
+	"os"
 	"strings"
 	"testing"
 
@@ -154,4 +156,41 @@ func extractFunc(t *testing.T, src, name string) string {
 	}
 	t.Fatalf("function %s has unbalanced braces", name)
 	return ""
+}
+
+func TestHelpNeverOverwritesOutput(t *testing.T) {
+	t.Chdir(t.TempDir())
+	if err := os.WriteFile("profile.yaml", []byte("name: sample\nallow:\n  - version\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for _, flag := range []string{"--help", "-h"} {
+		if err := os.WriteFile(flag, []byte("keep"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		for _, args := range [][]string{{"profile.yaml", flag}, {flag, "missing"}, {"", flag, "extra"}} {
+			var out bytes.Buffer
+			if code := run(args, &out, io.Discard); code != 0 || out.String() != usage {
+				t.Fatalf("%q: exit %d, output %q", args, code, out.String())
+			}
+		}
+		if data, err := os.ReadFile(flag); err != nil || string(data) != "keep" {
+			t.Fatalf("%s changed, err=%v", flag, err)
+		}
+	}
+	for _, args := range [][]string{{"", "out"}, {"profile.yaml", "  "}, {"profile.yaml"}} {
+		if code := run(args, io.Discard, io.Discard); code != 2 {
+			t.Fatalf("%q: exit %d", args, code)
+		}
+	}
+	for _, output := range []string{"-1.5", "- first item.go"} {
+		if code := run([]string{"profile.yaml", output}, io.Discard, os.Stderr); code != 0 {
+			t.Fatalf("output %q: exit %d", output, code)
+		}
+	}
+	if code := run([]string{"profile.yaml", "--", "--help"}, io.Discard, os.Stderr); code != 0 {
+		t.Fatalf("literal output: exit %d", code)
+	}
+	if data, err := os.ReadFile("--help"); err != nil || !bytes.Contains(data, []byte("package cmd")) {
+		t.Fatalf("literal output missing: %v", err)
+	}
 }

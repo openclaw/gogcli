@@ -1,6 +1,11 @@
 package cmd
 
-import "testing"
+import (
+	"slices"
+	"testing"
+
+	"github.com/openclaw/gogcli/internal/docssed"
+)
 
 func TestParseSedExpr_EdgeCases(t *testing.T) {
 	tests := []struct {
@@ -67,24 +72,12 @@ func TestParseSedExpr_EdgeCases(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			pattern, replacement, global, err := parseSedExpr(tt.expr)
-			if tt.wantErr {
-				if err == nil {
-					t.Error("expected error, got nil")
-				}
-				return
+			expr, err := docssed.ParseSubstitution(tt.expr)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("parse %q: %v, want error %t", tt.expr, err, tt.wantErr)
 			}
-			if err != nil {
-				t.Fatalf("unexpected error: %v", err)
-			}
-			if pattern != tt.wantPattern {
-				t.Errorf("pattern = %q, want %q", pattern, tt.wantPattern)
-			}
-			if replacement != tt.wantReplace {
-				t.Errorf("replacement = %q, want %q", replacement, tt.wantReplace)
-			}
-			if global != tt.wantGlobal {
-				t.Errorf("global = %v, want %v", global, tt.wantGlobal)
+			if err == nil && (expr.Pattern != tt.wantPattern || expr.Replacement != tt.wantReplace || expr.Global != tt.wantGlobal) {
+				t.Errorf("parsed %q as %q -> %q (global %t), want %q -> %q (global %t)", tt.expr, expr.Pattern, expr.Replacement, expr.Global, tt.wantPattern, tt.wantReplace, tt.wantGlobal)
 			}
 		})
 	}
@@ -189,14 +182,8 @@ func TestParseMarkdownReplacement_EdgeCases(t *testing.T) {
 			if text != tt.wantText {
 				t.Errorf("text = %q, want %q", text, tt.wantText)
 			}
-			if len(formats) != len(tt.wantFormats) {
+			if !slices.Equal(formats, tt.wantFormats) {
 				t.Errorf("formats = %v, want %v", formats, tt.wantFormats)
-				return
-			}
-			for i, f := range formats {
-				if f != tt.wantFormats[i] {
-					t.Errorf("formats[%d] = %q, want %q", i, f, tt.wantFormats[i])
-				}
 			}
 		})
 	}

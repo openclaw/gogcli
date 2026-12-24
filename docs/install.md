@@ -12,8 +12,12 @@ brew install openclaw/tap/gogcli
 gog --version
 ```
 
-The Homebrew formula lives in `openclaw/homebrew-tap` and installs the `gog`
-binary. Release verification should run:
+Homebrew 7 may ask you to trust a third-party formula. Review the
+[OpenClaw tap](https://github.com/openclaw/homebrew-tap) before accepting.
+For a noninteractive install, `brew trust --formula openclaw/tap/gogcli`
+limits trust to this formula.
+
+Maintainers can verify the installed formula with these commands.
 
 ```bash
 brew test openclaw/tap/gogcli
@@ -29,7 +33,7 @@ Once the Docker workflow succeeds:
 
 ```bash
 docker run --rm ghcr.io/openclaw/gogcli:latest version
-docker run --rm ghcr.io/openclaw/gogcli:v0.43.0 version
+docker run --rm ghcr.io/openclaw/gogcli:v0.50.0 version
 ```
 
 Authenticated container runs should mount a persistent `GOG_HOME` directory and
@@ -141,7 +145,7 @@ make
 ./bin/gog --version
 ```
 
-Source builds require at least the `go` version declared in `go.mod` (Go 1.26.0). The `toolchain` directive recommends Go 1.27.2 for normal builds and CI; Docker uses the same preferred toolchain. Environments with `GOTOOLCHAIN=local`, including CodeQL default setup, can use their installed Go 1.26 toolchain; CI tests that minimum series on Go 1.26.9.
+Source builds require at least the `go` version declared in `go.mod` (Go 1.26.0). The `toolchain` directive recommends Go 1.27.5 for normal builds and CI; Docker uses the same preferred toolchain. Environments with `GOTOOLCHAIN=local`, including CodeQL default setup, can use their installed Go 1.26 toolchain; CI tests that minimum series on Go 1.26.12.
 
 ## Safety-profile binaries
 

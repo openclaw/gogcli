@@ -19,7 +19,6 @@ import (
 	"github.com/openclaw/gogcli/internal/app"
 
 	"google.golang.org/api/drive/v3"
-	"google.golang.org/api/option"
 	"google.golang.org/api/slides/v1"
 )
 
@@ -35,7 +34,7 @@ func TestSlidesInsertImage_PlacesSizedImageOnExistingSlide(t *testing.T) {
 				"replies":        []any{map[string]any{}},
 			})
 		case strings.Contains(r.URL.Path, "/presentations/pres1") && r.Method == http.MethodGet:
-			_ = json.NewEncoder(w).Encode(slidesPresGetResponse("", false))
+			_ = json.NewEncoder(w).Encode(slidesPresGetResponse(""))
 		default:
 			http.NotFound(w, r)
 		}
@@ -60,17 +59,9 @@ func TestSlidesInsertImage_PlacesSizedImageOnExistingSlide(t *testing.T) {
 	}))
 	defer driveSrv.Close()
 
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(), option.WithHTTPClient(slidesSrv.Client()), option.WithEndpoint(slidesSrv.URL+"/"))
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(), option.WithHTTPClient(driveSrv.Client()), option.WithEndpoint(driveSrv.URL+"/"))
-	if err != nil {
-		t.Fatalf("drive.NewService: %v", err)
-	}
+	driveSvc := driveServiceFromServer(t, driveSrv)
 
 	imgPath := newTestImage(t, "logo.png")
 	flags := &RootFlags{Account: "a@b.com"}
@@ -176,18 +167,14 @@ func TestSlidesInsertImage_URLSkipsDrive(t *testing.T) {
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{"presentationId": "pres1", "replies": []any{map[string]any{}}})
 		case strings.Contains(r.URL.Path, "/presentations/pres1") && r.Method == http.MethodGet:
-			_ = json.NewEncoder(w).Encode(slidesPresGetResponse("", false))
+			_ = json.NewEncoder(w).Encode(slidesPresGetResponse(""))
 		default:
 			http.NotFound(w, r)
 		}
 	}))
 	defer slidesSrv.Close()
 
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(), option.WithHTTPClient(slidesSrv.Client()), option.WithEndpoint(slidesSrv.URL+"/"))
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 	driveFactory := func(context.Context, string) (*drive.Service, error) {
 		t.Fatal("URL insertion must not create a Drive service")
 		return nil, errors.New("unexpected Drive service call")
@@ -265,14 +252,10 @@ func TestSlidesInsertImage_URLDryRunSkipsServices(t *testing.T) {
 func TestSlidesInsertImage_RejectsMissingSlide(t *testing.T) {
 	slidesSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(slidesPresGetResponse("", false))
+		_ = json.NewEncoder(w).Encode(slidesPresGetResponse(""))
 	}))
 	defer slidesSrv.Close()
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(), option.WithHTTPClient(slidesSrv.Client()), option.WithEndpoint(slidesSrv.URL+"/"))
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
 	driveFactory := func(context.Context, string) (*drive.Service, error) {
 		t.Fatal("Drive should not be called when the slide is missing")
 		return nil, errors.New("unexpected Drive service call")
@@ -297,7 +280,7 @@ func TestSlidesInsertImage_WarnsWhenCleanupFails(t *testing.T) {
 		case strings.HasSuffix(r.URL.Path, ":batchUpdate") && r.Method == http.MethodPost:
 			_ = json.NewEncoder(w).Encode(map[string]any{"presentationId": "pres1", "replies": []any{map[string]any{}}})
 		case strings.Contains(r.URL.Path, "/presentations/pres1") && r.Method == http.MethodGet:
-			_ = json.NewEncoder(w).Encode(slidesPresGetResponse("", false))
+			_ = json.NewEncoder(w).Encode(slidesPresGetResponse(""))
 		default:
 			http.NotFound(w, r)
 		}
@@ -321,16 +304,8 @@ func TestSlidesInsertImage_WarnsWhenCleanupFails(t *testing.T) {
 	}))
 	defer driveSrv.Close()
 
-	slidesSvc, err := slides.NewService(context.Background(),
-		option.WithoutAuthentication(), option.WithHTTPClient(slidesSrv.Client()), option.WithEndpoint(slidesSrv.URL+"/"))
-	if err != nil {
-		t.Fatalf("slides.NewService: %v", err)
-	}
-	driveSvc, err := drive.NewService(context.Background(),
-		option.WithoutAuthentication(), option.WithHTTPClient(driveSrv.Client()), option.WithEndpoint(driveSrv.URL+"/"))
-	if err != nil {
-		t.Fatalf("drive.NewService: %v", err)
-	}
+	slidesSvc := newSlidesServiceFromServer(t, slidesSrv)
+	driveSvc := driveServiceFromServer(t, driveSrv)
 
 	imgPath := newTestImage(t, "logo.png")
 	flags := &RootFlags{Account: "a@b.com"}

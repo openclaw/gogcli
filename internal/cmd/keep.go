@@ -9,6 +9,7 @@ import (
 	keepapi "google.golang.org/api/keep/v1"
 
 	"github.com/openclaw/gogcli/internal/config"
+	"github.com/openclaw/gogcli/internal/googleapi"
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
 )
@@ -65,16 +66,7 @@ func (c *KeepListCmd) Run(ctx context.Context, flags *RootFlags, keep *KeepCmd) 
 	}
 
 	if outfmt.IsJSON(ctx) {
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
-			"notes":         notes,
-			"nextPageToken": nextPageToken,
-		}); err != nil {
-			return err
-		}
-		if len(notes) == 0 {
-			return failEmptyExit(c.FailEmpty)
-		}
-		return nil
+		return writeListPageJSON(ctx, "notes", notes, nextPageToken, c.FailEmpty)
 	}
 
 	if len(notes) == 0 {
@@ -427,6 +419,10 @@ func getKeepService(ctx context.Context, flags *RootFlags, keepCmd *KeepCmd) (*k
 	account, err := requireAccount(flags)
 	if err != nil {
 		return nil, err
+	}
+	// The relay behind the base URL authenticates; no key file is read.
+	if googleapi.APIBaseURLEnabled(ctx) {
+		return keepServiceWithServiceAccount(ctx, "", account)
 	}
 
 	serviceAccounts, err := commandServiceAccountStore(ctx)

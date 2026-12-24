@@ -155,7 +155,11 @@ func (c *APICallCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err != nil {
 		return err
 	}
-	request, err := discoveryapi.NewRequest(ctx, method.Spec.HttpMethod, requestURL, body)
+	requestCtx := ctx
+	if isDiscoveryGmailDeliveryMethod(method.ID) {
+		requestCtx = googleapi.WithoutServerErrorRetries(ctx)
+	}
+	request, err := discoveryapi.NewRequest(requestCtx, method.Spec.HttpMethod, requestURL, body)
 	if err != nil {
 		return fmt.Errorf("build API request: %w", err)
 	}
@@ -306,6 +310,18 @@ func discoveryScopeScore(scope string) int {
 
 func isDiscoveryGmailSendMethod(methodID string) bool {
 	return methodID == "gmail.users.messages.send" || methodID == "gmail.users.drafts.send"
+}
+
+// isDiscoveryGmailDeliveryMethod reports methods that deliver or store a
+// message. A 5xx does not prove such a write was not applied, so they must not
+// be replayed after one.
+func isDiscoveryGmailDeliveryMethod(methodID string) bool {
+	switch methodID {
+	case "gmail.users.messages.import", "gmail.users.messages.insert", "gmail.users.drafts.create":
+		return true
+	}
+
+	return isDiscoveryGmailSendMethod(methodID)
 }
 
 func checkDiscoveryGmailNoSend(ctx context.Context, flags *RootFlags, methodID string) error {
