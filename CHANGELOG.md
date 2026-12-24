@@ -2,6 +2,7 @@
 
 ## 0.51.1 - Unreleased
 
+- Drive: report inherited permissions as `skipped` in bulk removal and role changes. Keep all matches in `count` and change each direct permission once. (#1443) Thanks @SebTardif.
 - Classroom: reject `NaN` and infinity for grades and coursework points, including JSON dry runs. The same check covers Docs and Slides numeric flags. (#1444) Thanks @Yaraill.
 - Gmail: include labels from every message in CLI and MCP thread search, so scripts see `INBOX` and `UNREAD` on replies. (#1445, #1446) Thanks @sghanna and @kvnloo.
 - MCP: opt in by exact name to Calendar event changes, RSVP and Gmail label and filter management. Guest notifications and deletions require separate grants. (#1181) Thanks @salmonumbrella.

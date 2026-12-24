@@ -73,16 +73,11 @@ func (c *DriveBulkRemovePublicCmd) Run(ctx context.Context, flags *RootFlags) er
 	if err != nil {
 		return err
 	}
-	for i := range plans {
-		plans[i].Action = "remove"
-	}
-	if err := driveBulkConfirm(ctx, flags, plans, "remove public Drive permissions"); err != nil {
+	changes := driveBulkChanges(plans, "remove")
+	if err := driveBulkConfirm(ctx, flags, changes, "remove public Drive permissions"); err != nil {
 		return err
 	}
-	for _, plan := range plans {
-		if plan.Inherited {
-			continue
-		}
+	for _, plan := range changes {
 		if err := svc.Permissions.Delete(plan.FileID, plan.PermissionID).SupportsAllDrives(true).Context(ctx).Do(); err != nil {
 			return fmt.Errorf("remove permission %s from %s: %w", plan.PermissionID, plan.FileID, err)
 		}
@@ -140,17 +135,11 @@ func (c *DriveBulkUpdateRoleCmd) Run(ctx context.Context, flags *RootFlags) erro
 	if err != nil {
 		return err
 	}
-	for i := range plans {
-		plans[i].Action = "updateRole"
-		plans[i].NewRole = to
-	}
-	if err := driveBulkConfirm(ctx, flags, plans, fmt.Sprintf("update %d Drive permission roles from %s to %s", len(plans), from, to)); err != nil {
+	changes := driveBulkChanges(plans, "updateRole")
+	if err := driveBulkConfirm(ctx, flags, changes, fmt.Sprintf("update %d Drive permission roles from %s to %s", len(changes), from, to)); err != nil {
 		return err
 	}
-	for _, plan := range plans {
-		if plan.Inherited {
-			continue
-		}
+	for _, plan := range changes {
 		if _, err := svc.Permissions.Update(plan.FileID, plan.PermissionID, &drive.Permission{Role: plan.NewRole}).
 			SupportsAllDrives(true).
 			Fields("id,role").
@@ -190,8 +179,28 @@ func collectDriveBulkPlans(ctx context.Context, svc *drive.Service, items []driv
 	return plans, nil
 }
 
-func driveBulkConfirm(ctx context.Context, flags *RootFlags, plans []driveBulkPermissionPlan, action string) error {
-	if len(plans) == 0 {
+func driveBulkChanges(plans []driveBulkPermissionPlan, action string) []*driveBulkPermissionPlan {
+	seen := make(map[[2]string]bool)
+	changes := make([]*driveBulkPermissionPlan, 0, len(plans))
+	for i := range plans {
+		plan := &plans[i]
+		if plan.Inherited {
+			plan.Action = "skipped"
+			plan.NewRole = ""
+			continue
+		}
+		plan.Action = action
+		key := [2]string{plan.FileID, plan.PermissionID}
+		if !seen[key] {
+			seen[key] = true
+			changes = append(changes, plan)
+		}
+	}
+	return changes
+}
+
+func driveBulkConfirm(ctx context.Context, flags *RootFlags, changes []*driveBulkPermissionPlan, action string) error {
+	if len(changes) == 0 {
 		return nil
 	}
 	return confirmDestructiveChecked(ctx, flagsWithoutDryRun(flags), action)
