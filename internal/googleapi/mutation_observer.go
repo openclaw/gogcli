@@ -47,6 +47,7 @@ func (t mutationTransport) RoundTrip(req *http.Request) (*http.Response, error) 
 	resp, err := t.base.RoundTrip(req)
 	if err == nil && resp != nil {
 		t.attempt.status.Store(int32(resp.StatusCode)) //nolint:gosec // HTTP status codes are three digits
+
 		if resp.StatusCode >= 300 && resp.StatusCode < 400 {
 			if resp.Body != nil {
 				_ = resp.Body.Close()
