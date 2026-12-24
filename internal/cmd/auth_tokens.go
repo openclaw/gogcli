@@ -154,7 +154,7 @@ func (c *AuthTokensExportCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if err != nil {
 		return err
 	}
-	tok, err := getTokenForExport(store, client, email)
+	tok, err := readTokenWithoutMigration(store, client, email)
 	if err != nil {
 		return err
 	}
@@ -222,7 +222,7 @@ func (c *AuthTokensExportCmd) Run(ctx context.Context, flags *RootFlags) error {
 	return nil
 }
 
-func getTokenForExport(store secrets.Store, client string, email string) (secrets.Token, error) {
+func readTokenWithoutMigration(store secrets.Store, client string, email string) (secrets.Token, error) {
 	if noMigrate, ok := store.(tokenNoMigrateGetter); ok {
 		return noMigrate.GetTokenNoMigrate(client, email)
 	}
