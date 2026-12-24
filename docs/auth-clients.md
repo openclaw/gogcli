@@ -2,6 +2,27 @@
 
 Use multiple OAuth client credentials (for different Google Cloud projects or brands) without mixing refresh tokens.
 
+## Check one operation offline
+
+```sh
+gog --account you@example.com auth check-operation docs.write --json
+gog --account you@example.com auth check-operation sheets.datasource.refresh
+```
+
+Use `auth check-operation` to compare command rules and locally recorded OAuth
+scopes for `docs.cat`, `docs.write`, `sheets.get`, `sheets.update`,
+`sheets.datasource.refresh`, `drive.get` or `drive.upload`. Other operations
+return a usage error. Connected Sheets refresh checks for writable Sheets
+and the additional BigQuery read-only scope separately.
+
+A successful exit means the report was produced. Inspect `checks` for blocked
+paths, missing scopes or unknown metadata. Direct tokens, ADC, relays and
+service accounts have no applicable stored OAuth scope report. The command
+makes no Google requests and never executes the operation. It checks the
+command path and read-only mode. Flag-specific restrictions, file access
+(including `drive.file`), token validity, API enablement and IAM remain
+unchecked. Use `auth doctor --check` separately for a live refresh check.
+
 ## Where credentials are stored
 
 `gog auth credentials set` writes the client ID to `credentials.json` for the

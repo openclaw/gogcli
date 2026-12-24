@@ -132,6 +132,7 @@ Every `gog` command has a generated docs page. The source of truth is the live C
       - [gog auth alias list](gog-auth-alias-list.md) - List account aliases
       - [gog auth alias set](gog-auth-alias-set.md) - Set an account alias
       - [gog auth alias unset](gog-auth-alias-unset.md) - Remove an account alias
+    - [gog auth check-operation](gog-auth-check-operation.md) - Compare a Docs, Sheets or Drive operation with local command rules and recorded OAuth scopes (offline)
     - [gog auth credentials](gog-auth-credentials.md) - Manage OAuth client credentials
       - [gog auth credentials list](gog-auth-credentials-list.md) - List stored OAuth client credentials
       - [gog auth credentials remove](gog-auth-credentials-remove.md) - Remove stored OAuth client credentials

@@ -7,6 +7,10 @@ import (
 )
 
 func enforceEnabledCommands(kctx *kong.Context, enabled string, enabledExact string) error {
+	return checkEnabledPath(commandPath(kctx.Command()), enabled, enabledExact)
+}
+
+func checkEnabledPath(path []string, enabled, enabledExact string) error {
 	enabled = strings.TrimSpace(enabled)
 	enabledExact = strings.TrimSpace(enabledExact)
 	if enabled == "" && enabledExact == "" {
@@ -25,7 +29,6 @@ func enforceEnabledCommands(kctx *kong.Context, enabled string, enabledExact str
 		return nil
 	}
 
-	path := commandPath(kctx.Command())
 	if len(path) == 0 {
 		return nil
 	}
@@ -37,6 +40,10 @@ func enforceEnabledCommands(kctx *kong.Context, enabled string, enabledExact str
 }
 
 func enforceDisabledCommands(kctx *kong.Context, disabled string) error {
+	return checkDisabledPath(commandPath(kctx.Command()), disabled)
+}
+
+func checkDisabledPath(path []string, disabled string) error {
 	disabled = strings.TrimSpace(disabled)
 	if disabled == "" {
 		return nil
@@ -45,7 +52,6 @@ func enforceDisabledCommands(kctx *kong.Context, disabled string) error {
 	if len(deny) == 0 {
 		return usage("--disable-commands must contain at least one command or be empty")
 	}
-	path := commandPath(kctx.Command())
 	if len(path) == 0 {
 		return nil
 	}
