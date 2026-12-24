@@ -1,18 +1,25 @@
 # Changelog
 
-## 0.51.1 - Unreleased
+## 0.52.0 - 2026-12-24
 
-- Drive: report inherited permissions as `skipped` in bulk removal and role changes. Keep all matches in `count` and change each direct permission once. (#1443) Thanks @SebTardif.
-- Classroom: reject `NaN` and infinity for grades and coursework points, including JSON dry runs. The same check covers Docs and Slides numeric flags. (#1444) Thanks @Yaraill.
-- Gmail: include labels from every message in CLI and MCP thread search, so scripts see `INBOX` and `UNREAD` on replies. (#1445, #1446) Thanks @sghanna and @kvnloo.
-- MCP: opt in by exact name to Calendar event changes, RSVP and Gmail label and filter management. Guest notifications and deletions require separate grants. (#1181) Thanks @salmonumbrella.
-- Calendar: report unreadable calendars as incomplete in conflicts, free/busy, team scheduling and MCP. Keep known overlaps and return a nonzero status. (#1440) Thanks @SebTardif.
-- MCP: opt in by exact name to bounded Gmail raw and attachment exports, compact thread search, message ID paging and typed Calendar reads. Existing tool grants stay unchanged. (#1181) Thanks @salmonumbrella.
-- Docs: anchor comments to body text or a UTF-16 range with `docs comments add --at` or `--range`, optionally targeting a tab or assigning the comment. (#1159) Thanks @ignacioreyna.
-- Auth: compare seven Docs, Sheets and Drive operations with local command rules and recorded OAuth scopes offline using `auth check-operation`. (#1234) Thanks @ryo-touch.
-- Safety profiles: use optional `denied-values` rules to block specific flag values before a command runs. Existing presets are unchanged. (#1263) Thanks @bautrey.
-- Tasks: keep monthly and yearly repeats on the original due day or the last day of a shorter month, including February in common years. (#1309) Thanks @saariuslystoned.
-- Google API: stop replaying sends, creates, image inserts and other non-idempotent writes after server errors. Docs and Slides still retry image retrieval rejections. (#1435) Thanks @SebTardif.
+**Highlights:** AI clients can now read calendars and export mail. If you allow each action by its exact name, they can also change events, answer invitations and manage Gmail labels and filters. `gog` no longer shows you as free when it can’t read a calendar. You can anchor Docs comments to text.
+
+### Changes scripts may notice
+
+- Gmail thread search in the CLI and MCP now combines labels from every message, including `INBOX` and `UNREAD` on replies. (#1445, #1446) Thanks @sghanna and @kvnloo.
+- `calendar conflicts`, `calendar freebusy` and `calendar team` keep known results and exit 1 if a calendar can’t be read. MCP also flags incomplete results. (#1440) Thanks @SebTardif.
+- Drive bulk removal and role changes report inherited permissions as `skipped`. The `count` includes all matches. Each direct permission changes only once. (#1443) Thanks @SebTardif.
+- Classroom rejects `NaN` and infinity for grades and coursework points. These values also fail in Docs and Slides numeric flags. The exit code is 2, even in JSON dry runs. (#1444) Thanks @Yaraill.
+- If retrying a send, create or image insert could cause a duplicate, `gog` now passes the first server error (5xx) to your script. Check what succeeded before retrying. Docs and Slides still retry when Google rejects an image it couldn’t fetch. (#1435) Thanks @SebTardif.
+
+### More changes
+
+- Enable MCP reads by exact tool name to look up calendars, export raw Gmail messages and attachments with size limits, search compact thread summaries and page through message IDs. (#1181, #1441) Thanks @salmonumbrella.
+- To change events, answer invitations or manage Gmail labels and filters over MCP, grant `--allow-write` and name each action exactly in `--allow-tool`. Existing grants and wildcards enable none of these writes. Guest notifications and deletions need separate grants. Filters created this way can’t forward or delete mail. (#1181, #1442) Thanks @salmonumbrella.
+- Anchor a Docs comment to body text with `docs comments add --at` or a UTF-16 range with `--range`. You can also choose a tab or assign the comment. (#1159, #1439) Thanks @ignacioreyna.
+- Use `auth check-operation` offline to check seven Docs, Sheets and Drive operations against local command rules and recorded OAuth scopes. (#1234, #1438) Thanks @ryo-touch.
+- Safety profiles can block specific flag values before a command runs with `denied-values`. Existing presets are unchanged. (#1263) Thanks @bautrey.
+- Tasks that repeat monthly or yearly keep their original due day or fall on the last day of a shorter month, including February in non-leap years. (#1309) Thanks @saariuslystoned.
 
 ## 0.51.0 - 2026-12-23
 
