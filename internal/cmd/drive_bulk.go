@@ -49,6 +49,8 @@ type driveBulkPermissionPlan struct {
 	Action       string `json:"action"`
 }
 
+const driveBulkActionSkipped = "skipped"
+
 func (c *DriveBulkRemovePublicCmd) Run(ctx context.Context, flags *RootFlags) error {
 	u := ui.FromContext(ctx)
 	if boundsErr := validateDriveScanBounds(c.Depth, c.Max); boundsErr != nil {
@@ -73,10 +75,8 @@ func (c *DriveBulkRemovePublicCmd) Run(ctx context.Context, flags *RootFlags) er
 	if err != nil {
 		return err
 	}
-	for i := range plans {
-		plans[i].Action = "remove"
-	}
-	if err := driveBulkConfirm(ctx, flags, plans, "remove public Drive permissions"); err != nil {
+	applied := labelDriveBulkPlans(plans, "remove", "")
+	if err := driveBulkConfirm(ctx, flags, applied, "remove public Drive permissions"); err != nil {
 		return err
 	}
 	for _, plan := range plans {
@@ -140,11 +140,8 @@ func (c *DriveBulkUpdateRoleCmd) Run(ctx context.Context, flags *RootFlags) erro
 	if err != nil {
 		return err
 	}
-	for i := range plans {
-		plans[i].Action = "updateRole"
-		plans[i].NewRole = to
-	}
-	if err := driveBulkConfirm(ctx, flags, plans, fmt.Sprintf("update %d Drive permission roles from %s to %s", len(plans), from, to)); err != nil {
+	applied := labelDriveBulkPlans(plans, "updateRole", to)
+	if err := driveBulkConfirm(ctx, flags, applied, fmt.Sprintf("update %d Drive permission roles from %s to %s", applied, from, to)); err != nil {
 		return err
 	}
 	for _, plan := range plans {
@@ -190,8 +187,35 @@ func collectDriveBulkPlans(ctx context.Context, svc *drive.Service, items []driv
 	return plans, nil
 }
 
-func driveBulkConfirm(ctx context.Context, flags *RootFlags, plans []driveBulkPermissionPlan, action string) error {
-	if len(plans) == 0 {
+func labelDriveBulkPlans(plans []driveBulkPermissionPlan, action, newRole string) int {
+	applied := 0
+	for i := range plans {
+		if plans[i].Inherited {
+			plans[i].Action = driveBulkActionSkipped
+			plans[i].NewRole = ""
+			continue
+		}
+		plans[i].Action = action
+		if newRole != "" {
+			plans[i].NewRole = newRole
+		}
+		applied++
+	}
+	return applied
+}
+
+func driveBulkAppliedCount(plans []driveBulkPermissionPlan) int {
+	applied := 0
+	for _, plan := range plans {
+		if !plan.Inherited {
+			applied++
+		}
+	}
+	return applied
+}
+
+func driveBulkConfirm(ctx context.Context, flags *RootFlags, applied int, action string) error {
+	if applied == 0 {
 		return nil
 	}
 	return confirmDestructiveChecked(ctx, flagsWithoutDryRun(flags), action)
@@ -215,7 +239,7 @@ func writeDriveBulkResult(ctx context.Context, u *ui.UI, plans []driveBulkPermis
 	if outfmt.IsJSON(ctx) {
 		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
 			"items":     plans,
-			"count":     len(plans),
+			"count":     driveBulkAppliedCount(plans),
 			"truncated": truncated,
 		})
 	}
