@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"context"
 	"fmt"
 	"hash/fnv"
 	"reflect"
@@ -8,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/alecthomas/kong"
+
+	"github.com/openclaw/gogcli/internal/safetyprofile"
 )
 
 type bakedSafetyProfile struct {
@@ -25,6 +28,10 @@ func bakedSafetyHashPath(parts []string) uint64 {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(strings.Join(parts, ".")))
 	return h.Sum64()
+}
+
+func bakedSafetyDeniedValueHash(path []string, flag, value string) uint64 {
+	return safetyprofile.HashRule(safetyprofile.DeniedValueKey(strings.Join(path, "."), flag, value))
 }
 
 func enforceBakedSafetyProfile(kctx *kong.Context) error {
@@ -200,6 +207,176 @@ func enforceLockedFlags(kctx *kong.Context) error {
 	kctx.Path = kctx.Path[:pathLen]
 	if validationErr != nil {
 		return usagef("baked safety profile %q has locked flags that are invalid for the selected command", state.profileName)
+	}
+	return nil
+}
+
+func verifyBakedFlagPolicyExists(root *kong.Node) error {
+	if err := verifyLockedFlagsExist(root); err != nil {
+		return err
+	}
+	return verifyDeniedValueRulesExist(root)
+}
+
+func enforceBakedFlagPolicy(ctx context.Context, kctx *kong.Context) error {
+	if err := enforceLockedFlags(kctx); err != nil {
+		return err
+	}
+	return enforceDeniedValues(ctx, kctx)
+}
+
+func deniedValueFlagSupported(flag *kong.Flag) bool {
+	if flag.IsBool() {
+		return false
+	}
+	target := flag.Target.Type()
+	return target.Kind() == reflect.String || (target.Kind() == reflect.Slice && target.Elem().Kind() == reflect.String)
+}
+
+func verifyDeniedValueRulesExist(root *kong.Node) error {
+	want := bakedSafetyDeniedValueRuleCount()
+	if want == 0 {
+		return nil
+	}
+	seen := 0
+	var unsupported error
+	var walk func(node *kong.Node)
+	walk = func(node *kong.Node) {
+		if node == nil {
+			return
+		}
+		if node.Type == kong.CommandNode {
+			path := commandNodePath(node)
+			for _, flag := range node.Flags {
+				if exists, _ := bakedSafetyDeniedValueRule(path, flag.Name); !exists {
+					continue
+				}
+				seen++
+				if !deniedValueFlagSupported(flag) && unsupported == nil {
+					unsupported = usagef("baked safety profile %q denies values of --%s on %q, but only string and list flags can have denied values", bakedSafetyProfileName(), flag.Name, strings.Join(path, " "))
+				}
+			}
+		}
+		for _, child := range node.Children {
+			walk(child)
+		}
+	}
+	walk(root)
+	if seen < want {
+		return usagef("baked safety profile %q denies values for %d flag(s) but only %d exist; check the denied-values paths and flag names", bakedSafetyProfileName(), want, seen)
+	}
+	return unsupported
+}
+
+func enforceDeniedValues(ctx context.Context, kctx *kong.Context) error {
+	if !bakedSafetyEnabled() || bakedSafetyDeniedValueRuleCount() == 0 {
+		return nil
+	}
+	selected := kctx.Selected()
+	if selected == nil {
+		return nil
+	}
+	path := commandNodePath(selected)
+	if strings.Join(path, ".") == "api.call" {
+		return usage("api call is unavailable under a baked safety profile; use a first-class command")
+	}
+	var paths [][]string
+	var walk func(*kong.Node)
+	walk = func(node *kong.Node) {
+		if node.Type == kong.CommandNode && node.Target.Type() == selected.Target.Type() {
+			paths = append(paths, commandNodePath(node))
+		}
+		for _, child := range node.Children {
+			walk(child)
+		}
+	}
+	walk(kctx.Model.Node)
+	for _, flag := range selected.Flags {
+		for _, rulePath := range paths {
+			for _, name := range deniedFlagNames(path, flag.Name) {
+				exists, anyValue := bakedSafetyDeniedValueRule(rulePath, name)
+				if !exists {
+					continue
+				}
+				values := deniedFlagInputs(ctx, kctx, flag)
+				if anyValue && flagOnCommandLine(kctx, flag.Name) || deniedFlagMatches(rulePath, name, values, anyValue) {
+					return usagef("flag --%s is denied for %q by baked safety profile %q", flag.Name, strings.Join(path, " "), bakedSafetyProfileName())
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func deniedFlagNames(path []string, name string) []string {
+	switch strings.Join(path, ".") {
+	case "gmail.thread.modify", "gmail.batch.modify":
+		switch name {
+		case "add", "add-label":
+			return []string{"add", "add-label"}
+		case "remove", "remove-label":
+			return []string{"remove", "remove-label"}
+		}
+	}
+	return []string{name}
+}
+
+func deniedFlagInputs(ctx context.Context, kctx *kong.Context, flag *kong.Flag) []string {
+	values := flagStringValues(flag.Target)
+	if flag.Name != "timezone" || len(values) != 1 {
+		return values
+	}
+	var local bool
+	switch cmd := kctx.Selected().Target.Addr().Interface().(type) {
+	case *GmailSearchCmd:
+		local = cmd.Local
+	case *GmailMessagesSearchCmd:
+		local = cmd.Local
+	case *GmailWatchPullCmd:
+		local = cmd.Local
+	case *GmailWatchServeCmd:
+		local = cmd.Local
+	case *TimeNowCmd, *CalendarTimeCmd:
+	default:
+		return values
+	}
+	if local {
+		return append(values, "local")
+	}
+	if strings.TrimSpace(values[0]) == "" {
+		_, value := configuredTimezoneValue(ctx)
+		return []string{value}
+	}
+	return values
+}
+
+func deniedFlagMatches(path []string, name string, values []string, anyValue bool) bool {
+	for _, raw := range values {
+		if anyValue && strings.TrimSpace(raw) != "" {
+			return true
+		}
+		if bakedSafetyDeniedValueMatch(path, name, safetyprofile.FoldValue(raw)) {
+			return true
+		}
+		for part := range strings.SplitSeq(raw, ",") {
+			if bakedSafetyDeniedValueMatch(path, name, safetyprofile.FoldValue(part)) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func flagStringValues(target reflect.Value) []string {
+	switch target.Kind() {
+	case reflect.String:
+		return []string{target.String()}
+	case reflect.Slice:
+		out := make([]string, 0, target.Len())
+		for i := range target.Len() {
+			out = append(out, target.Index(i).String())
+		}
+		return out
 	}
 	return nil
 }

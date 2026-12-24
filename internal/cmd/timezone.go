@@ -46,19 +46,12 @@ func resolveTimezone(ctx context.Context, timezone string, local bool, mode time
 		return loc, err
 	}
 
-	if loc, ok, err := parseTimezoneValue(envTimezoneLabel, os.Getenv("GOG_TIMEZONE"), false); ok || err != nil {
-		return loc, err
-	}
-
-	if cfg, ok := readConfigOptional(ctx); ok && cfg.DefaultTimezone != "" {
-		loc, ok, err := parseTimezoneValue(configTimezoneLabel, cfg.DefaultTimezone, false)
-		if ok {
-			if err != nil {
-				warnInvalidConfigTimezone(diagnostics, cfg.DefaultTimezone, mode)
-			} else {
-				return loc, nil
-			}
+	label, value := configuredTimezoneValue(ctx)
+	if loc, ok, err := parseTimezoneValue(label, value, false); ok {
+		if err == nil || label == envTimezoneLabel {
+			return loc, err
 		}
+		warnInvalidConfigTimezone(diagnostics, value, mode)
 	}
 
 	if mode == timezoneWithFallback {
@@ -67,6 +60,14 @@ func resolveTimezone(ctx context.Context, timezone string, local bool, mode time
 
 	// No explicit timezone configured; nil signals caller to use its own fallback.
 	return nil, nil //nolint:nilnil // intentional: nil means no config, let caller decide fallback
+}
+
+func configuredTimezoneValue(ctx context.Context) (string, string) {
+	if value := os.Getenv(envTimezoneLabel); strings.TrimSpace(value) != "" {
+		return envTimezoneLabel, value
+	}
+	cfg, _ := readConfigOptional(ctx)
+	return configTimezoneLabel, cfg.DefaultTimezone
 }
 
 func parseTimezoneValue(label, value string, allowLocal bool) (*time.Location, bool, error) {
