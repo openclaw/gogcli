@@ -85,11 +85,13 @@ func (c *CalendarConflictsCmd) Run(ctx context.Context, flags *RootFlags) error 
 	}
 
 	calendars := map[string]calendar.FreeBusyCalendar{}
+	var groups map[string]calendar.FreeBusyGroup
 	if resp != nil {
 		calendars = resp.Calendars
+		groups = resp.Groups
 	}
 	conflicts := detectConflicts(calendars)
-	readErrors := calendarConflictReadErrors(calendars, calendarIDs)
+	readErrors := calendarConflictReadErrors(calendars, groups, calendarIDs)
 	warnCalendarFreeBusyReadErrors(u, readErrors)
 
 	if outfmt.IsJSON(ctx) {
@@ -130,13 +132,14 @@ type calendarConflictReadError struct {
 	Reasons  []string `json:"reasons"`
 }
 
-func calendarConflictReadErrors(calendars map[string]calendar.FreeBusyCalendar, requested []string) []calendarConflictReadError {
+func calendarConflictReadErrors(calendars map[string]calendar.FreeBusyCalendar, groups map[string]calendar.FreeBusyGroup, requested []string) []calendarConflictReadError {
 	if calendars == nil {
 		calendars = map[string]calendar.FreeBusyCalendar{}
 	}
-	seen := make(map[string]bool, len(requested)+len(calendars))
+	seen := make(map[string]bool, len(requested)+len(calendars)+len(groups))
 	var out []calendarConflictReadError
-	consider := func(calendarID string) {
+	var consider func(calendarID string)
+	consider = func(calendarID string) {
 		calendarID = strings.TrimSpace(calendarID)
 		if calendarID == "" || seen[calendarID] {
 			return
@@ -144,7 +147,20 @@ func calendarConflictReadErrors(calendars map[string]calendar.FreeBusyCalendar, 
 		seen[calendarID] = true
 		data, ok := calendars[calendarID]
 		if !ok {
+			if group, groupOK := groups[calendarID]; groupOK {
+				reasons := calendarFreeBusyErrorReasons(calendar.FreeBusyCalendar{Errors: group.Errors})
+				if len(reasons) > 0 {
+					out = append(out, calendarConflictReadError{Calendar: calendarID, Reasons: reasons})
+					return
+				}
+				for _, memberID := range group.Calendars {
+					consider(memberID)
+				}
+
+				return
+			}
 			out = append(out, calendarConflictReadError{Calendar: calendarID, Reasons: []string{"missing"}})
+
 			return
 		}
 		reasons := calendarFreeBusyErrorReasons(data)
@@ -179,7 +195,7 @@ func incompleteCalendarConflictsError(readErrors []calendarConflictReadError) er
 	for _, item := range readErrors {
 		names = append(names, item.Calendar)
 	}
-	return fmt.Errorf("calendar conflicts incomplete: %s", strings.Join(names, ", "))
+	return fmt.Errorf("calendar conflicts incomplete: %s; overlaps that were read are still on stdout", strings.Join(names, ", "))
 }
 
 // detectConflicts finds overlapping busy periods across calendars

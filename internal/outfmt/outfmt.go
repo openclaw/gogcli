@@ -212,6 +212,7 @@ func unwrapPrimary(v any) any {
 		"messages",
 		"labels",
 		"events",
+		"conflicts",
 		"calendars",
 		"courses",
 		"topics",

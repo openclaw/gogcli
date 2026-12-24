@@ -21,7 +21,7 @@ gog calendar (cal) <command> [flags]
 - [gog calendar calendars](gog-calendar-calendars.md) - List calendars
 - [gog calendar changed](gog-calendar-changed.md) - List most recently changed events (including deletions)
 - [gog calendar colors](gog-calendar-colors.md) - Show calendar colors
-- [gog calendar conflicts](gog-calendar-conflicts.md) - Find busy-time overlaps across calendars
+- [gog calendar conflicts](gog-calendar-conflicts.md) - Find busy-time overlaps across calendars. A nonzero exit still prints overlaps that were read.
 - [gog calendar create](gog-calendar-create.md) - Create an event
 - [gog calendar create-calendar](gog-calendar-create-calendar.md) - Create a new secondary calendar
 - [gog calendar delete](gog-calendar-delete.md) - Delete an event

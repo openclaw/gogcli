@@ -421,4 +421,123 @@ func TestCalendarConflictsCmd_KeepsKnownOverlapsWhenAnotherCalendarIsUnread(t *t
 	if !strings.Contains(result.stderr, "missing@example.com") {
 		t.Fatalf("stderr = %q, want the unread calendar warning", result.stderr)
 	}
+	if !strings.Contains(result.err.Error(), "still on stdout") {
+		t.Fatalf("err = %v, want stdout called out for script callers", result.err)
+	}
+}
+
+func TestCalendarConflictsCmd_ExpandedGroupIsNotMissing(t *testing.T) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"calendars": {
+					"primary": {"busy": [{"start": "2024-12-13T10:00:00Z", "end": "2024-12-13T11:00:00Z"}]},
+					"member@example.com": {"busy": [{"start": "2024-12-13T10:30:00Z", "end": "2024-12-13T11:30:00Z"}]}
+				},
+				"groups": {
+					"team@example.com": {"calendars": ["primary", "member@example.com"]}
+				}
+			}`))
+			return
+		}
+		http.NotFound(w, r)
+	})))
+	defer closeCalendar()
+
+	result := executeWithCalendarTestService(t, []string{
+		"--json",
+		"--account", "a@b.com",
+		"calendar", "conflicts",
+		"--from", "2024-12-13T09:00:00Z",
+		"--to", "2024-12-13T12:00:00Z",
+		"--calendars", "primary,team@example.com",
+	}, svc)
+	if result.err != nil {
+		t.Fatalf("expanded group treated as unread: %v\nstderr=%s", result.err, result.stderr)
+	}
+	if strings.Contains(result.stderr, "unknown, not free") || strings.Contains(result.stdout, "incomplete") {
+		t.Fatalf("stdout=%q stderr=%q, group expansion was reported incomplete", result.stdout, result.stderr)
+	}
+	if !strings.Contains(result.stdout, "2024-12-13T10:30:00Z") {
+		t.Fatalf("stdout = %q, want the member overlap", result.stdout)
+	}
+}
+
+func TestCalendarConflictsCmd_GroupExpansionErrorIsNotMissing(t *testing.T) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"calendars": {
+					"primary": {"busy": [{"start": "2024-12-13T10:00:00Z", "end": "2024-12-13T11:00:00Z"}]}
+				},
+				"groups": {
+					"team@example.com": {"errors": [{"domain": "global", "reason": "groupTooBig"}]}
+				}
+			}`))
+			return
+		}
+		http.NotFound(w, r)
+	})))
+	defer closeCalendar()
+
+	result := executeWithCalendarTestService(t, []string{
+		"--account", "a@b.com",
+		"calendar", "conflicts",
+		"--from", "2024-12-13T09:00:00Z",
+		"--to", "2024-12-13T12:00:00Z",
+		"--calendars", "primary,team@example.com",
+	}, svc)
+	if result.err == nil {
+		t.Fatal("expected a non-zero result when the group could not be expanded")
+	}
+	if strings.Contains(result.stderr, "(missing)") || !strings.Contains(result.stderr, "groupTooBig") || !strings.Contains(result.stderr, "team@example.com") {
+		t.Fatalf("stderr = %q, want groupTooBig for team@example.com", result.stderr)
+	}
+	if strings.Contains(result.stdout, "No conflicts found") {
+		t.Fatalf("stdout = %q, reported a clean empty result", result.stdout)
+	}
+}
+
+func TestCalendarConflictsCmd_ResultsOnlyKeepsOverlapsWhenAnotherCalendarIsUnread(t *testing.T) {
+	svc, closeCalendar := newCalendarServiceForTest(t, withPrimaryCalendar(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/freeBusy") && r.Method == http.MethodPost {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(`{
+				"calendars": {
+					"primary": {"busy": [{"start": "2024-12-13T10:00:00Z", "end": "2024-12-13T11:00:00Z"}]},
+					"work@example.com": {"busy": [{"start": "2024-12-13T10:30:00Z", "end": "2024-12-13T11:30:00Z"}]},
+					"missing@example.com": {"errors": [{"domain": "global", "reason": "notFound"}], "busy": []}
+				}
+			}`))
+			return
+		}
+		http.NotFound(w, r)
+	})))
+	defer closeCalendar()
+
+	result := executeWithCalendarTestService(t, []string{
+		"--json", "--results-only",
+		"--account", "a@b.com",
+		"calendar", "conflicts",
+		"--from", "2024-12-13T09:00:00Z",
+		"--to", "2024-12-13T12:00:00Z",
+		"--calendars", "primary,work@example.com,missing@example.com",
+	}, svc)
+	if result.err == nil {
+		t.Fatal("expected a non-zero result when one calendar could not be read")
+	}
+	if strings.Contains(result.stdout, "calendarErrors") || strings.Contains(result.stdout, "incomplete") {
+		t.Fatalf("stdout = %q, results-only included the error envelope", result.stdout)
+	}
+	var overlaps []struct {
+		Start string `json:"start"`
+	}
+	if err := json.Unmarshal([]byte(result.stdout), &overlaps); err != nil {
+		t.Fatalf("json parse: %v\nout=%q", err, result.stdout)
+	}
+	if len(overlaps) != 1 || overlaps[0].Start != "2024-12-13T10:30:00Z" {
+		t.Fatalf("overlaps = %#v", overlaps)
+	}
 }
