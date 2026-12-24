@@ -175,7 +175,11 @@ func TestMCPLegacyPolicyUpgradeThroughCLI(t *testing.T) {
 						t.Errorf("legacy broad write selector did not expose ordinary tool %s", name)
 					}
 				}
-				for _, name := range []string{"gmail_send_message", "gmail_send_draft", "gmail_delete_draft", "gmail_delete_messages"} {
+				for _, name := range []string{
+					"gmail_send_message", "gmail_send_draft", "gmail_delete_draft", "gmail_delete_messages",
+					"gmail_get_raw", "gmail_get_attachment", "gmail_thread_message_ids", "gmail_search_threads",
+					"calendar_list_calendars", "calendar_get_event", "calendar_search_events", "calendar_freebusy",
+				} {
 					if enabled[name] {
 						t.Errorf("legacy broad write selector exposed gated tool %s", name)
 					}

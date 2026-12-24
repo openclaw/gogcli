@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -18,7 +19,7 @@ import (
 )
 
 type McpCmd struct {
-	AllowTool        []string `name:"allow-tool" aliases:"tool" sep:"none" help:"Tool or service allowlist (default: all read-only tools). Examples: gmail.*,docs_get,sheets"`
+	AllowTool        []string `name:"allow-tool" aliases:"tool" sep:"none" help:"Tool or service allowlist (default: standard reads, name additional tools explicitly). Examples: gmail.*,docs_get,sheets"`
 	AllowWrite       bool     `name:"allow-write" help:"Expose write tools. Write tools must also match --allow-tool when that flag is set."`
 	AllowGmailSend   bool     `name:"allow-gmail-send" help:"Allow Gmail sending in addition to write authorization and tool selection"`
 	AllowGmailDelete bool     `name:"allow-gmail-delete" help:"Allow permanent Gmail deletion in addition to write authorization and tool selection; execution also requires --force"`
@@ -39,13 +40,16 @@ const (
 )
 
 type mcpToolSpec struct {
-	Name        string
-	Service     string
-	Risk        mcpToolRisk
-	Capability  mcpToolCapability
-	Description string
-	Options     []mcp.ToolOption
-	BuildArgs   func(mcp.CallToolRequest) ([]string, error)
+	Handle                 func(context.Context, mcp.CallToolRequest, *mcpToolRuntime) *mcp.CallToolResult
+	CommandPath            []string
+	NeedsSnapshot, Bounded bool
+	Name                   string
+	Service                string
+	Risk                   mcpToolRisk
+	Capability             mcpToolCapability
+	Description            string
+	Options                []mcp.ToolOption
+	BuildArgs              func(mcp.CallToolRequest) ([]string, error)
 }
 
 type mcpCommandResult struct {
@@ -80,10 +84,24 @@ func (c *McpCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if len(tools) == 0 {
 		return usage("no MCP tools enabled")
 	}
+	bounded := slices.ContainsFunc(tools, func(t mcpToolSpec) bool { return t.Bounded })
+	if bounded && c.MaxOutputBytes < mcpMinimumOutputBytes {
+		return usage("bounded reads require --max-output-bytes of at least 4096")
+	}
 	if c.ListTools {
 		return mcpPrintTools(stdoutWriter(ctx), tools)
 	}
 
+	var rt *mcpToolRuntime
+	if bounded {
+		rt, err = newMCPToolRuntime(ctx, self, c, flags)
+		if err != nil {
+			return err
+		}
+		if rt.store != nil {
+			defer rt.store.Close()
+		}
+	}
 	artifacts := &mcpArtifactStore{}
 	defer artifacts.close()
 	for _, tool := range tools {
@@ -100,6 +118,9 @@ func (c *McpCmd) Run(ctx context.Context, flags *RootFlags) error {
 	for _, spec := range tools {
 		tool := spec
 		s.AddTool(newMCPTool(tool), func(reqCtx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
+			if tool.Bounded {
+				return rt.runSpecial(reqCtx, tool, req), nil
+			}
 			childCommandArgs, buildErr := tool.BuildArgs(req)
 			if buildErr != nil {
 				result := mcp.NewToolResultError(buildErr.Error())

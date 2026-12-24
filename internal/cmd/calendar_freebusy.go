@@ -2,6 +2,7 @@ package cmd
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -58,8 +59,36 @@ func (c *CalendarFreeBusyCmd) Run(ctx context.Context, flags *RootFlags) error {
 		return err
 	}
 
+	if resp == nil {
+		return fmt.Errorf("missing free/busy response")
+	}
 	if outfmt.IsJSON(ctx) {
-		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{"calendars": resp.Calendars})
+		result := map[string]any{"calendars": resp.Calendars}
+		if flags != nil && flags.MCPBoundedRead {
+			result["timeMin"], result["timeMax"] = resp.TimeMin, resp.TimeMax
+			if len(resp.Groups) > 0 {
+				result["groups"] = resp.Groups
+			}
+			if err = matchMCPPrimaryCalendar(ctx, svc, req, resp, calendarIDs); err != nil {
+				return err
+			}
+			if err = checkMCPFreeBusy(resp, calendarIDs, from, to); err != nil {
+				return err
+			}
+			for id, cal := range resp.Calendars {
+				if cal.Busy != nil && len(cal.Busy) == 0 {
+					cal.ForceSendFields = []string{"Busy"}
+					resp.Calendars[id] = cal
+				}
+			}
+			for id, group := range resp.Groups {
+				if group.Calendars != nil && len(group.Calendars) == 0 {
+					group.ForceSendFields = []string{"Calendars"}
+					resp.Groups[id] = group
+				}
+			}
+		}
+		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), result)
 	}
 
 	if len(resp.Calendars) == 0 {
@@ -131,4 +160,77 @@ func (c *CalendarFreeBusyCmd) resolveFreeBusyRange(ctx context.Context, svc *cal
 func isRFC3339Instant(value string) bool {
 	_, err := time.Parse(time.RFC3339Nano, strings.TrimSpace(value))
 	return err == nil
+}
+
+func checkMCPFreeBusy(resp *calendar.FreeBusyResponse, ids []string, from, to string) error {
+	start, e1 := time.Parse(time.RFC3339Nano, strings.TrimSpace(from))
+	end, e2 := time.Parse(time.RFC3339Nano, strings.TrimSpace(to))
+	lower, e3 := time.Parse(time.RFC3339Nano, resp.TimeMin)
+	upper, e4 := time.Parse(time.RFC3339Nano, resp.TimeMax)
+	if e1 != nil || e2 != nil || e3 != nil || e4 != nil || !lower.Before(upper) || start.UnixMilli() != lower.UnixMilli() || end.UnixMilli() != upper.UnixMilli() {
+		return fmt.Errorf("free/busy response window mismatch")
+	}
+	for _, id := range ids {
+		group, isGroup := resp.Groups[id]
+		if isGroup {
+			if len(group.Errors) > 0 {
+				continue
+			}
+			if group.Calendars == nil {
+				return fmt.Errorf("missing free/busy group members")
+			}
+			for _, member := range group.Calendars {
+				if _, ok := resp.Calendars[member]; !ok {
+					return fmt.Errorf("incomplete free/busy group response")
+				}
+			}
+		} else if _, ok := resp.Calendars[id]; !ok {
+			return fmt.Errorf("incomplete free/busy response")
+		}
+	}
+	for _, cal := range resp.Calendars {
+		if len(cal.Errors) == 0 && cal.Busy == nil {
+			return fmt.Errorf("missing busy intervals")
+		}
+		for _, period := range cal.Busy {
+			if period == nil {
+				return fmt.Errorf("missing busy interval")
+			}
+			begin, beginErr := time.Parse(time.RFC3339Nano, period.Start)
+			finish, finishErr := time.Parse(time.RFC3339Nano, period.End)
+			if beginErr != nil || finishErr != nil || !begin.Before(finish) {
+				return fmt.Errorf("invalid busy interval")
+			}
+		}
+	}
+	return nil
+}
+
+func matchMCPPrimaryCalendar(ctx context.Context, svc *calendar.Service, req *calendar.FreeBusyRequest, resp *calendar.FreeBusyResponse, ids []string) error {
+	for i, id := range ids {
+		if !strings.EqualFold(id, primaryCalendarID) {
+			continue
+		}
+		if _, ok := resp.Calendars[id]; ok {
+			return nil
+		}
+		primary := resp
+		if len(ids) > 1 {
+			var err error
+			primary, err = svc.Freebusy.Query(&calendar.FreeBusyRequest{TimeMin: req.TimeMin, TimeMax: req.TimeMax, Items: []*calendar.FreeBusyRequestItem{{Id: primaryCalendarID}}}).Context(ctx).Do()
+			if err != nil {
+				return err
+			}
+		}
+		if primary == nil || len(primary.Calendars) != 1 || len(primary.Groups) != 0 {
+			return fmt.Errorf("cannot identify primary free/busy result")
+		}
+		for key := range primary.Calendars {
+			if key == "" {
+				return fmt.Errorf("invalid primary calendar identity")
+			}
+			ids[i] = key
+		}
+	}
+	return nil
 }

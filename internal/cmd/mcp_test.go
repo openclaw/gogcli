@@ -513,3 +513,49 @@ func mcpResultText(result *mcp.CallToolResult) string {
 	}
 	return text.String()
 }
+
+func TestMCPAdditionalReadsRequireExactNames(t *testing.T) {
+	defaults := mcpEnabledTools(McpCmd{}, nil)
+	if len(defaults) != 11 {
+		t.Fatalf("default tools changed: %v", toolNames(defaults))
+	}
+	for _, name := range []string{"gmail_get_raw", "gmail_get_attachment", "gmail_thread_message_ids", "gmail_search_threads", "calendar_list_calendars", "calendar_get_event", "calendar_search_events", "calendar_freebusy"} {
+		tool := findMCPTool(t, name)
+		if tool.Risk != mcpRiskRead || !tool.Bounded || hasMCPTool(defaults, name) {
+			t.Errorf("unexpected policy for %s", name)
+		}
+		exact := []string{name}
+		for _, broad := range []string{"read", "all", "*", tool.Service, tool.Service + ".*"} {
+			wide := []string{broad}
+			for _, pair := range [][2][]string{{nil, wide}, {wide, nil}, {wide, exact}, {exact, wide}} {
+				if hasMCPTool(mcpFilterTools(config.MCPPolicy{AllowTools: pair[0], AllowWrite: true}, pair[0] != nil, pair[1], nil), name) {
+					t.Errorf("%v enabled %s", pair, name)
+				}
+			}
+		}
+		for _, pair := range [][2][]string{{nil, exact}, {exact, nil}, {exact, exact}} {
+			got := mcpFilterTools(config.MCPPolicy{AllowTools: pair[0]}, pair[0] != nil, pair[1], &RootFlags{ReadOnly: true})
+			if len(got) != 1 || got[0].Name != name {
+				t.Errorf("wanted %s, got %v", name, toolNames(got))
+			}
+		}
+	}
+}
+
+func TestMCPBoundedReadsHonorCommandPolicy(t *testing.T) {
+	rt := &mcpToolRuntime{flags: RootFlags{DisableCommands: "gmail.thread.ids"}, budget: 4096}
+	tool := mcpGmailThreadIDsTool()
+	result := rt.runSpecial(t.Context(), tool, mcpGmailRequest(tool.Name, map[string]any{"thread_id": "t1"}))
+	if !result.IsError || !strings.Contains(result.Content[0].(mcp.TextContent).Text, "command_denied") {
+		t.Fatal(result)
+	}
+}
+
+func TestMCPRuntimeCannotGrantAdditionalReadThroughEmptyPolicy(t *testing.T) {
+	for _, selectors := range [][]string{nil, {}} {
+		got, err := mcpEnabledToolsWithPolicy(McpCmd{AllowTool: []string{"gmail_get_raw"}}, nil, config.MCPPolicy{AllowTools: selectors})
+		if err == nil && hasMCPTool(got, "gmail_get_raw") {
+			t.Error("missing saved grant enabled raw export")
+		}
+	}
+}

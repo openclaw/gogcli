@@ -8,12 +8,14 @@ import (
 	"google.golang.org/api/gmail/v1"
 	"google.golang.org/api/people/v1"
 
+	api "github.com/openclaw/gogcli/internal/googleapi"
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
 type GmailSearchCmd struct {
 	Newest      bool     `name:"newest" help:"Order by newest matching messages, deduplicate threads across pages (max 10000 threads; opaque cursor)"`
+	Compact     bool     `name:"compact" help:"Bound metadata and detail concurrency for one-page agent reads (no --all or --count)"`
 	Query       []string `arg:"" name:"query" help:"Search query"`
 	FromContact string   `name:"from-contact" help:"Resolve a Google Contact and add from:(email OR email) to the Gmail query"`
 	Max         int64    `name:"max" aliases:"limit" help:"Max results" default:"10"`
@@ -29,6 +31,13 @@ type GmailSearchCmd struct {
 }
 
 func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
+	if c.Compact {
+		if c.Newest || c.All || c.Count || c.FromContact != "" || c.Max < 1 || c.Max > 100 {
+			return usage("--compact requires a single page with --max 1..100 and no --newest/--count/--from-contact")
+		}
+		ctx = withGmailCompactSearch(ctx)
+		ctx = api.WithResponseByteLimit(ctx, 12<<20)
+	}
 	u := ui.FromContext(ctx)
 	if c.Newest && c.Oldest {
 		return usage("--newest cannot be used with --oldest")
@@ -81,10 +90,16 @@ func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 			return threads, next, fetchErr
 		}
 		opts := newGmailSearchRequestOptions(query, c.Max, pageToken)
+		if c.Compact {
+			return compactGmailThreadPage(ctx, account, opts)
+		}
 		call := applyGmailThreadListOptions(svc.Users.Threads.List("me"), opts).Context(ctx)
 		resp, callErr := call.Do()
 		if callErr != nil {
 			return nil, "", callErr
+		}
+		if resp == nil {
+			return nil, "", fmt.Errorf("missing Gmail thread page")
 		}
 		return resp.Threads, resp.NextPageToken, nil
 	}
@@ -136,6 +151,9 @@ func (c *GmailSearchCmd) Run(ctx context.Context, flags *RootFlags) error {
 	}
 
 	if outfmt.IsJSON(ctx) {
+		if c.Compact {
+			ctx = outfmt.WithUntrustedContentKeys(ctx, "from", "date", "labels")
+		}
 		payload := map[string]any{
 			"threads":       items,
 			"nextPageToken": nextPageToken,

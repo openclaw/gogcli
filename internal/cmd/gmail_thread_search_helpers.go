@@ -208,6 +208,7 @@ type threadItem struct {
 	Subject         string   `json:"subject,omitempty"`
 	Labels          []string `json:"labels,omitempty"`
 	MessageCount    int      `json:"messageCount,omitempty"`
+	TruncatedFields []string `json:"truncated_fields,omitempty"`
 }
 
 func fetchThreadDetails(ctx context.Context, svc *gmail.Service, threads []*gmail.Thread, idToName map[string]string, oldest bool, loc *time.Location) ([]threadItem, error) {
@@ -223,7 +224,23 @@ func fetchThreadDetailsSelected(ctx context.Context, svc *gmail.Service, threads
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	const maxConcurrency = 10
+	if gmailCompactSearch(ctx) {
+		seen := map[string]bool{}
+		if len(threads) > 100 {
+			return nil, fmt.Errorf("compact provider page exceeds row limit")
+		}
+		for _, thread := range threads {
+			if thread == nil || !gmailExportIDValid(thread.Id) || seen[thread.Id] {
+				return nil, fmt.Errorf("compact provider page has invalid or duplicate identities")
+			}
+			seen[thread.Id] = true
+		}
+	}
+
+	maxConcurrency := 10
+	if gmailCompactSearch(ctx) {
+		maxConcurrency = 2
+	}
 	sem := make(chan struct{}, maxConcurrency)
 
 	type result struct {
@@ -262,6 +279,12 @@ func fetchThreadDetailsSelected(ctx context.Context, svc *gmail.Service, threads
 				return
 			}
 
+			if gmailCompactSearch(ctx) {
+				if metadataErr := validateGmailThreadMetadata(fullThread, threadID); metadataErr != nil {
+					results <- result{index: idx, err: metadataErr}
+					return
+				}
+			}
 			item := threadItem{ID: threadID, MessageCount: len(fullThread.Messages)}
 			if first := firstMessage(fullThread); first != nil {
 				item.From = sanitizeTab(headerValue(first.Payload, "From"))
@@ -301,6 +324,9 @@ func fetchThreadDetailsSelected(ctx context.Context, svc *gmail.Service, threads
 				item.InternalDateISO = formatGmailDateISO(dateMsg.InternalDate, loc)
 			}
 
+			if gmailCompactSearch(ctx) {
+				item = compactGmailThreadItem(item)
+			}
 			results <- result{index: idx, item: item}
 		}(i, thread.Id)
 	}

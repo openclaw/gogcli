@@ -43,6 +43,7 @@ type RootFlags struct {
 	EnableCommandsExact string `name:"enable-commands-exact" help:"Comma-separated list of exact enabled commands; dot paths allowed and parent commands do not enable children" default:"${enabled_commands_exact}"`
 	DisableCommands     string `help:"Comma-separated list of disabled commands; dot paths allowed" default:"${disabled_commands}"`
 	GmailNoSend         bool   `help:"Block Gmail send operations (agent safety)" default:"${gmail_no_send}"`
+	MCPBoundedRead      bool   `name:"mcp-bounded-read" hidden:"" help:"Internal bounded MCP provider response mode"`
 	ReadOnly            bool   `name:"readonly" help:"Block mutating API requests at runtime; auth add also requests read-only OAuth scopes" default:"${readonly}"`
 	JSON                bool   `help:"Output JSON to stdout (best for scripting)" default:"${json}" aliases:"machine" short:"j"`
 	Plain               bool   `help:"Output stable, parseable text to stdout (TSV; no colors)" default:"${plain}" aliases:"tsv" short:"p"`
@@ -256,6 +257,9 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 	ctx := context.Background()
 	ctx = app.WithRuntime(ctx, runtime)
 	ctx = googleapi.WithReadOnly(ctx, cli.ReadOnly)
+	if cli.MCPBoundedRead {
+		ctx = googleapi.WithResponseByteLimit(ctx, 12<<20)
+	}
 	if cli.NoInput || !stdinIsTerminal(ctx) {
 		ctx = googleapi.WithNoInput(ctx)
 	}
@@ -321,6 +325,9 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 		})
 	}
 	ctx = authclient.WithClient(ctx, cli.Client)
+	if cli.MCPBoundedRead {
+		ctx = withMCPCalendarContent(ctx)
+	}
 	ctx = authclient.WithAccessToken(ctx, directAccessToken(&cli.RootFlags))
 	ctx = authclient.WithQuotaProject(ctx, cli.QuotaProject)
 	ctx, err = googleapi.WithAPIBaseURL(ctx, os.Getenv("GOG_GOOGLE_API_BASE_URL"))
@@ -350,6 +357,9 @@ func executeWithRuntime(args []string, runtime *app.Runtime) (err error) {
 		writeNoArgsHeader(runtime.IO.Out)
 	}
 	err = kctx.Run()
+	if cli.MCPBoundedRead && errors.Is(err, googleapi.ErrResponseTooLarge) {
+		return &ExitError{Code: mcpProviderLimitExit, Err: err}
+	}
 	if err == nil {
 		return nil
 	}

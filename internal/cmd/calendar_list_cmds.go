@@ -2,6 +2,8 @@ package cmd
 
 import (
 	"context"
+	"fmt"
+	"net/http"
 	"strings"
 
 	"google.golang.org/api/calendar/v3"
@@ -31,6 +33,27 @@ func (c *CalendarCalendarsCmd) Run(ctx context.Context, flags *RootFlags) error 
 		return err
 	}
 
+	if flags != nil && flags.MCPBoundedRead {
+		page := calendarReadPage{ProviderMax: min(c.Max, 250), Request: "calendars"}
+		if c.Page != "" {
+			page, err = parseCalendarPage(c.Page, page.Request, 250)
+			if err != nil {
+				return err
+			}
+		}
+		resp, listErr := svc.CalendarList.List().MaxResults(page.ProviderMax).PageToken(page.Token).Context(ctx).Do()
+		if listErr != nil {
+			return listErr
+		}
+		if resp == nil || resp.HTTPStatusCode != http.StatusOK || (resp.Items == nil && resp.Kind != "calendar#calendarList") {
+			return fmt.Errorf("missing calendar list response")
+		}
+		items, next, pageErr := takeCalendarPage(page, resp.Items, resp.NextPageToken, c.Max, func(v *calendar.CalendarListEntry) string { return v.Id })
+		if pageErr != nil {
+			return pageErr
+		}
+		return writeListPageJSON(ctx, "calendars", items, next, c.FailEmpty)
+	}
 	fetch := func(pageToken string) ([]*calendar.CalendarListEntry, string, error) {
 		call := svc.CalendarList.List().MaxResults(c.Max)
 		if strings.TrimSpace(pageToken) != "" {

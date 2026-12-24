@@ -21,7 +21,7 @@ func TestAuthOperationPolicyAndScopeAlternatives(t *testing.T) {
 		{RootFlags{EnableCommands: "auth"}, false},
 		{RootFlags{EnableCommands: "*", DisableCommands: "sheets.update"}, false},
 	} {
-		if (authOperationPolicy(&test.flags, []string{"sheets", "update"}) == nil) != test.allowed {
+		if (checkCommandPathPolicy(&test.flags, []string{"sheets", "update"}) == nil) != test.allowed {
 			t.Fatalf("%+v", test)
 		}
 	}

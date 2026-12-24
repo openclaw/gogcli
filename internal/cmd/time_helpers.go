@@ -52,7 +52,7 @@ func getCalendarLocation(ctx context.Context, svc *calendar.Service, calendarID 
 	if err != nil {
 		return "", nil, fmt.Errorf("failed to get calendar %q: %w", calendarID, err)
 	}
-	if cal.TimeZone == "" {
+	if cal == nil || cal.TimeZone == "" {
 		return "", nil, fmt.Errorf("calendar %q has no timezone set", calendarID)
 	}
 	loc, err := loadTimezoneLocation(cal.TimeZone)
@@ -69,6 +69,9 @@ func getCalendarLocation(ctx context.Context, svc *calendar.Service, calendarID 
 func getUserTimezone(ctx context.Context, svc *calendar.Service) (*time.Location, error) {
 	calEntry, listAliasErr := svc.CalendarList.Get(primaryCalendarID).Context(ctx).Do()
 	if listAliasErr == nil {
+		if calEntry == nil {
+			return nil, fmt.Errorf("missing primary calendar entry")
+		}
 		return loadTimezoneOrUTC(calEntry.TimeZone)
 	}
 	if !isGoogleNotFound(listAliasErr) {
@@ -77,6 +80,9 @@ func getUserTimezone(ctx context.Context, svc *calendar.Service) (*time.Location
 
 	cal, directErr := svc.Calendars.Get(primaryCalendarID).Context(ctx).Do()
 	if directErr == nil {
+		if cal == nil {
+			return nil, fmt.Errorf("missing primary calendar")
+		}
 		return loadTimezoneOrUTC(cal.TimeZone)
 	}
 	if !isGoogleNotFound(directErr) {

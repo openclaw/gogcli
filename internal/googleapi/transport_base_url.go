@@ -77,7 +77,7 @@ func apiBaseURLHTTPClient(ctx context.Context) (*http.Client, bool) {
 		return nil, false
 	}
 
-	transport := &apiBaseURLTransport{base: quotaProjectTransportFromContext(ctx, newBaseTransport()), baseURL: baseURL}
+	transport := &apiBaseURLTransport{base: quotaProjectTransportFromContext(ctx, responseLimitedTransportFromContext(ctx, newBaseTransport())), baseURL: baseURL}
 
 	return &http.Client{Transport: readOnlyTransportFromContext(ctx, NewRetryTransport(transport))}, true
 }
