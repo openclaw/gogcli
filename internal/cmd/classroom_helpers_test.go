@@ -532,6 +532,21 @@ func TestParseFloat(t *testing.T) {
 			wantErr: true,
 		},
 		{
+			name:    "NaN errors",
+			value:   "NaN",
+			wantErr: true,
+		},
+		{
+			name:    "positive Inf errors",
+			value:   "Inf",
+			wantErr: true,
+		},
+		{
+			name:    "negative Inf errors",
+			value:   "-Inf",
+			wantErr: true,
+		},
+		{
 			name:    "integer parses",
 			value:   "42",
 			wantErr: false,

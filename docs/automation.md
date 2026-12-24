@@ -26,6 +26,12 @@ For example, `--account "$account"` fails if the variable is empty, so the
 command cannot silently run under another account. Explicit clears still work
 where documented, such as `gog tasks update LIST TASK --notes ''`.
 
+Floating-point flags require finite numbers. This includes Classroom
+`submissions grade --draft` and `--assigned`, coursework `--max-points`, and
+Docs and Slides measurements. Values such as `NaN`, `Inf` and `-Infinity`
+exit with usage code 2 even with `--dry-run`. With `--json`, stdout contains
+the usage error instead of an empty preview.
+
 Option values can start with a dash. Negative numbers and text such as
 `--content "- first item"` work with a space. A registered flag or alias,
 or a token shaped like a long flag such as `--jsn`, signals a missing value.
