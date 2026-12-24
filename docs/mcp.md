@@ -527,7 +527,7 @@ gog --account you@example.com --readonly mcp \
 | `calendar_list_calendars` | List visible calendars. Use `max` (up to 250) and pass `nextPageToken` back as `page`. Lower `max` to read a large page in parts. |
 | `calendar_get_event` | Supply `event_id`, optionally `calendar_id` and `timezone`. The CLI's password redaction applies. |
 | `calendar_search_events` | Read event summaries. Use `calendar_get_event` for details. Supply `query`, optionally `calendar_id`, `from`, `to` and `max` (up to 100). The default window spans 30 days back to 90 days ahead. Pass `nextPageToken` as `page` to retain the original time bounds. Keep the same query, calendar and window. You may lower `max` to read a large page in parts. |
-| `calendar_freebusy` | Supply `from`, `to` and optionally `calendars` (up to 50 IDs). Check both `calendars` and `groups` for errors before assuming a time is free. |
+| `calendar_freebusy` | Supply `from`, `to` and optionally `calendars` (up to 50 IDs). Unread calendars or groups set `isError`. Partial results include `incomplete: true`, `calendarErrors` and any known busy periods. |
 
 Continue Calendar pages in the same server session. Calendar event reads and
 searches omit custom properties, gadgets and the conference data object. Start a fresh thread ID traversal

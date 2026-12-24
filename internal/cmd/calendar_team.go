@@ -88,37 +88,33 @@ func (c *CalendarTeamCmd) Run(ctx context.Context, flags *RootFlags) error {
 
 func (c *CalendarTeamCmd) runFreeBusy(ctx context.Context, svc *calendar.Service, emails []string, tr *TimeRange) error {
 	from, to := tr.FormatRFC3339()
-	// Build FreeBusy request
-	items := make([]*calendar.FreeBusyRequestItem, len(emails))
-	for i, email := range emails {
-		items[i] = &calendar.FreeBusyRequestItem{Id: email}
-	}
-
-	resp, err := svc.Freebusy.Query(&calendar.FreeBusyRequest{
-		TimeMin: from,
-		TimeMax: to,
-		Items:   items,
-	}).Context(ctx).Do()
+	resp, issues, err := queryCalendarFreeBusy(ctx, svc, emails, from, to, false)
 	if err != nil {
 		return fmt.Errorf("freebusy query: %w", err)
 	}
-
-	results := make([]calendarTeamBusyResult, 0, len(emails))
+	failures := make(map[string][]string, len(issues))
+	for _, issue := range issues {
+		failures[issue.Calendar] = issue.Reasons
+	}
+	members := make([]string, 0, len(emails))
 	for _, email := range emails {
-		cal, ok := resp.Calendars[email]
-		if !ok {
-			continue
-		}
-
-		result := calendarTeamBusyResult{Email: email}
-
-		// Check for errors
-		if len(cal.Errors) > 0 {
-			for _, e := range cal.Errors {
-				result.Errors = append(result.Errors, e.Reason)
+		if group, ok := resp.Groups[email]; ok {
+			members = append(members, group.Calendars...)
+			if len(failures[email]) == 0 {
+				continue
 			}
 		}
-
+		members = append(members, email)
+	}
+	results := make([]calendarTeamBusyResult, 0, len(members))
+	seen := make(map[string]bool, len(members))
+	for _, email := range members {
+		if seen[email] {
+			continue
+		}
+		seen[email] = true
+		cal := resp.Calendars[email]
+		result := calendarTeamBusyResult{Email: email, Errors: failures[email]}
 		// Format busy blocks
 		for _, busy := range cal.Busy {
 			start, _ := time.Parse(time.RFC3339, busy.Start)
@@ -133,7 +129,7 @@ func (c *CalendarTeamCmd) runFreeBusy(ctx context.Context, svc *calendar.Service
 	}
 
 	if outfmt.IsJSON(ctx) {
-		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return issues.writeJSON(ctx, map[string]any{
 			"group":    c.GroupEmail,
 			"timeMin":  from,
 			"timeMax":  to,
@@ -142,15 +138,18 @@ func (c *CalendarTeamCmd) runFreeBusy(ctx context.Context, svc *calendar.Service
 		})
 	}
 
-	return outfmt.WriteTable(ctx, stdoutWriter(ctx), results, calendarTeamBusyColumns())
+	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), results, calendarTeamBusyColumns()); err != nil {
+		return err
+	}
+	return issues.err()
 }
 
 func (c *CalendarTeamCmd) runEvents(ctx context.Context, svc *calendar.Service, u *ui.UI, emails []string, tr *TimeRange) error {
 	from, to := tr.FormatRFC3339()
+	events := make([]teamEvent, 0)
 	var (
 		mu     sync.Mutex
-		events []teamEvent
-		errors []string
+		issues calendarReadErrors
 		wg     sync.WaitGroup
 		sem    = make(chan struct{}, 10) // max 10 concurrent requests
 	)
@@ -173,9 +172,8 @@ func (c *CalendarTeamCmd) runEvents(ctx context.Context, svc *calendar.Service, 
 			}, c.Max)
 			if err != nil {
 				mu.Lock()
-				errors = append(errors, fmt.Sprintf("%s: %v", email, errfmt.FormatDiagnostic(err)))
+				issues = append(issues, calendarReadError{email, []string{errfmt.FormatDiagnostic(err)}})
 				mu.Unlock()
-				return
 			}
 
 			for _, ev := range items {
@@ -186,7 +184,7 @@ func (c *CalendarTeamCmd) runEvents(ctx context.Context, svc *calendar.Service, 
 				// Skip declined events
 				declined := false
 				for _, att := range ev.Attendees {
-					if att.Self && att.ResponseStatus == "declined" {
+					if att != nil && att.Self && att.ResponseStatus == "declined" {
 						declined = true
 						break
 					}
@@ -232,8 +230,8 @@ func (c *CalendarTeamCmd) runEvents(ctx context.Context, svc *calendar.Service, 
 	wg.Wait()
 
 	// Print warnings for errors
-	for _, e := range errors {
-		u.Err().Linef("Warning: %s", e)
+	for _, e := range issues {
+		u.Err().Linef("Warning: %s: %s", e.Calendar, e.Reasons[0])
 	}
 
 	// Sort by start time
@@ -247,7 +245,7 @@ func (c *CalendarTeamCmd) runEvents(ctx context.Context, svc *calendar.Service, 
 	}
 
 	if outfmt.IsJSON(ctx) {
-		return outfmt.WriteJSON(ctx, stdoutWriter(ctx), map[string]any{
+		return issues.writeJSON(ctx, map[string]any{
 			"group":    c.GroupEmail,
 			"timeMin":  from,
 			"timeMax":  to,
@@ -257,11 +255,16 @@ func (c *CalendarTeamCmd) runEvents(ctx context.Context, svc *calendar.Service, 
 	}
 
 	if len(events) == 0 {
-		u.Err().Println("No events found")
-		return nil
+		if len(issues) == 0 {
+			u.Err().Println("No events found")
+		}
+		return issues.err()
 	}
 
-	return outfmt.WriteTable(ctx, stdoutWriter(ctx), events, calendarTeamEventColumns())
+	if err := outfmt.WriteTable(ctx, stdoutWriter(ctx), events, calendarTeamEventColumns()); err != nil {
+		return err
+	}
+	return issues.err()
 }
 
 func formatEventTime(ev *calendar.Event, loc *time.Location) (start, end string) {
@@ -311,7 +314,7 @@ func parseEventStart(ev *calendar.Event, loc *time.Location) time.Time {
 
 func dedupeTeamEvents(events []teamEvent) []teamEvent {
 	seen := make(map[string]int) // event ID -> index in result
-	var result []teamEvent
+	result := make([]teamEvent, 0, len(events))
 
 	for _, ev := range events {
 		key := ev.dedupeKey

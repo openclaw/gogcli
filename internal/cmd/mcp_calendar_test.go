@@ -224,7 +224,7 @@ func TestMCPFreeBusyKeepsGroupErrors(t *testing.T) {
 	}), calendar.NewService)
 	defer stop()
 	result := executeWithCalendarTestService(t, []string{"--account", "fixture@example.invalid", "--json", "--mcp-bounded-read", "calendar", "freebusy", "--from=2027-01-03T00:00:00Z", "--to=2027-01-04T00:00:00Z", "--cal=team@example.invalid", "--cal=empty@example.invalid", "--cal=work@example.invalid"}, svc)
-	if result.err != nil || !strings.Contains(result.stdout, "groupTooBig") || !strings.Contains(result.stdout, "work@example.invalid") || !strings.Contains(result.stdout, `"busy": []`) || !strings.Contains(result.stdout, `"calendars": []`) {
+	if result.err == nil || !strings.Contains(result.stdout, "incomplete") || !strings.Contains(result.stdout, "groupTooBig") || !strings.Contains(result.stdout, "work@example.invalid") || !strings.Contains(result.stdout, `"busy": []`) || !strings.Contains(result.stdout, `"calendars": []`) {
 		t.Fatal(result.err, result.stdout)
 	}
 }
@@ -322,5 +322,26 @@ func TestMCPFreeBusyOverlappingPrimary(t *testing.T) {
 	result := executeWithCalendarTestService(t, []string{"--account", "fixture@example.invalid", "--json", "--mcp-bounded-read", "calendar", "freebusy", "--from=2027-01-03T00:00:00Z", "--to=2027-01-04T00:00:00Z", "--cal=primary", "--cal=team@example.invalid"}, svc)
 	if result.err != nil || !strings.Contains(result.stdout, "owner@example.invalid") {
 		t.Fatal(result.err)
+	}
+}
+
+func TestMCPFreeBusyPartialSubprocess(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"timeMin":"2027-01-03T00:00:00Z","timeMax":"2027-01-04T00:00:00Z","calendars":{"one@example.invalid":{"busy":[{"start":"2027-01-03T01:00:00Z","end":"2027-01-03T02:00:00Z"}]}}}`)
+	}))
+	defer srv.Close()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rt := &mcpToolRuntime{flags: RootFlags{Account: "fixture@example.invalid", Home: t.TempDir()}, self: self, budget: 4096, env: append(os.Environ(), "GOG_TEST_MCP_RUNTIME=1", "GOG_GOOGLE_API_BASE_URL="+srv.URL)}
+	rt.runChild = rt.runBoundedRead
+	req := mcp.CallToolRequest{}
+	req.Params.Arguments = map[string]any{"calendars": []any{"one@example.invalid", "two@example.invalid"}, "from": "2027-01-03T00:00:00Z", "to": "2027-01-04T00:00:00Z"}
+	result := rt.runTyped(t.Context(), mcpCalendarFreeBusyTool(), req)
+	data, err := json.Marshal(result)
+	if err != nil || !result.IsError || !strings.Contains(string(data), `"incomplete":true`) || !strings.Contains(string(data), "two@example.invalid") || !strings.Contains(string(data), "01:00:00Z") {
+		t.Fatal(err, string(data))
 	}
 }

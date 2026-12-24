@@ -50,7 +50,13 @@ func (rt *mcpToolRuntime) runBoundedRead(ctx context.Context, tool mcpToolSpec, 
 			if errors.As(err, &exit) && exit.ExitCode() == mcpProviderLimitExit {
 				return result, googleapi.ErrResponseTooLarge
 			}
-			return result, err
+			var partial struct {
+				Incomplete bool `json:"incomplete"`
+			}
+			if tool.Name != "calendar_freebusy" || exit == nil || exit.ExitCode() != 1 || stdout.truncated || json.Unmarshal(stdout.buf.Bytes(), &partial) != nil || !partial.Incomplete {
+				return result, err
+			}
+			result.ExitCode = exit.ExitCode()
 		}
 	}
 	if stdout.truncated {

@@ -64,7 +64,7 @@ func TestCalendarFreeBusyResolvesNameContainingAt(t *testing.T) {
 			for _, item := range req.Items {
 				ids = append(ids, item.ID)
 			}
-			_, _ = io.WriteString(w, `{"calendars":{}}`)
+			_, _ = io.WriteString(w, `{"calendars":{"work@group.calendar.google.com":{"busy":[]}}}`)
 			return
 		}
 		http.NotFound(w, r)

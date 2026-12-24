@@ -53,6 +53,21 @@ gog --json gmail search 'newer_than:7d'
 gog --plain calendar events --today
 ```
 
+`calendar conflicts`, `calendar freebusy` and `calendar team` exit nonzero if
+a calendar cannot be read. Known results stay on stdout. Full JSON includes
+`incomplete: true` and `calendarErrors`. Always check the exit status, especially
+with `--results-only`, which drops this metadata.
+
+```bash
+if gog --json calendar conflicts --today > conflicts.json; then
+  jq '.conflicts' conflicts.json
+else
+  # Inspect partial results without treating an empty list as availability.
+  jq 'select(.incomplete) | {calendarErrors, conflicts}' conflicts.json >&2
+  exit 1
+fi
+```
+
 `--results-only` and `--select` transform JSON and therefore require
 `--json`. Contradictory output flags fail with usage exit code 2 instead of
 being silently ignored. Explicit output flags override `GOG_JSON` and

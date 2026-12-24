@@ -70,50 +70,19 @@ func (c *CalendarConflictsCmd) Run(ctx context.Context, flags *RootFlags) error 
 
 	from, to := timeRange.FormatRFC3339()
 
-	items := make([]*calendar.FreeBusyRequestItem, 0, len(calendarIDs))
-	for _, id := range calendarIDs {
-		items = append(items, &calendar.FreeBusyRequestItem{Id: id})
-	}
-
-	resp, err := svc.Freebusy.Query(&calendar.FreeBusyRequest{
-		TimeMin: from,
-		TimeMax: to,
-		Items:   items,
-	}).Context(ctx).Do()
+	resp, issues, err := queryCalendarFreeBusy(ctx, svc, calendarIDs, from, to, false)
 	if err != nil {
 		return err
 	}
-
-	calendars := map[string]calendar.FreeBusyCalendar{}
-	var groups map[string]calendar.FreeBusyGroup
-	if resp != nil {
-		calendars = resp.Calendars
-		groups = resp.Groups
-	}
-	conflicts := detectConflicts(calendars)
-	readErrors := calendarConflictReadErrors(calendars, groups, calendarIDs)
-	warnCalendarFreeBusyReadErrors(u, readErrors)
-
+	conflicts := detectConflicts(resp.Calendars)
 	if outfmt.IsJSON(ctx) {
-		payload := map[string]any{
-			"conflicts": conflicts,
-			"count":     len(conflicts),
-		}
-		if len(readErrors) > 0 {
-			payload["incomplete"] = true
-			payload["calendarErrors"] = readErrors
-		}
-		if err := outfmt.WriteJSON(ctx, stdoutWriter(ctx), payload); err != nil {
-			return err
-		}
-		return incompleteCalendarConflictsError(readErrors)
+		return issues.writeJSON(ctx, map[string]any{"conflicts": conflicts, "count": len(conflicts)})
 	}
-
 	if len(conflicts) == 0 {
-		if len(readErrors) == 0 {
+		if len(issues) == 0 {
 			u.Out().Println("No conflicts found")
 		}
-		return incompleteCalendarConflictsError(readErrors)
+		return issues.err()
 	}
 
 	stdout := stdoutWriter(ctx)
@@ -124,78 +93,7 @@ func (c *CalendarConflictsCmd) Run(ctx context.Context, flags *RootFlags) error 
 		fmt.Fprintf(tw, "%s\t%s\t%s\n", c.Start, c.End, strings.Join(c.Calendars, ", "))
 	}
 	_ = tw.Flush()
-	return incompleteCalendarConflictsError(readErrors)
-}
-
-type calendarConflictReadError struct {
-	Calendar string   `json:"calendar"`
-	Reasons  []string `json:"reasons"`
-}
-
-func calendarConflictReadErrors(calendars map[string]calendar.FreeBusyCalendar, groups map[string]calendar.FreeBusyGroup, requested []string) []calendarConflictReadError {
-	if calendars == nil {
-		calendars = map[string]calendar.FreeBusyCalendar{}
-	}
-	seen := make(map[string]bool, len(requested)+len(calendars)+len(groups))
-	var out []calendarConflictReadError
-	var consider func(calendarID string)
-	consider = func(calendarID string) {
-		calendarID = strings.TrimSpace(calendarID)
-		if calendarID == "" || seen[calendarID] {
-			return
-		}
-		seen[calendarID] = true
-		data, ok := calendars[calendarID]
-		if !ok {
-			if group, groupOK := groups[calendarID]; groupOK {
-				reasons := calendarFreeBusyErrorReasons(calendar.FreeBusyCalendar{Errors: group.Errors})
-				if len(reasons) > 0 {
-					out = append(out, calendarConflictReadError{Calendar: calendarID, Reasons: reasons})
-					return
-				}
-				for _, memberID := range group.Calendars {
-					consider(memberID)
-				}
-
-				return
-			}
-			out = append(out, calendarConflictReadError{Calendar: calendarID, Reasons: []string{"missing"}})
-
-			return
-		}
-		reasons := calendarFreeBusyErrorReasons(data)
-		if len(reasons) == 0 {
-			return
-		}
-		out = append(out, calendarConflictReadError{Calendar: calendarID, Reasons: reasons})
-	}
-	for _, calendarID := range calendarFreeBusyOrder(calendars, requested) {
-		consider(calendarID)
-	}
-	for _, calendarID := range requested {
-		consider(calendarID)
-	}
-	return out
-}
-
-func warnCalendarFreeBusyReadErrors(u *ui.UI, readErrors []calendarConflictReadError) {
-	if u == nil {
-		return
-	}
-	for _, item := range readErrors {
-		u.Err().Linef("Warning: no free/busy data for %s (%s); its busy times are unknown, not free. %s", item.Calendar, strings.Join(item.Reasons, ", "), calendarFreeBusyErrorHint(item.Reasons))
-	}
-}
-
-func incompleteCalendarConflictsError(readErrors []calendarConflictReadError) error {
-	if len(readErrors) == 0 {
-		return nil
-	}
-	names := make([]string, 0, len(readErrors))
-	for _, item := range readErrors {
-		names = append(names, item.Calendar)
-	}
-	return fmt.Errorf("calendar conflicts incomplete: %s; overlaps that were read are still on stdout", strings.Join(names, ", "))
+	return issues.err()
 }
 
 // detectConflicts finds overlapping busy periods across calendars
