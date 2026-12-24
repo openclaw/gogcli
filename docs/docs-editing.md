@@ -146,9 +146,22 @@ text with a Drive API comment. They do not create a native editor anchor:
 Both commands warn on stderr when quoted text is supplied, including in dry runs;
 stdout and the comment payload are unchanged. `docs comments add --anchor`
 passes advanced Drive anchor JSON but does not overcome that editor limitation.
-For a comment anchored in the Docs UI, create it in the editor. Omit `--quoted`
-when a document-level comment is sufficient. `comments locate` only computes
-text matches; it does not attach an editor anchor.
+For a native Google Docs comment, select body text with `--at` or give a
+UTF-16 range with a 1-based start and an exclusive end. Both selectors require
+edit access because the command pins the document revision for the write.
+With commenter access, omit both selectors. An ambiguous match requires
+`--occurrence`. A failed insertion never falls back to a document-level comment.
+
+```bash
+gog docs comments add DOC_ID "Please check" --at "Total" --occurrence 2 --match-case --tab Budget
+gog docs comments add DOC_ID "Double-check this" --range 12:24
+```
+
+Add `--assignee reviewer@example.com` to assign a native comment. Assignments
+and mentions can notify people. Use `--dry-run` to validate the arguments
+offline. It does not fetch the document or check whether the target exists.
+Omit both selectors for the existing Drive behavior. `--quoted` and `--anchor`
+are Drive-only options.
 
 By default, `docs comments list` skips resolved-only pages until it finds open
 comments or reaches the end. A repeated page token stops the scan with a
