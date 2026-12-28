@@ -2,7 +2,7 @@
 
 ## 0.52.1 - Unreleased
 
-- Use less temporary memory when splitting Gmail backups into files, especially for messages with large attachments.
+- Use less temporary memory when splitting Gmail backups into files, especially for messages with large attachments. ([#1451](https://github.com/openclaw/gogcli/pull/1451)) Thanks @vincentkoc.
 
 ## 0.52.0 - 2026-12-24
 
