@@ -421,12 +421,19 @@ func messageMonthKey(internalDate int64) string {
 	return fmt.Sprintf("%04d/%02d", t.Year(), int(t.Month()))
 }
 
+type jsonlByteCount int64
+
+func (n *jsonlByteCount) Write(p []byte) (int, error) {
+	*n += jsonlByteCount(len(p))
+	return len(p), nil
+}
+
 func messageJSONLSize(message Message) (int64, error) {
-	line, err := json.Marshal(message)
-	if err != nil {
+	var size jsonlByteCount
+	if err := json.NewEncoder(&size).Encode(message); err != nil {
 		return 0, fmt.Errorf("encode gmail backup shard estimate: %w", err)
 	}
-	return int64(len(line) + 1), nil
+	return int64(size), nil
 }
 
 func cleanupShardDir(path string, cause error) error {
