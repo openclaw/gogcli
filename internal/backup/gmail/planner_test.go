@@ -2,6 +2,7 @@
 package gmailbackup
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -53,6 +54,70 @@ func TestBuildMessageShardsFromMessagesBucketsSortsAndChunks(t *testing.T) {
 	}
 	if aprilFirst[0].ID != "april-earlier-a" || aprilFirst[1].ID != "april-earlier-b" {
 		t.Fatalf("April IDs = %q,%q", aprilFirst[0].ID, aprilFirst[1].ID)
+	}
+}
+
+func TestMessageJSONLSizeMatchesShardBytes(t *testing.T) {
+	t.Parallel()
+
+	messages := []Message{
+		{ID: "a", LabelIDs: []string{"<tag>&", "雪"}, Raw: "line\n\"quoted\"\u2028"},
+		{ID: "b", ThreadID: "thread", InternalDate: 1, Raw: "\xff"},
+	}
+	want, err := backup.NewJSONLShard(Service, MessageShardKind, "accthash", "rows", messages)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	var total int64
+	for _, msg := range messages {
+		size, err := messageJSONLSize(msg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		total += size
+	}
+	if total != int64(len(want.Plaintext)) {
+		t.Fatalf("estimate = %d bytes, wrote %d", total, len(want.Plaintext))
+	}
+
+	for _, tc := range []struct {
+		limit int64
+		parts int
+	}{{total, 1}, {total - 1, 2}} {
+		shards, err := BuildMessageShardsFromMessages(t.Context(), messages, ShardOptions{
+			AccountHash:      "accthash",
+			MaxPlaintextSize: tc.limit,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(shards) != tc.parts {
+			t.Fatalf("limit %d: got %d shards, want %d", tc.limit, len(shards), tc.parts)
+		}
+
+		got := make([]byte, 0, len(want.Plaintext))
+		for _, shard := range shards {
+			got = append(got, shard.Plaintext...)
+		}
+		if !bytes.Equal(got, want.Plaintext) {
+			t.Fatalf("limit %d: JSONL changed", tc.limit)
+		}
+	}
+}
+
+func BenchmarkMessageJSONLSize(b *testing.B) {
+	for _, n := range []int{64, 64 << 10, 1 << 20} {
+		b.Run(fmt.Sprint(n), func(b *testing.B) {
+			msg := Message{ID: "row", Raw: strings.Repeat("x", n)}
+			b.SetBytes(int64(n))
+			b.ReportAllocs()
+			for b.Loop() {
+				if _, err := messageJSONLSize(msg); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
 	}
 }
 
