@@ -665,6 +665,45 @@ func TestParseMarkdown_MultiColumnDashOnlyDataRow(t *testing.T) {
 	}
 }
 
+func TestParseTableRow(t *testing.T) {
+	tests := []struct {
+		name string
+		line string
+		want []string
+	}{
+		{"plain", "| a | b |", []string{"a", "b"}},
+		{"no trailing pipe", "| a | b", []string{"a", "b"}},
+		{"escaped pipe", `| a \| b | c |`, []string{"a | b", "c"}},
+		{"escaped pipe in code span", "| `a \\| b` | c |", []string{"`a | b`", "c"}},
+		{"escaped pipe at row end", `| a | b \|`, []string{"a", "b |"}},
+		{"escaped backslash before delimiter", `| a \\| b |`, []string{`a \\`, "b"}},
+		{"other escapes unchanged", `| \*a\* | b |`, []string{`\*a\*`, "b"}},
+		{"tight empty first cell", "||b|", []string{"", "b"}},
+		{"tight empty last cell", "|a||", []string{"a", ""}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := ParseTableRow(tt.line); !reflect.DeepEqual(got, tt.want) {
+				t.Errorf("ParseTableRow(%q) = %#v, want %#v", tt.line, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestParseMarkdown_TableRowCellsLimitedToHeader(t *testing.T) {
+	input := "| A | B |\n| --- | --- |\n| 1 | 2 | 3 |\n| 4 |"
+
+	got := ParseMarkdown(input)
+	if len(got) != 1 || got[0].Type != MDTable {
+		t.Fatalf("ParseMarkdown() = %#v, want one table", got)
+	}
+
+	want := [][]string{{"A", "B"}, {"1", "2"}, {"4"}}
+	if !reflect.DeepEqual(got[0].TableCells, want) {
+		t.Fatalf("table rows = %#v, want %#v", got[0].TableCells, want)
+	}
+}
+
 func TestParseMarkdown_EmptyHeaderTableDropsBlankHeaderAndKeepsDataRows(t *testing.T) {
 	// Regression for #609: an empty-header table previously had its last data
 	// row re-parsed as a literal pipe paragraph (because the empty pipe row

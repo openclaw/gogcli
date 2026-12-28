@@ -67,6 +67,10 @@ func parseMarkdownTable(lines []string) [][]string {
 
 		// Parse row: | cell1 | cell2 | cell3 |
 		cells := ParseTableRow(line)
+		if len(rows) > 0 && len(cells) > len(rows[0]) {
+			cells = cells[:len(rows[0])]
+		}
+
 		if len(cells) > 0 {
 			rows = append(rows, cells)
 		}
@@ -96,17 +100,43 @@ func countMarkdownTableLines(lines []string) int {
 
 // ParseTableRow parses a single table row into cells.
 func ParseTableRow(line string) []string {
-	// Remove outer pipes
-	trimmed := strings.Trim(line, "|")
-
-	// Split by |
-	parts := strings.Split(trimmed, "|")
+	parts := splitTableCells(line)
 
 	cells := make([]string, 0, len(parts))
 	for _, part := range parts {
 		cell := strings.TrimSpace(part)
 		cell = normalizeMarkdownTableBreaks(cell)
 		cells = append(cells, cell)
+	}
+
+	return cells
+}
+
+func splitTableCells(line string) []string {
+	row := strings.TrimPrefix(strings.TrimSpace(line), "|")
+
+	var cells []string
+	var cell strings.Builder
+
+	for i := 0; i < len(row); i++ {
+		switch {
+		case row[i] == '\\' && i+1 < len(row):
+			if row[i+1] != '|' {
+				cell.WriteByte(row[i])
+			}
+
+			i++
+			cell.WriteByte(row[i])
+		case row[i] == '|':
+			cells = append(cells, cell.String())
+			cell.Reset()
+		default:
+			cell.WriteByte(row[i])
+		}
+	}
+
+	if cell.Len() > 0 || len(cells) == 0 {
+		cells = append(cells, cell.String())
 	}
 
 	return cells

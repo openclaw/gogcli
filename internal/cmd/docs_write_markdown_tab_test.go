@@ -161,6 +161,58 @@ func TestDocsWrite_MarkdownReplaceTableBreaksUsesLocalRenderer(t *testing.T) {
 	}
 }
 
+func TestDocsWrite_MarkdownReplaceTableEscapedPipesAndExtraCells(t *testing.T) {
+	getCalls := 0
+	var inserted []string
+	docSvc := newDocsServiceForTest(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.Method == http.MethodGet {
+			getCalls++
+			if getCalls == 1 {
+				_ = json.NewEncoder(w).Encode(tabsDocWithEndIndex())
+				return
+			}
+			body := docsTableOpsTestDocument(docsTableOpsTestElement(1, "", 2)).Body
+			_ = json.NewEncoder(w).Encode(&docs.Document{
+				DocumentId: "doc1",
+				Tabs: []*docs.Tab{{
+					TabProperties: &docs.TabProperties{TabId: "t.second", Title: "Second"},
+					DocumentTab:   &docs.DocumentTab{Body: body},
+				}},
+			})
+			return
+		}
+		var req docs.BatchUpdateDocumentRequest
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Errorf("decode batch request: %v", err)
+		}
+		for _, request := range req.Requests {
+			if request.InsertText != nil {
+				inserted = append(inserted, request.InsertText.Text)
+			}
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"documentId": "doc1"})
+	})
+
+	markdown := "| Syntax | Meaning |\n| --- | --- |\n| `a \\| b` | either | extra |"
+	if err := runKong(t, &DocsWriteCmd{}, []string{
+		"doc1", "--text", markdown, "--replace", "--markdown", "--tab", "Second",
+	}, withDocsTestService(
+		newDocsJSONContextWithoutDrive(t, "tab writes must use the local Docs renderer"),
+		docSvc,
+	), &RootFlags{Account: "a@b.com"}); err != nil {
+		t.Fatalf("markdown replace with escaped pipes: %v", err)
+	}
+	for _, want := range []string{"Syntax", "Meaning", "a | b", "either"} {
+		if !slices.Contains(inserted, want) {
+			t.Fatalf("inserted text = %#v, missing %q", inserted, want)
+		}
+	}
+	if slices.Contains(inserted, "extra") {
+		t.Fatalf("inserted text = %#v, want the cell beyond the header dropped", inserted)
+	}
+}
+
 func TestDocsWrite_MarkdownReplaceWithTabRewritesExplicitHeadingAnchorLinks(t *testing.T) {
 	var batchRequests [][]*docs.Request
 	var includeTabsCalls int

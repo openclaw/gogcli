@@ -3,6 +3,7 @@
 ## 0.52.1 - Unreleased
 
 - Use less temporary memory when splitting Gmail backups into files, especially for messages with large attachments. ([#1451](https://github.com/openclaw/gogcli/pull/1451)) Thanks @vincentkoc.
+- `docs write` and other local Markdown renders keep escaped pipes (`\|`) inside their table cell and no longer crash on a row with more cells than the header.
 
 ## 0.52.0 - 2026-12-24
 
