@@ -457,7 +457,7 @@ func (c *SheetsBatchUpdateCmd) Run(ctx context.Context, flags *RootFlags) error 
 		return usage("empty spreadsheetId")
 	}
 
-	data, err := parseSheetsBatchUpdateData(c.DataJSON, stdinReader(ctx))
+	data, err := parseSheetsValueRanges(c.DataJSON, stdinReader(ctx), sheetsvalues.DecodeRangesForWrite)
 	if err != nil {
 		return err
 	}
@@ -524,7 +524,7 @@ func (c *SheetsBatchUpdateCmd) writeRanges(ctx context.Context, flags *RootFlags
 	return nil
 }
 
-func parseSheetsBatchUpdateData(dataJSON string, input io.Reader) ([]*sheets.ValueRange, error) {
+func parseSheetsValueRanges(dataJSON string, input io.Reader, decode func([]byte) ([]*sheets.ValueRange, error)) ([]*sheets.ValueRange, error) {
 	if strings.TrimSpace(dataJSON) == "" {
 		return nil, usage("empty data-json")
 	}
@@ -533,7 +533,7 @@ func parseSheetsBatchUpdateData(dataJSON string, input io.Reader) ([]*sheets.Val
 		return nil, usagef("read --data-json: %v", err)
 	}
 
-	data, err := sheetsvalues.DecodeRanges(b)
+	data, err := decode(b)
 	if err != nil {
 		return nil, sheetsValuesPlannerError(err)
 	}

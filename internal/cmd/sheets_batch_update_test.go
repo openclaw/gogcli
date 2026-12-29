@@ -8,10 +8,13 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"testing"
 
 	"google.golang.org/api/sheets/v4"
+
+	"github.com/openclaw/gogcli/internal/sheetsvalues"
 )
 
 func TestSheetsBatchUpdateCmd_JSON(t *testing.T) {
@@ -113,6 +116,41 @@ func TestSheetsBatchUpdateCmd_JSON(t *testing.T) {
 	}
 }
 
+func TestSheetsBatchUpdatePreservesJSONNumbers(t *testing.T) {
+	var req sheets.BatchUpdateValuesRequest
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		decoder := json.NewDecoder(r.Body)
+		decoder.UseNumber()
+		if err := decoder.Decode(&req); err != nil {
+			t.Error(err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"totalUpdatedCells":4}`)
+	}))
+	defer srv.Close()
+	result := executeWithSheetsTestService(t, []string{
+		"--home=" + t.TempDir(), "--account=synthetic@example.invalid", "--json",
+		"sheets", "batch-update", "--input=RAW",
+		`--data-json=[{"range":"Data!A1:B1","values":[[9007199254740993,"001"]]},{"range":"Data!B2:C2","values":[[1.234567890123456789,true]]}]`,
+		"--", "synthetic-sheet",
+	}, newSheetsServiceFromServer(t, srv))
+	if result.err != nil {
+		t.Fatal(result.err)
+	}
+	if req.ValueInputOption != "RAW" || len(req.Data) != 2 {
+		t.Fatalf("unexpected batch request: %+v", req)
+	}
+	for i, want := range [][][]any{
+		{{json.Number("9007199254740993"), "001"}},
+		{{json.Number("1.234567890123456789"), true}},
+	} {
+		if got := req.Data[i].Values; !reflect.DeepEqual(got, want) {
+			t.Errorf("range %d sent %#v, want %#v", i, got, want)
+		}
+	}
+}
+
 func TestSheetsBatchUpdateCmd_DryRunSkipsService(t *testing.T) {
 	var out bytes.Buffer
 	ctx := withSheetsTestServiceFactory(newCmdRuntimeJSONOutputContext(t, &out, io.Discard), func(context.Context, string) (*sheets.Service, error) {
@@ -159,9 +197,12 @@ func TestParseSheetsBatchUpdateDataRejectsInvalidPayloads(t *testing.T) {
 	}{
 		{name: "bad file reference", in: `@`, want: "empty @file reference"},
 		{name: "invalid json", in: `nope`, want: "invalid JSON data"},
+		{name: "underflow", in: `[{"range":"Data!A1","values":[[1e-324]]}]`, want: "outside supported range"},
+		{name: "overflow", in: `[{"range":"Data!A1","values":[[1e309]]}]`, want: "outside supported range"},
+		{name: "trailing json", in: `[{"range":"Data!A1","values":[[1]]}] {}`, want: "trailing content"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := parseSheetsBatchUpdateData(tc.in, strings.NewReader(""))
+			_, err := parseSheetsValueRanges(tc.in, strings.NewReader(""), sheetsvalues.DecodeRangesForWrite)
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("error = %v, want substring %q", err, tc.want)
 			}

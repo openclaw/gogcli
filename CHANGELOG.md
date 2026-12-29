@@ -3,6 +3,7 @@
 ## 0.52.1 - Unreleased
 
 - Use less temporary memory when splitting Gmail backups into files, especially for messages with large attachments. ([#1451](https://github.com/openclaw/gogcli/pull/1451)) Thanks @vincentkoc.
+- `sheets batch-update` now keeps large integers and long decimals intact in JSON previews and requests, as `sheets append` does. (Related to [#1331](https://github.com/openclaw/gogcli/issues/1331)) Thanks @remote-controlled-man.
 
 ## 0.52.0 - 2026-12-24
 
