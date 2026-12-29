@@ -1,8 +1,10 @@
 # Shared Maintainer Skills
 
 Install the [shared Crabbox maintainer skill](https://github.com/openclaw/agent-skills/tree/main/skills/crabbox)
-before running Crabbox proof. From a retained checkout of `openclaw/agent-skills`,
-run the installer with Node.js.
+before running Crabbox proof. Run the installer with Node.js from a current
+checkout of `openclaw/agent-skills`. If `scripts/install-skills.cjs` is missing,
+update the catalog or use a fresh checkout. For a pinned release, follow the
+[pinned-source installation instructions](https://github.com/openclaw/agent-skills/blob/main/docs/RELEASING.md#installing-a-pinned-source).
 
 ```sh
 node scripts/install-skills.cjs crabbox
