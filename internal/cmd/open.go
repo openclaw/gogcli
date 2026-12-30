@@ -10,7 +10,7 @@ import (
 
 type OpenCmd struct {
 	Target string `arg:"" name:"target" help:"Google URL or ID"`
-	Type   string `name:"type" help:"Type hint (auto|drive|folder|docs|sheets|slides|sites|gmail-thread)" default:"auto" enum:"auto,drive,folder,docs,sheets,slides,sites,gmail-thread"`
+	Type   string `name:"type" help:"Type hint (auto|drive|folder|docs|sheets|slides|forms|sites|gmail-thread)" default:"auto" enum:"auto,drive,folder,docs,sheets,slides,forms,sites,gmail-thread"`
 }
 
 func (c *OpenCmd) Run(ctx context.Context) error {
@@ -90,6 +90,9 @@ func bestEffortWebURL(kind string, input string) string {
 				if strings.Contains(u.Path, "/presentation/") {
 					return fmt.Sprintf("https://docs.google.com/presentation/d/%s/edit", id)
 				}
+				if strings.Contains(u.Path, "/forms/") {
+					return formEditURL(id)
+				}
 				if strings.Contains(u.Path, "/site/") {
 					return fmt.Sprintf("https://sites.google.com/d/%s/edit", id)
 				}
@@ -134,6 +137,8 @@ func bestEffortWebURL(kind string, input string) string {
 			return fmt.Sprintf("https://docs.google.com/presentation/d/%s/edit", id)
 		}
 		return ""
+	case "forms":
+		return formEditURL(id)
 	case "sites":
 		if id != "" {
 			return fmt.Sprintf("https://sites.google.com/d/%s/edit", id)

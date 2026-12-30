@@ -2,6 +2,7 @@
 
 ## 0.52.1 - Unreleased
 
+- `gog open` now keeps public Google Forms links and other published Docs links instead of turning them into a broken Drive URL. Form edit links stay form links, and `--type forms` builds one from an ID.
 - Use less temporary memory when splitting Gmail backups into files, especially for messages with large attachments. ([#1451](https://github.com/openclaw/gogcli/pull/1451)) Thanks @vincentkoc.
 
 ## 0.52.0 - 2026-12-24
