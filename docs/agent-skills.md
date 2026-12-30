@@ -21,9 +21,11 @@ npx skills add https://github.com/openclaw/gogcli --skill gog gog-gmail
 
 Add other `gog-*` service or workflow names to that selection as needed. Use
 `npx skills add https://github.com/openclaw/gogcli --list` to inspect the names
-before installing. Crabbox maintainer validation uses the shared
-[agent-skills catalog](https://github.com/openclaw/agent-skills); see the
-[maintainer installation guide](https://github.com/openclaw/gogcli/blob/main/.agents/skills/AGENTS.md).
+before installing.
+
+For maintainer validation, follow the
+[Crabbox installation guide](https://github.com/openclaw/gogcli/blob/main/.agents/skills/AGENTS.md)
+to install the pinned skill from the Crabbox repository.
 
 For OpenClaw, copy or symlink selected directories from `.agents/skills/` into the
 configured skills directory. Start with `gog`, then add only the services and workflows
