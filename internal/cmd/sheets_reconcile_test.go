@@ -14,6 +14,7 @@ import (
 	"google.golang.org/api/sheets/v4"
 
 	"github.com/openclaw/gogcli/internal/outfmt"
+	"github.com/openclaw/gogcli/internal/sheetsvalues"
 )
 
 func TestSheetsReconcileApplyAndVerify(t *testing.T) {
@@ -118,7 +119,7 @@ func TestSheetsReconcileRejectsOverlappingOrUnboundedInput(t *testing.T) {
 		`[{"range":"Data!A1","values":[[null]]}]`,
 		`[{"range":"Data!A1","values":[[1]]},{"range":"data!A1","values":[[2]]}]`,
 	} {
-		data, err := parseSheetsBatchUpdateData(input, strings.NewReader(""))
+		data, err := parseSheetsValueRanges(input, strings.NewReader(""), sheetsvalues.DecodeRanges)
 		if err == nil {
 			err = validateSheetsReconcileRanges(data)
 		}
@@ -186,7 +187,7 @@ func TestSheetsReconcileTypedGridOffsetsAndMultipleRanges(t *testing.T) {
 		_, _ = io.WriteString(w, `{"sheets":[{"properties":{"title":"Data","gridProperties":{"rowCount":20,"columnCount":10}},"data":[{"startRow":2,"startColumn":1,"rowData":[{"values":[{"effectiveValue":{"numberValue":0}},{"effectiveValue":{"boolValue":false}},{}]}]},{"startRow":5,"startColumn":3,"rowData":[{"values":[{"effectiveValue":{"numberValue":4}}]}]}]}]}`)
 	}))
 	defer srv.Close()
-	data, err := parseSheetsBatchUpdateData(`[{"range":"Data!B3:Z100000","values":[[0,false,"",null]]},{"range":"Data!C6:F9","values":[[null,4]]}]`, strings.NewReader(""))
+	data, err := parseSheetsValueRanges(`[{"range":"Data!B3:Z100000","values":[[0,false,"",null]]},{"range":"Data!C6:F9","values":[[null,4]]}]`, strings.NewReader(""), sheetsvalues.DecodeRanges)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +198,7 @@ func TestSheetsReconcileTypedGridOffsetsAndMultipleRanges(t *testing.T) {
 }
 
 func TestSheetsReconcilePreservesEqualResultExceptClear(t *testing.T) {
-	data, err := parseSheetsBatchUpdateData(`[{"range":"Data!A1:C1","values":[[2,null,""]]}]`, strings.NewReader(""))
+	data, err := parseSheetsValueRanges(`[{"range":"Data!A1:C1","values":[[2,null,""]]}]`, strings.NewReader(""), sheetsvalues.DecodeRanges)
 	if err != nil {
 		t.Fatal(err)
 	}

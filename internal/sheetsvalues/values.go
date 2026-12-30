@@ -120,6 +120,14 @@ func CellNumber(n json.Number) (float64, error) {
 }
 
 func DecodeRanges(data []byte) ([]*sheets.ValueRange, error) {
+	return decodeRanges(data, false)
+}
+
+func DecodeRangesForWrite(data []byte) ([]*sheets.ValueRange, error) {
+	return decodeRanges(data, true)
+}
+
+func decodeRanges(data []byte, preserveNumbers bool) ([]*sheets.ValueRange, error) {
 	var ranges []*sheets.ValueRange
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.UseNumber()
@@ -153,7 +161,10 @@ func DecodeRanges(data []byte) ([]*sheets.ValueRange, error) {
 					if err != nil {
 						return nil, err
 					}
-					row[j] = v
+
+					if !preserveNumbers {
+						row[j] = v
+					}
 				}
 			}
 		}

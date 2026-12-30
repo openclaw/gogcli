@@ -13,6 +13,7 @@ import (
 
 	"github.com/openclaw/gogcli/internal/outfmt"
 	"github.com/openclaw/gogcli/internal/sheetsa1"
+	"github.com/openclaw/gogcli/internal/sheetsvalues"
 	"github.com/openclaw/gogcli/internal/ui"
 )
 
@@ -34,7 +35,7 @@ func (c *SheetsReconcileCmd) Run(ctx context.Context, flags *RootFlags) error {
 	if id == "" {
 		return usage("empty spreadsheetId")
 	}
-	data, err := parseSheetsBatchUpdateData(c.DataJSON, stdinReader(ctx))
+	data, err := parseSheetsValueRanges(c.DataJSON, stdinReader(ctx), sheetsvalues.DecodeRanges)
 	if err != nil {
 		return err
 	}
