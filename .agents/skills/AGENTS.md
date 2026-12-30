@@ -1,26 +1,21 @@
 # Shared Maintainer Skills
 
-Install the [shared Crabbox maintainer skill](https://github.com/openclaw/agent-skills/tree/main/skills/crabbox)
-before running Crabbox proof. Use a retained checkout of `openclaw/agent-skills`
-v0.10.0 or later and run the installer with Node.js.
+Before running Crabbox proof, install the
+[pinned Crabbox skill](https://github.com/openclaw/crabbox/blob/6b3bbea1b6b999e440c5f945280e2a58841602f9/skills/crabbox/SKILL.md)
+with GitHub CLI.
 
 ```sh
-node scripts/install-skills.cjs crabbox
+gh skill install openclaw/crabbox skills/crabbox --pin 6b3bbea1b6b999e440c5f945280e2a58841602f9 --dir "$HOME/.agents/skills"
 ```
 
-If the Node.js entrypoint is missing from an unpinned checkout, update it or
-use a fresh checkout of the current catalog. For a catalog pinned through
-v0.9.1, run `python3 scripts/install-skills crabbox` (`python` on Windows).
-See the [pinned-source installation instructions](https://github.com/openclaw/agent-skills/blob/main/docs/RELEASING.md#installing-a-pinned-source).
+Use the agent's configured skills directory with `--dir` if it differs from the
+example. Review any existing `crabbox` installation before replacing it.
 
-Add `--mode copy` when symlinks are unavailable on your platform.
-Existing skill destinations are skipped; review them before explicit replacement.
-
-Read the complete installed `~/.agents/skills/crabbox/SKILL.md` and its required
-references before use. Honor an alternate installation location configured by
-the operator. If the skill is missing, report that prerequisite.
+Read the complete installed `~/.agents/skills/crabbox/SKILL.md`, or the copy in
+the configured directory, and its required references before use. If the skill
+is missing, report that prerequisite.
 
 Repository test, platform, live-access, and approval rules still apply. Installing
 a skill grants no credentials or authority to run remote or live operations.
 Follow the [source comment rules](../../AGENTS.md#source-comments) for repository-owned tooling.
-Keep shared workflow changes in the catalog, rather than copying them here.
+Send shared Crabbox workflow changes to [openclaw/crabbox](https://github.com/openclaw/crabbox).
