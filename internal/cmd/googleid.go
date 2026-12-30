@@ -42,6 +42,10 @@ func normalizeGoogleID(input string) string {
 		// /presentation/d/<id>/edit
 		for i := 0; i+1 < len(parts); i++ {
 			if parts[i] == "d" {
+				isPublishedURL := parts[i+1] == "e" && i+2 < len(parts)
+				if isPublishedURL {
+					return s
+				}
 				if id := strings.TrimSpace(parts[i+1]); id != "" {
 					return id
 				}
