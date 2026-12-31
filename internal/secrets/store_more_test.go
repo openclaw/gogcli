@@ -959,10 +959,12 @@ func TestWrapKeychainWriteErrorForOS_LinuxSecretService(t *testing.T) {
 		msg := wrapped.Error()
 		for _, want := range []string{
 			"unlock your desktop keyring",
-			"gog auth keyring file",
+			"gog [--home <dir>] auth keyring file",
+			"--home/GOG_HOME",
+			"--client <name>",
 			"GOG_KEYRING_BACKEND=file",
 			"GOG_KEYRING_PASSWORD",
-			"gog auth credentials set",
+			"auth credentials set <path>",
 		} {
 			if !strings.Contains(msg, want) {
 				t.Fatalf("expected %q in wrapped error, got: %v", want, msg)
@@ -1012,7 +1014,7 @@ func TestKeyringStoreWriteAndDeleteSecretServiceErrors(t *testing.T) {
 				t.Fatalf("expected wrapped secret service error, got: %v", err)
 			}
 
-			hasHint := strings.Contains(err.Error(), "gog auth keyring file")
+			hasHint := strings.Contains(err.Error(), "auth keyring file")
 			if runtime.GOOS == goosLinux && !hasHint {
 				t.Fatalf("expected file keyring guidance on linux, got: %v", err)
 			}
@@ -1035,7 +1037,7 @@ func TestKeyringStoreWriteAndDeleteSecretServiceErrors(t *testing.T) {
 				t.Fatalf("expected wrapped delete error %v, got: %v", delErr, err)
 			}
 
-			if strings.Contains(err.Error(), "gog auth keyring file") {
+			if strings.Contains(err.Error(), "auth keyring file") {
 				t.Fatalf("unexpected file keyring guidance on DeleteSecret: %v", err)
 			}
 		}

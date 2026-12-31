@@ -155,10 +155,10 @@ func wrapKeychainWriteErrorForOS(err error, goos string) error {
 		return fmt.Errorf("%w\n\n"+
 			"Linux Secret Service could not create or unlock the keyring collection.\n"+
 			"First, unlock your desktop keyring (or allow creating the collection) if you already store credentials there.\n"+
-			"Otherwise, switch to the encrypted file keyring:\n"+
-			"  gog auth keyring file\n"+
+			"Otherwise, switch to the encrypted file keyring (preserving any --home/GOG_HOME flag you used):\n"+
+			"  gog [--home <dir>] auth keyring file\n"+
 			"(If GOG_KEYRING_BACKEND is set in your environment, it overrides the saved setting; use GOG_KEYRING_BACKEND=file. For headless runs, also set GOG_KEYRING_PASSWORD.)\n"+
-			"Note: switching backends does not move credentials stored in Secret Service; re-run `gog auth credentials set <path>` and re-authorize accounts after switching.", err)
+			"Note: switching backends does not move credentials stored in Secret Service; keep the same --home/GOG_HOME and --client <name> when re-running `gog [--home <dir>] [--client <name>] auth credentials set <path>` and retrying authorization.", err)
 	}
 
 	return err
