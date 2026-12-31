@@ -75,7 +75,7 @@ func (s *CredentialsStore) Write(client string, creds config.ClientCredentials, 
 		return err
 	}
 	if err := s.secrets.SetSecret(key, []byte(strings.TrimSpace(creds.ClientSecret))); err != nil {
-		return fmt.Errorf("store OAuth client secret: %w", err)
+		return secrets.WrapOAuthClientSecretWriteError(fmt.Errorf("store OAuth client secret: %w", err), normalized)
 	}
 	if writeErr := s.files.WriteMetadata(normalized, creds); writeErr != nil {
 		return fmt.Errorf("write credentials metadata: %w", writeErr)

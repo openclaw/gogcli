@@ -92,18 +92,18 @@ func (s *KeyringStore) setTokenNoLock(client string, email string, tok Token) er
 
 	primaryKey := tokenKey(normalizedClient, email)
 	if err := verifiedSet(s.ring, primaryKey, payload, "token"); err != nil {
-		return wrapKeychainWriteError(fmt.Errorf("store token: %w", err))
+		return wrapKeychainOAuthTokenWriteError(fmt.Errorf("store token: %w", err), normalizedClient)
 	}
 
 	if normalizedClient == config.DefaultClientName {
 		if err := verifiedSetAlias(s.ring, legacyTokenKey(email), payload, "legacy token"); err != nil {
-			return wrapKeychainWriteError(fmt.Errorf("store legacy token: %w", err))
+			return wrapKeychainOAuthTokenWriteError(fmt.Errorf("store legacy token: %w", err), normalizedClient)
 		}
 	}
 
 	if tok.Subject != "" {
 		if err := verifiedSetAlias(s.ring, subjectTokenKey(normalizedClient, tok.Subject), payload, "subject token"); err != nil {
-			return wrapKeychainWriteError(fmt.Errorf("store subject token: %w", err))
+			return wrapKeychainOAuthTokenWriteError(fmt.Errorf("store subject token: %w", err), normalizedClient)
 		}
 	}
 
@@ -184,7 +184,7 @@ func (s *KeyringStore) getTokenNoLockOptions(client string, email string, migrat
 		item = legacyItem
 		if migrateLegacy {
 			if migrateErr := verifiedSet(s.ring, primaryKey, legacyItem.Data, "migrated token"); migrateErr != nil {
-				return Token{}, wrapKeychainWriteError(fmt.Errorf("migrate token: %w", migrateErr))
+				return Token{}, wrapKeychainOAuthTokenWriteError(fmt.Errorf("migrate token: %w", migrateErr), normalizedClient)
 			}
 		}
 	}

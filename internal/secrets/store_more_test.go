@@ -961,14 +961,16 @@ func TestWrapKeychainWriteErrorForOS_LinuxSecretService(t *testing.T) {
 			"unlock your desktop keyring",
 			"gog [--home <dir>] auth keyring file",
 			"--home/GOG_HOME",
-			"--client <name>",
 			"GOG_KEYRING_BACKEND=file",
 			"GOG_KEYRING_PASSWORD",
-			"auth credentials set <path>",
 		} {
 			if !strings.Contains(msg, want) {
 				t.Fatalf("expected %q in wrapped error, got: %v", want, msg)
 			}
+		}
+
+		if strings.Contains(msg, "auth credentials set") {
+			t.Fatalf("generic write error must not mention OAuth credentials command, got: %v", msg)
 		}
 	}
 
@@ -983,6 +985,31 @@ func TestWrapKeychainWriteErrorForOS_LinuxSecretService(t *testing.T) {
 	}
 }
 
+func TestWrapOAuthWriteErrorsForOS_ResolvedClient(t *testing.T) {
+	workTokenErr := wrapKeychainOAuthTokenWriteErrorForOS(errTestSecretServiceCurly, "work", goosLinux)
+	if !errors.Is(workTokenErr, errTestSecretServiceCurly) {
+		t.Fatalf("expected errors.Is match, got: %v", workTokenErr)
+	}
+
+	if !strings.Contains(workTokenErr.Error(), "gog [--home <dir>] --client work auth credentials set <path>") {
+		t.Fatalf("expected resolved --client work restore command, got: %v", workTokenErr)
+	}
+
+	defaultTokenErr := wrapKeychainOAuthTokenWriteErrorForOS(errTestSecretServiceCurly, config.DefaultClientName, goosLinux)
+	if !strings.Contains(defaultTokenErr.Error(), "gog [--home <dir>] auth credentials set <path>") || strings.Contains(defaultTokenErr.Error(), "--client default") {
+		t.Fatalf("expected default restore command without --client flag, got: %v", defaultTokenErr)
+	}
+
+	workSecretErr := wrapOAuthClientSecretWriteErrorForOS(errTestSecretServiceCurly, "work", goosLinux)
+	if !errors.Is(workSecretErr, errTestSecretServiceCurly) || !strings.Contains(workSecretErr.Error(), "gog [--home <dir>] --client work auth credentials set <path>") {
+		t.Fatalf("expected resolved --client work retry command, got: %v", workSecretErr)
+	}
+
+	if got := wrapOAuthClientSecretWriteErrorForOS(errTestSecretServiceCurly, "work", goosDarwin); got.Error() != errTestSecretServiceCurly.Error() {
+		t.Fatalf("expected non-linux passthrough, got: %v", got)
+	}
+}
+
 func TestKeyringStoreWriteAndDeleteSecretServiceErrors(t *testing.T) {
 	ring := &setErrorKeyring{
 		Keyring:   keyring.NewArrayKeyring(nil),
@@ -991,39 +1018,41 @@ func TestKeyringStoreWriteAndDeleteSecretServiceErrors(t *testing.T) {
 	}
 	store := &KeyringStore{ring: ring}
 
-	writeCases := []struct {
-		name string
-		run  func() error
-	}{
-		{
-			name: "SetSecret",
-			run:  func() error { return store.SetSecret("oauth_client_secret", []byte("secret")) },
-		},
-		{
-			name: "SetToken",
-			run: func() error {
-				return store.SetToken(config.DefaultClientName, "user@example.com", Token{RefreshToken: "rt"})
-			},
-		},
-	}
+	t.Run("SetSecret_GenericOnly", func(t *testing.T) {
+		err := store.SetSecret("service_account/sa@example.iam.gserviceaccount.com", []byte("key"))
+		if !errors.Is(err, errTestSecretServiceCurly) {
+			t.Fatalf("expected wrapped secret service error, got: %v", err)
+		}
 
-	for _, tc := range writeCases {
-		t.Run(tc.name, func(t *testing.T) {
-			err := tc.run()
-			if !errors.Is(err, errTestSecretServiceCurly) {
-				t.Fatalf("expected wrapped secret service error, got: %v", err)
-			}
+		hasHint := strings.Contains(err.Error(), "auth keyring file")
+		if runtime.GOOS == goosLinux && !hasHint {
+			t.Fatalf("expected file keyring guidance on linux, got: %v", err)
+		}
 
-			hasHint := strings.Contains(err.Error(), "auth keyring file")
-			if runtime.GOOS == goosLinux && !hasHint {
-				t.Fatalf("expected file keyring guidance on linux, got: %v", err)
-			}
+		if runtime.GOOS != goosLinux && hasHint {
+			t.Fatalf("unexpected linux guidance on %s: %v", runtime.GOOS, err)
+		}
 
-			if runtime.GOOS != goosLinux && hasHint {
-				t.Fatalf("unexpected linux guidance on %s: %v", runtime.GOOS, err)
-			}
-		})
-	}
+		if strings.Contains(err.Error(), "auth credentials set") {
+			t.Fatalf("non-OAuth SetSecret must not include OAuth restore command: %v", err)
+		}
+	})
+
+	t.Run("SetToken_ResolvedClient", func(t *testing.T) {
+		err := store.SetToken("work", "user@example.com", Token{RefreshToken: "rt"})
+		if !errors.Is(err, errTestSecretServiceCurly) {
+			t.Fatalf("expected wrapped secret service error, got: %v", err)
+		}
+
+		hasClientCmd := strings.Contains(err.Error(), "--client work auth credentials set <path>")
+		if runtime.GOOS == goosLinux && !hasClientCmd {
+			t.Fatalf("expected resolved --client work restore command on linux, got: %v", err)
+		}
+
+		if runtime.GOOS != goosLinux && hasClientCmd {
+			t.Fatalf("unexpected linux guidance on %s: %v", runtime.GOOS, err)
+		}
+	})
 
 	t.Run("DeleteSecret_NoCollectionHint", func(t *testing.T) {
 		for _, delErr := range []error{errTestSecretServiceItemASCII, errTestSecretServiceCurly} {
