@@ -22,6 +22,9 @@ var (
 	errTestReadBack                = errors.New("test read-back failure")
 	errTestSecretServiceCurly      = errors.New("Object does not exist at path \u201c/\u201d")
 	errTestSecretServiceASCII      = errors.New(`Object does not exist at path "/"`)
+	errTestSecretServiceSingle     = errors.New("Object does not exist at path '/'")
+	errTestSecretServiceItemASCII  = errors.New(`Object does not exist at path "/org/freedesktop/secrets/collection/gogcli/42"`)
+	errTestSecretServiceItemCurly  = errors.New("Object does not exist at path \u201c/org/freedesktop/secrets/collection/login/7\u201d")
 	errTestSecretServiceCollection = errors.New("No such secret collection at path: /")
 	errTestUnrelatedKeyring        = errors.New("unrelated keyring failure")
 )
@@ -900,11 +903,20 @@ func TestSetSecretVerifyCatchesEmptyWrite(t *testing.T) {
 
 type setErrorKeyring struct {
 	keyring.Keyring
-	err error
+	err       error
+	removeErr error
 }
 
 func (k *setErrorKeyring) Set(_ keyring.Item) error {
 	return k.err
+}
+
+func (k *setErrorKeyring) Remove(_ string) error {
+	if k.removeErr != nil {
+		return k.removeErr
+	}
+
+	return k.Keyring.Remove("")
 }
 
 func TestIsSecretServiceCollectionError(t *testing.T) {
@@ -915,8 +927,11 @@ func TestIsSecretServiceCollectionError(t *testing.T) {
 	}{
 		{"dbus root path curly quotes", errTestSecretServiceCurly.Error(), true},
 		{"dbus root path ascii quotes", errTestSecretServiceASCII.Error(), true},
+		{"dbus root path single quotes", errTestSecretServiceSingle.Error(), true},
 		{"missing secret collection", errTestSecretServiceCollection.Error(), true},
 		{"wrapped store secret error", "store secret: set secret: " + errTestSecretServiceCurly.Error(), true},
+		{"dbus item path ascii quotes", errTestSecretServiceItemASCII.Error(), false},
+		{"dbus item path curly quotes", errTestSecretServiceItemCurly.Error(), false},
 		{"unrelated error", errTestUnrelatedKeyring.Error(), false},
 		{"empty", "", false},
 	}
@@ -930,39 +945,51 @@ func TestIsSecretServiceCollectionError(t *testing.T) {
 	}
 }
 
-func TestWrapKeychainErrorForOS_LinuxSecretService(t *testing.T) {
-	if got := wrapKeychainErrorForOS(nil, goosLinux); got != nil {
+func TestWrapKeychainWriteErrorForOS_LinuxSecretService(t *testing.T) {
+	if got := wrapKeychainWriteErrorForOS(nil, goosLinux); got != nil {
 		t.Fatalf("expected nil, got: %v", got)
 	}
 
-	for _, baseErr := range []error{errTestSecretServiceCurly, errTestSecretServiceASCII, errTestSecretServiceCollection} {
-		wrapped := wrapKeychainErrorForOS(baseErr, goosLinux)
+	for _, baseErr := range []error{errTestSecretServiceCurly, errTestSecretServiceASCII, errTestSecretServiceSingle, errTestSecretServiceCollection} {
+		wrapped := wrapKeychainWriteErrorForOS(baseErr, goosLinux)
 		if !errors.Is(wrapped, baseErr) {
 			t.Fatalf("expected errors.Is match for %v, got: %v", baseErr, wrapped)
 		}
 
-		if !strings.Contains(wrapped.Error(), "gog auth keyring file") || !strings.Contains(wrapped.Error(), "GOG_KEYRING_PASSWORD") {
-			t.Fatalf("expected file keyring hint in wrapped error, got: %v", wrapped)
+		msg := wrapped.Error()
+		for _, want := range []string{
+			"unlock your desktop keyring",
+			"gog auth keyring file",
+			"GOG_KEYRING_BACKEND=file",
+			"GOG_KEYRING_PASSWORD",
+			"gog auth credentials set",
+		} {
+			if !strings.Contains(msg, want) {
+				t.Fatalf("expected %q in wrapped error, got: %v", want, msg)
+			}
 		}
 	}
 
-	if passthrough := wrapKeychainErrorForOS(errTestUnrelatedKeyring, goosLinux); passthrough.Error() != errTestUnrelatedKeyring.Error() {
-		t.Fatalf("expected unrelated error passthrough, got: %v", passthrough)
+	for _, passthroughErr := range []error{errTestSecretServiceItemASCII, errTestSecretServiceItemCurly, errTestUnrelatedKeyring} {
+		if got := wrapKeychainWriteErrorForOS(passthroughErr, goosLinux); got.Error() != passthroughErr.Error() {
+			t.Fatalf("expected passthrough for %v, got: %v", passthroughErr, got)
+		}
 	}
 
-	if nonLinux := wrapKeychainErrorForOS(errTestSecretServiceCurly, goosDarwin); nonLinux.Error() != errTestSecretServiceCurly.Error() {
+	if nonLinux := wrapKeychainWriteErrorForOS(errTestSecretServiceCurly, goosDarwin); nonLinux.Error() != errTestSecretServiceCurly.Error() {
 		t.Fatalf("expected non-linux passthrough, got: %v", nonLinux)
 	}
 }
 
-func TestKeyringStoreWriteMethodsWrapSecretServiceError(t *testing.T) {
+func TestKeyringStoreWriteAndDeleteSecretServiceErrors(t *testing.T) {
 	ring := &setErrorKeyring{
-		Keyring: keyring.NewArrayKeyring(nil),
-		err:     errTestSecretServiceCurly,
+		Keyring:   keyring.NewArrayKeyring(nil),
+		err:       errTestSecretServiceCurly,
+		removeErr: errTestSecretServiceItemASCII,
 	}
 	store := &KeyringStore{ring: ring}
 
-	cases := []struct {
+	writeCases := []struct {
 		name string
 		run  func() error
 	}{
@@ -976,13 +1003,9 @@ func TestKeyringStoreWriteMethodsWrapSecretServiceError(t *testing.T) {
 				return store.SetToken(config.DefaultClientName, "user@example.com", Token{RefreshToken: "rt"})
 			},
 		},
-		{
-			name: "SetDefaultAccount",
-			run:  func() error { return store.SetDefaultAccount(config.DefaultClientName, "user@example.com") },
-		},
 	}
 
-	for _, tc := range cases {
+	for _, tc := range writeCases {
 		t.Run(tc.name, func(t *testing.T) {
 			err := tc.run()
 			if !errors.Is(err, errTestSecretServiceCurly) {
@@ -999,4 +1022,22 @@ func TestKeyringStoreWriteMethodsWrapSecretServiceError(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("DeleteSecret_NoCollectionHint", func(t *testing.T) {
+		for _, delErr := range []error{errTestSecretServiceItemASCII, errTestSecretServiceCurly} {
+			delStore := &KeyringStore{ring: &setErrorKeyring{
+				Keyring:   keyring.NewArrayKeyring(nil),
+				removeErr: delErr,
+			}}
+
+			err := delStore.DeleteSecret("oauth_client_secret")
+			if !errors.Is(err, delErr) {
+				t.Fatalf("expected wrapped delete error %v, got: %v", delErr, err)
+			}
+
+			if strings.Contains(err.Error(), "gog auth keyring file") {
+				t.Fatalf("unexpected file keyring guidance on DeleteSecret: %v", err)
+			}
+		}
+	})
 }

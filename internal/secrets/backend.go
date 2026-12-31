@@ -130,10 +130,6 @@ func allowedBackends(info KeyringBackendInfo) ([]keyring.BackendType, error) {
 }
 
 func wrapKeychainError(err error) error {
-	return wrapKeychainErrorForOS(err, runtime.GOOS)
-}
-
-func wrapKeychainErrorForOS(err error, goos string) error {
 	if err == nil {
 		return nil
 	}
@@ -142,8 +138,27 @@ func wrapKeychainErrorForOS(err error, goos string) error {
 		return fmt.Errorf("%w\n\nYour macOS keychain is locked. To unlock it, run:\n  security unlock-keychain ~/Library/Keychains/login.keychain-db", err)
 	}
 
+	return err
+}
+
+func wrapKeychainWriteError(err error) error {
+	return wrapKeychainWriteErrorForOS(err, runtime.GOOS)
+}
+
+func wrapKeychainWriteErrorForOS(err error, goos string) error {
+	err = wrapKeychainError(err)
+	if err == nil {
+		return nil
+	}
+
 	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
-		return fmt.Errorf("%w\n\nLinux Secret Service could not create or unlock the keyring collection.\nSwitch to the encrypted file-based keyring:\n  gog auth keyring file\nFor headless or non-interactive runs, also set GOG_KEYRING_PASSWORD.", err)
+		return fmt.Errorf("%w\n\n"+
+			"Linux Secret Service could not create or unlock the keyring collection.\n"+
+			"First, unlock your desktop keyring (or allow creating the collection) if you already store credentials there.\n"+
+			"Otherwise, switch to the encrypted file keyring:\n"+
+			"  gog auth keyring file\n"+
+			"(If GOG_KEYRING_BACKEND is set in your environment, it overrides the saved setting; use GOG_KEYRING_BACKEND=file. For headless runs, also set GOG_KEYRING_PASSWORD.)\n"+
+			"Note: switching backends does not move credentials stored in Secret Service; re-run `gog auth credentials set <path>` and re-authorize accounts after switching.", err)
 	}
 
 	return err
@@ -152,7 +167,9 @@ func wrapKeychainErrorForOS(err error, goos string) error {
 func isSecretServiceCollectionError(errStr string) bool {
 	lower := strings.ToLower(errStr)
 
-	return strings.Contains(lower, "object does not exist at path") ||
+	return strings.Contains(lower, "object does not exist at path \"/\"") ||
+		strings.Contains(lower, "object does not exist at path \u201c/\u201d") ||
+		strings.Contains(lower, "object does not exist at path '/'") ||
 		strings.Contains(lower, "no such secret collection")
 }
 
