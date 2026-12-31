@@ -174,7 +174,7 @@ func wrapOAuthClientSecretWriteErrorForOS(err error, client string, goos string)
 	}
 
 	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
-		return fmt.Errorf("%w\nThen re-run:\n  %s", err, oauthCredentialsSetCommand(client))
+		return fmt.Errorf("%w\nThen re-run your original credentials command (keeping any flags such as --home, --client %s, --domain, or --expand-env).", err, displayClientName(client))
 	}
 
 	return err
@@ -191,7 +191,9 @@ func wrapKeychainOAuthTokenWriteErrorForOS(err error, client string, goos string
 	}
 
 	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
-		return fmt.Errorf("%w\nFor OAuth client %q, re-store credentials with:\n  %s\nthen retry authorization.", err, displayClientName(client), oauthCredentialsSetCommand(client))
+		name := displayClientName(client)
+
+		return fmt.Errorf("%w\nFor OAuth client %q, if you switched to the file keyring, re-store its credentials with:\n  %s\nthen retry your original command.", err, name, oauthCredentialsSetCommand(name))
 	}
 
 	return err
@@ -207,12 +209,7 @@ func displayClientName(client string) string {
 }
 
 func oauthCredentialsSetCommand(client string) string {
-	name := displayClientName(client)
-	if name == config.DefaultClientName {
-		return "gog [--home <dir>] auth credentials set <path>"
-	}
-
-	return fmt.Sprintf("gog [--home <dir>] --client %s auth credentials set <path>", name)
+	return fmt.Sprintf("gog [--home <dir>] --client %s auth credentials set <path>", displayClientName(client))
 }
 
 func isSecretServiceCollectionError(errStr string) bool {

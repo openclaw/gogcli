@@ -991,18 +991,30 @@ func TestWrapOAuthWriteErrorsForOS_ResolvedClient(t *testing.T) {
 		t.Fatalf("expected errors.Is match, got: %v", workTokenErr)
 	}
 
-	if !strings.Contains(workTokenErr.Error(), "gog [--home <dir>] --client work auth credentials set <path>") {
-		t.Fatalf("expected resolved --client work restore command, got: %v", workTokenErr)
+	if !strings.Contains(workTokenErr.Error(), "gog [--home <dir>] --client work auth credentials set <path>") || !strings.Contains(workTokenErr.Error(), "retry your original command") {
+		t.Fatalf("expected resolved --client work restore command and generic retry, got: %v", workTokenErr)
+	}
+
+	if strings.Contains(workTokenErr.Error(), "retry authorization") {
+		t.Fatalf("token write error must not force authorization retry for import callers, got: %v", workTokenErr)
 	}
 
 	defaultTokenErr := wrapKeychainOAuthTokenWriteErrorForOS(errTestSecretServiceCurly, config.DefaultClientName, goosLinux)
-	if !strings.Contains(defaultTokenErr.Error(), "gog [--home <dir>] auth credentials set <path>") || strings.Contains(defaultTokenErr.Error(), "--client default") {
-		t.Fatalf("expected default restore command without --client flag, got: %v", defaultTokenErr)
+	if !strings.Contains(defaultTokenErr.Error(), "gog [--home <dir>] --client default auth credentials set <path>") {
+		t.Fatalf("expected explicit --client default restore command, got: %v", defaultTokenErr)
 	}
 
 	workSecretErr := wrapOAuthClientSecretWriteErrorForOS(errTestSecretServiceCurly, "work", goosLinux)
-	if !errors.Is(workSecretErr, errTestSecretServiceCurly) || !strings.Contains(workSecretErr.Error(), "gog [--home <dir>] --client work auth credentials set <path>") {
-		t.Fatalf("expected resolved --client work retry command, got: %v", workSecretErr)
+	if !errors.Is(workSecretErr, errTestSecretServiceCurly) ||
+		!strings.Contains(workSecretErr.Error(), "--client work") ||
+		!strings.Contains(workSecretErr.Error(), "--domain") ||
+		!strings.Contains(workSecretErr.Error(), "--expand-env") {
+		t.Fatalf("expected original credentials command retry hint with flags, got: %v", workSecretErr)
+	}
+
+	defaultSecretErr := wrapOAuthClientSecretWriteErrorForOS(errTestSecretServiceCurly, config.DefaultClientName, goosLinux)
+	if !strings.Contains(defaultSecretErr.Error(), "--client default") {
+		t.Fatalf("expected explicit --client default in credentials retry hint, got: %v", defaultSecretErr)
 	}
 
 	if got := wrapOAuthClientSecretWriteErrorForOS(errTestSecretServiceCurly, "work", goosDarwin); got.Error() != errTestSecretServiceCurly.Error() {
