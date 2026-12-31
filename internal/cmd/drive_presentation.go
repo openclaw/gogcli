@@ -11,7 +11,7 @@ import (
 func driveFileListColumns(plain bool) []outfmt.Column[*drive.File] {
 	columns := []outfmt.Column[*drive.File]{
 		{Header: "ID", Value: func(file *drive.File) string { return file.Id }},
-		{Header: "NAME", Value: func(file *drive.File) string { return file.Name }},
+		{Header: "NAME", Value: func(file *drive.File) string { return messageField(file.Name) }},
 		{Header: "TYPE", Value: func(file *drive.File) string { return driveType(file.MimeType) }},
 		{Header: "SIZE", Value: func(file *drive.File) string { return formatDriveSize(file.Size) }},
 		{Header: "MODIFIED", Value: func(file *drive.File) string { return formatDateTime(file.ModifiedTime) }},
@@ -28,7 +28,7 @@ func driveFileListColumns(plain bool) []outfmt.Column[*drive.File] {
 
 func driveTreeColumns(plain bool) []outfmt.Column[driveTreeItem] {
 	columns := []outfmt.Column[driveTreeItem]{
-		{Header: "PATH", Value: func(item driveTreeItem) string { return sanitizeTab(item.Path) }},
+		{Header: "PATH", Value: func(item driveTreeItem) string { return messageField(item.Path) }},
 		{Header: "TYPE", Value: func(item driveTreeItem) string { return driveType(item.MimeType) }},
 		{Header: "SIZE", Value: func(item driveTreeItem) string { return formatDriveSize(item.Size) }},
 		{Header: "MODIFIED", Value: func(item driveTreeItem) string { return formatDateTime(item.ModifiedTime) }},
@@ -47,7 +47,7 @@ func driveTreeColumns(plain bool) []outfmt.Column[driveTreeItem] {
 
 func driveInventoryColumns(plain bool) []outfmt.Column[driveTreeItem] {
 	columns := []outfmt.Column[driveTreeItem]{
-		{Header: "PATH", Value: func(item driveTreeItem) string { return sanitizeTab(item.Path) }},
+		{Header: "PATH", Value: func(item driveTreeItem) string { return messageField(item.Path) }},
 		{Header: "TYPE", Value: func(item driveTreeItem) string { return driveType(item.MimeType) }},
 		{Header: "SIZE", Value: func(item driveTreeItem) string { return formatDriveSize(item.Size) }},
 		{Header: "MODIFIED", Value: func(item driveTreeItem) string { return formatDateTime(item.ModifiedTime) }},
@@ -67,7 +67,7 @@ func driveInventoryColumns(plain bool) []outfmt.Column[driveTreeItem] {
 
 func driveDuColumns() []outfmt.Column[driveDuSummary] {
 	return []outfmt.Column[driveDuSummary]{
-		{Header: "PATH", Value: func(summary driveDuSummary) string { return sanitizeTab(summary.Path) }},
+		{Header: "PATH", Value: func(summary driveDuSummary) string { return messageField(summary.Path) }},
 		{Header: "SIZE", Value: func(summary driveDuSummary) string { return formatDriveSize(summary.Size) }},
 		{Header: "FILES", Value: func(summary driveDuSummary) string { return strconv.Itoa(summary.Files) }},
 	}

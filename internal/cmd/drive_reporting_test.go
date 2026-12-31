@@ -11,6 +11,38 @@ import (
 	"time"
 )
 
+func TestDriveFileTableKeepsNamesAndPathsInOneField(t *testing.T) {
+	svc, closeSrv := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.Contains(r.URL.Query().Get("q"), "'dir1' in parents") {
+			_, _ = io.WriteString(w, `{"files":[{"id":"child","name":"memo","mimeType":"text/plain","size":"20"}]}`)
+			return
+		}
+		_, _ = io.WriteString(w, `{"files":[{"id":"dir1","name":"Plan\tQ1\nFinal\rCopy","mimeType":"application/vnd.google-apps.folder"}]}`)
+	}))
+	defer closeSrv()
+
+	for _, tc := range []struct {
+		command string
+		want    string
+	}{
+		{"ls", "dir1\tPlan Q1 Final Copy\tfolder\t-\t-\t-\n"},
+		{"tree", "Plan Q1 Final Copy/memo\tfile\t20 B\t-\tchild\n"},
+		{"inventory", "Plan Q1 Final Copy/memo\tfile\t20 B\t-\t-\tchild\n"},
+		{"du", "Plan Q1 Final Copy\t20 B\t1\n"},
+	} {
+		t.Run(tc.command, func(t *testing.T) {
+			result := executeWithDriveTestService(t, []string{"--plain", "--account", "a@example.com", "drive", tc.command}, svc)
+			if result.err != nil {
+				t.Fatalf("Execute: %v\nstderr=%s", result.err, result.stderr)
+			}
+			if !strings.Contains(result.stdout, tc.want) {
+				t.Fatalf("expected row %q in %q", tc.want, result.stdout)
+			}
+		})
+	}
+}
+
 func TestExecuteDriveTreeJSON(t *testing.T) {
 	svc, closeSrv := newDriveTestService(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet || !strings.Contains(r.URL.Path, "/files") {
