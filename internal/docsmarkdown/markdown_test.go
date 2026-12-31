@@ -427,6 +427,74 @@ func TestParseInlineFormatting_LiteralBracketBeforeLink(t *testing.T) {
 	assertInlineLink(t, text, styles, "link", "https://x")
 }
 
+func TestParseInlineFormatting_LinkDestinationParentheses(t *testing.T) {
+	tests := []struct {
+		name     string
+		input    string
+		wantText string
+		wantURL  string
+	}{
+		{"balanced", "see [Go](https://example.com/Go_(language)).", "see Go.", "https://example.com/Go_(language)"},
+		{"nested", "[a](https://example.com/a_(b_(c))_d) end", "a end", "https://example.com/a_(b_(c))_d"},
+		{"escaped", `[a](https://example.com/a_\(draft\)) end`, "a end", "https://example.com/a_(draft)"},
+		{"escaped unbalanced", `[a](https://example.com/a\)b) end`, "a end", "https://example.com/a)b"},
+		{"escaped backslash", `[a](https://example.com/a\\b) end`, "a end", `https://example.com/a\b`},
+		{"other backslash kept", `[a](https://example.com/a\_b) end`, "a end", `https://example.com/a\_b`},
+		{"inside parentheses", "([a](https://example.com/a_(b)))", "(a)", "https://example.com/a_(b)"},
+		{"unclosed before space", "[a](https://example.com/(b) and (c)", "a and (c)", "https://example.com/(b"},
+		{"unclosed at end", "[a](https://example.com/(b)", "a", "https://example.com/(b"},
+		{"bold label and text", "**[a](https://example.com/a_(b))** end", "a end", "https://example.com/a_(b)"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			styles, text := ParseInlineFormatting(tt.input)
+			if text != tt.wantText {
+				t.Errorf("text = %q, want %q", text, tt.wantText)
+			}
+
+			var urls []string
+
+			for _, style := range styles {
+				if style.Link != "" {
+					urls = append(urls, style.Link)
+				}
+			}
+
+			if !reflect.DeepEqual(urls, []string{tt.wantURL}) {
+				t.Errorf("links = %q, want %q", urls, tt.wantURL)
+			}
+		})
+	}
+}
+
+func TestParseInlineFormatting_LinkAdjacentAndUnterminated(t *testing.T) {
+	styles, text := ParseInlineFormatting("[a](https://example.com/a_(b))[c](https://example.com/c)")
+	if text != "ac" || len(styles) != 2 || styles[0].Link != "https://example.com/a_(b)" || styles[1].Link != "https://example.com/c" {
+		t.Fatalf("adjacent links: text = %q, styles = %+v", text, styles)
+	}
+
+	for _, tt := range []struct {
+		input    string
+		wantText string
+		wantURL  string
+	}{
+		{`[a](C:\Users\) and [c](https://example.com/c) end`, "a and c end", `C:\Users\`},
+		{"([a](https://example.com/(b),[c](https://example.com/c))", "(a,c)", "https://example.com/(b"},
+	} {
+		styles, text := ParseInlineFormatting(tt.input)
+		if text != tt.wantText || len(styles) != 2 || styles[0].Link != tt.wantURL || styles[1].Link != "https://example.com/c" {
+			t.Errorf("ParseInlineFormatting(%q) = %+v, %q", tt.input, styles, text)
+		}
+	}
+
+	for _, input := range []string{"[a](https://example.com/a_(b", "[a](https://example.com and more"} {
+		if styles, text := ParseInlineFormatting(input); text != input || len(styles) != 0 {
+			t.Errorf("ParseInlineFormatting(%q) = %+v, %q", input, styles, text)
+		}
+	}
+}
+
 func TestParseMarkdown_StripsReporterBlockMarkers(t *testing.T) {
 	input := "> quoted text\n```go\nfmt.Println(\"hi\")\n```"
 

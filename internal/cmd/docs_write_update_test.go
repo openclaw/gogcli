@@ -137,6 +137,53 @@ func TestDocsUpdate_MarkdownWithTab(t *testing.T) {
 	}
 }
 
+func TestDocsUpdate_MarkdownKeepsParenthesesInRenderedLinks(t *testing.T) {
+	t.Parallel()
+
+	const linkURL = "https://example.com/Go_(language)"
+
+	for name, destination := range map[string]string{
+		"plain":            linkURL,
+		"docs cat escapes": escapeMarkdownLinkDestination(linkURL),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+
+			var batchRequests [][]*docs.Request
+			var includeTabsCalls int
+			docSvc := newDocsBatchUpdateRecordingTestService(
+				t, tabsDocWithEndIndex(), &batchRequests, nil, &includeTabsCalls,
+			)
+			ctx := withDocsTestService(newCmdRuntimeJSONOutputContext(t, io.Discard, io.Discard), docSvc)
+
+			if err := runKong(t, &DocsUpdateCmd{}, []string{
+				"doc1", "--text", "See [Go](" + destination + ") first.", "--markdown", "--tab", "Second",
+			}, ctx, &RootFlags{Account: "a@b.com"}); err != nil {
+				t.Fatalf("update markdown: %v", err)
+			}
+
+			var text string
+			var urls []string
+			for _, batch := range batchRequests {
+				for _, req := range batch {
+					if req.InsertText != nil {
+						text += req.InsertText.Text
+					}
+					if req.UpdateTextStyle != nil && req.UpdateTextStyle.TextStyle.Link != nil {
+						urls = append(urls, req.UpdateTextStyle.TextStyle.Link.Url)
+					}
+				}
+			}
+			if strings.TrimSpace(text) != "See Go first." {
+				t.Errorf("inserted text = %q", text)
+			}
+			if len(urls) != 1 || urls[0] != linkURL {
+				t.Errorf("link URLs = %q, want %q", urls, linkURL)
+			}
+		})
+	}
+}
+
 func TestDocsUpdate_MarkdownRewritesExplicitHeadingAnchorLinks(t *testing.T) {
 	t.Parallel()
 

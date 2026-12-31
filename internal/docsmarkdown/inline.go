@@ -129,12 +129,58 @@ func parseInlineLink(text string) (label string, url string, end int, ok bool) {
 	}
 	urlStart := labelEnd + len("](")
 
-	urlEndRel := strings.IndexByte(text[urlStart:], ')')
-	if urlEndRel < 0 {
+	urlEnd := inlineLinkDestinationEnd(text, urlStart)
+	if urlEnd < 0 {
 		return "", "", 0, false
 	}
 
-	return text[1:labelEnd], text[urlStart : urlStart+urlEndRel], urlStart + urlEndRel + 1, true
+	return text[1:labelEnd], unescapeInlineLinkDestination(text[urlStart:urlEnd]), urlEnd + 1, true
+}
+
+func inlineLinkDestinationEnd(text string, start int) int {
+	firstClose := -1
+	depth := 0
+
+	for i := start; i < len(text); i++ {
+		switch text[i] {
+		case '\\':
+			if i+1 < len(text) && strings.IndexByte(`\()`, text[i+1]) >= 0 {
+				i++
+			}
+
+			if text[i] == ')' && firstClose < 0 {
+				firstClose = i
+			}
+		case ']':
+			if firstClose >= 0 && strings.HasPrefix(text[i:], "](") {
+				return firstClose
+			}
+		case ' ', '\t':
+			if rel := strings.IndexByte(text[i:], ')'); firstClose < 0 && rel >= 0 {
+				return i + rel
+			}
+
+			return firstClose
+		case '(':
+			depth++
+		case ')':
+			if depth == 0 {
+				return i
+			}
+
+			if firstClose < 0 {
+				firstClose = i
+			}
+
+			depth--
+		}
+	}
+
+	return firstClose
+}
+
+func unescapeInlineLinkDestination(destination string) string {
+	return strings.NewReplacer(`\\`, `\`, `\(`, `(`, `\)`, `)`).Replace(destination)
 }
 
 func appendShiftedStyles(styles []TextStyle, nested []TextStyle, offset int64) []TextStyle {

@@ -3,6 +3,7 @@
 ## 0.52.1 - Unreleased
 
 - Use less temporary memory when splitting Gmail backups into files, especially for messages with large attachments. ([#1451](https://github.com/openclaw/gogcli/pull/1451)) Thanks @vincentkoc.
+- Docs Markdown links keep parentheses in their address, such as `https://en.wikipedia.org/wiki/Go_(programming_language)`. Links printed by `docs cat --chips` also work when written back. In an address, `\\`, `\(` and `\)` now stand for the plain character. ([#1458](https://github.com/openclaw/gogcli/pull/1458))
 
 ## 0.52.0 - 2026-12-24
 
