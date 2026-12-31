@@ -16,10 +16,14 @@ import (
 )
 
 var (
-	errTestDuplicateKeychain = errors.New("failed to update item in keychain: the specified item already exists in the keychain. (-25299)")
-	errTestKeychain          = errors.New("test -25308 error")
-	errTestLegacyRead        = errors.New("legacy keychain denied access")
-	errTestReadBack          = errors.New("test read-back failure")
+	errTestDuplicateKeychain       = errors.New("failed to update item in keychain: the specified item already exists in the keychain. (-25299)")
+	errTestKeychain                = errors.New("test -25308 error")
+	errTestLegacyRead              = errors.New("legacy keychain denied access")
+	errTestReadBack                = errors.New("test read-back failure")
+	errTestSecretServiceCurly      = errors.New("Object does not exist at path \u201c/\u201d")
+	errTestSecretServiceASCII      = errors.New(`Object does not exist at path "/"`)
+	errTestSecretServiceCollection = errors.New("No such secret collection at path: /")
+	errTestUnrelatedKeyring        = errors.New("unrelated keyring failure")
 )
 
 func TestKeyringStore_ListDeleteDefault(t *testing.T) {
@@ -891,5 +895,108 @@ func TestSetSecretVerifyCatchesEmptyWrite(t *testing.T) {
 
 	if !errors.Is(err, errTokenVerifyFailed) {
 		t.Fatalf("expected errTokenVerifyFailed, got: %v", err)
+	}
+}
+
+type setErrorKeyring struct {
+	keyring.Keyring
+	err error
+}
+
+func (k *setErrorKeyring) Set(_ keyring.Item) error {
+	return k.err
+}
+
+func TestIsSecretServiceCollectionError(t *testing.T) {
+	tests := []struct {
+		name     string
+		err      string
+		expected bool
+	}{
+		{"dbus root path curly quotes", errTestSecretServiceCurly.Error(), true},
+		{"dbus root path ascii quotes", errTestSecretServiceASCII.Error(), true},
+		{"missing secret collection", errTestSecretServiceCollection.Error(), true},
+		{"wrapped store secret error", "store secret: set secret: " + errTestSecretServiceCurly.Error(), true},
+		{"unrelated error", errTestUnrelatedKeyring.Error(), false},
+		{"empty", "", false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := isSecretServiceCollectionError(tt.err); got != tt.expected {
+				t.Errorf("isSecretServiceCollectionError(%q) = %v, want %v", tt.err, got, tt.expected)
+			}
+		})
+	}
+}
+
+func TestWrapKeychainErrorForOS_LinuxSecretService(t *testing.T) {
+	if got := wrapKeychainErrorForOS(nil, goosLinux); got != nil {
+		t.Fatalf("expected nil, got: %v", got)
+	}
+
+	for _, baseErr := range []error{errTestSecretServiceCurly, errTestSecretServiceASCII, errTestSecretServiceCollection} {
+		wrapped := wrapKeychainErrorForOS(baseErr, goosLinux)
+		if !errors.Is(wrapped, baseErr) {
+			t.Fatalf("expected errors.Is match for %v, got: %v", baseErr, wrapped)
+		}
+
+		if !strings.Contains(wrapped.Error(), "gog auth keyring file") || !strings.Contains(wrapped.Error(), "GOG_KEYRING_PASSWORD") {
+			t.Fatalf("expected file keyring hint in wrapped error, got: %v", wrapped)
+		}
+	}
+
+	if passthrough := wrapKeychainErrorForOS(errTestUnrelatedKeyring, goosLinux); passthrough.Error() != errTestUnrelatedKeyring.Error() {
+		t.Fatalf("expected unrelated error passthrough, got: %v", passthrough)
+	}
+
+	if nonLinux := wrapKeychainErrorForOS(errTestSecretServiceCurly, goosDarwin); nonLinux.Error() != errTestSecretServiceCurly.Error() {
+		t.Fatalf("expected non-linux passthrough, got: %v", nonLinux)
+	}
+}
+
+func TestKeyringStoreWriteMethodsWrapSecretServiceError(t *testing.T) {
+	ring := &setErrorKeyring{
+		Keyring: keyring.NewArrayKeyring(nil),
+		err:     errTestSecretServiceCurly,
+	}
+	store := &KeyringStore{ring: ring}
+
+	cases := []struct {
+		name string
+		run  func() error
+	}{
+		{
+			name: "SetSecret",
+			run:  func() error { return store.SetSecret("oauth_client_secret", []byte("secret")) },
+		},
+		{
+			name: "SetToken",
+			run: func() error {
+				return store.SetToken(config.DefaultClientName, "user@example.com", Token{RefreshToken: "rt"})
+			},
+		},
+		{
+			name: "SetDefaultAccount",
+			run:  func() error { return store.SetDefaultAccount(config.DefaultClientName, "user@example.com") },
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			err := tc.run()
+			if !errors.Is(err, errTestSecretServiceCurly) {
+				t.Fatalf("expected wrapped secret service error, got: %v", err)
+			}
+
+			hasHint := strings.Contains(err.Error(), "gog auth keyring file")
+			if runtime.GOOS == goosLinux && !hasHint {
+				t.Fatalf("expected file keyring guidance on linux, got: %v", err)
+			}
+
+			if runtime.GOOS != goosLinux && hasHint {
+				t.Fatalf("unexpected linux guidance on %s: %v", runtime.GOOS, err)
+			}
+		})
 	}
 }

@@ -86,18 +86,18 @@ func (s *KeyringStore) setDefaultAccountNoLock(client string, email string) erro
 
 	if normalizedClient != config.DefaultClientName {
 		if err := verifiedSet(s.ring, defaultAccountKeyForClient(normalizedClient), []byte(email), "default account"); err != nil {
-			return fmt.Errorf("store default account: %w", err)
+			return wrapKeychainError(fmt.Errorf("store default account: %w", err))
 		}
 
 		return nil
 	}
 
 	if err := verifiedSet(s.ring, defaultAccountKeyForClient(normalizedClient), []byte(email), "default account"); err != nil {
-		return fmt.Errorf("store default account: %w", err)
+		return wrapKeychainError(fmt.Errorf("store default account: %w", err))
 	}
 
 	if err := verifiedSet(s.ring, defaultAccountKey, []byte(email), "legacy default account"); err != nil {
-		return fmt.Errorf("store default account: %w", err)
+		return wrapKeychainError(fmt.Errorf("store default account: %w", err))
 	}
 
 	return nil

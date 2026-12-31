@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"runtime"
 	"strings"
 	"time"
 
@@ -128,8 +129,11 @@ func allowedBackends(info KeyringBackendInfo) ([]keyring.BackendType, error) {
 	}
 }
 
-// wrapKeychainError wraps keychain errors with helpful guidance on macOS.
 func wrapKeychainError(err error) error {
+	return wrapKeychainErrorForOS(err, runtime.GOOS)
+}
+
+func wrapKeychainErrorForOS(err error, goos string) error {
 	if err == nil {
 		return nil
 	}
@@ -138,7 +142,18 @@ func wrapKeychainError(err error) error {
 		return fmt.Errorf("%w\n\nYour macOS keychain is locked. To unlock it, run:\n  security unlock-keychain ~/Library/Keychains/login.keychain-db", err)
 	}
 
+	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
+		return fmt.Errorf("%w\n\nLinux Secret Service could not create or unlock the keyring collection.\nSwitch to the encrypted file-based keyring:\n  gog auth keyring file\nFor headless or non-interactive runs, also set GOG_KEYRING_PASSWORD.", err)
+	}
+
 	return err
+}
+
+func isSecretServiceCollectionError(errStr string) bool {
+	lower := strings.ToLower(errStr)
+
+	return strings.Contains(lower, "object does not exist at path") ||
+		strings.Contains(lower, "no such secret collection")
 }
 
 func fileKeyringPasswordFuncFrom(password string, passwordSet bool, isTTY bool) keyring.PromptFunc {
