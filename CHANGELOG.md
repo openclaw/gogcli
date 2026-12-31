@@ -2,6 +2,7 @@
 
 ## 0.52.1 - Unreleased
 
+- Drive and Sites file lists and search results now show tabs and line breaks in names as spaces. The same applies to paths in `drive tree`, `drive inventory` and `drive du`. JSON output is unchanged. Thanks @remote-controlled-man.
 - Use less temporary memory when splitting Gmail backups into files, especially for messages with large attachments. ([#1451](https://github.com/openclaw/gogcli/pull/1451)) Thanks @vincentkoc.
 
 ## 0.52.0 - 2026-12-24
