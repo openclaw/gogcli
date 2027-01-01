@@ -60,7 +60,7 @@ jobs:
       contents: write
       pull-requests: write
       statuses: read
-    uses: openclaw/release-workflows/.github/workflows/release-go-cli.yml@647e723d6e55a329614665b2d0ace005aace7ad1
+    uses: openclaw/release-workflows/.github/workflows/release-go-cli.yml@db679f9073d613fe3674832682a2a4982ebdabe5
     with:
       version: ${{ inputs.version }}
       dry-run: ${{ inputs.dry_run }}
