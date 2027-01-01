@@ -3,6 +3,7 @@
 ## 0.52.1 - Unreleased
 
 - Use less temporary memory when splitting Gmail backups into files, especially for messages with large attachments. ([#1451](https://github.com/openclaw/gogcli/pull/1451)) Thanks @vincentkoc.
+- Add actionable `gog auth keyring file` guidance when Linux Secret Service rejects creating or unlocking a keyring collection (`Object does not exist at path "/"`). ([#150](https://github.com/openclaw/gogcli/issues/150)) Thanks @mevalerio.
 
 ## 0.52.0 - 2026-12-24
 

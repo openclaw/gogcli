@@ -19,7 +19,7 @@ func (s *KeyringStore) SetSecret(key string, value []byte) error {
 	if err := s.withWriteLock(func() error {
 		return verifiedSet(s.ring, key, value, "secret")
 	}); err != nil {
-		return wrapKeychainError(fmt.Errorf("store secret: %w", err))
+		return wrapKeychainWriteError(fmt.Errorf("store secret: %w", err))
 	}
 
 	return nil

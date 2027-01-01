@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"runtime"
 	"strings"
 	"time"
 
@@ -128,7 +129,6 @@ func allowedBackends(info KeyringBackendInfo) ([]keyring.BackendType, error) {
 	}
 }
 
-// wrapKeychainError wraps keychain errors with helpful guidance on macOS.
 func wrapKeychainError(err error) error {
 	if err == nil {
 		return nil
@@ -139,6 +139,88 @@ func wrapKeychainError(err error) error {
 	}
 
 	return err
+}
+
+func wrapKeychainWriteError(err error) error {
+	return wrapKeychainWriteErrorForOS(err, runtime.GOOS)
+}
+
+func wrapKeychainWriteErrorForOS(err error, goos string) error {
+	err = wrapKeychainError(err)
+	if err == nil {
+		return nil
+	}
+
+	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
+		return fmt.Errorf("%w\n\n"+
+			"Linux Secret Service could not create or unlock the keyring collection.\n"+
+			"First, try unlocking your desktop keyring or allowing it to create the collection.\n"+
+			"Otherwise, switch to the encrypted file keyring (keeping the same --home/GOG_HOME):\n"+
+			"  gog [--home <dir>] auth keyring file\n"+
+			"(If GOG_KEYRING_BACKEND is set in your environment, it overrides the saved setting; use GOG_KEYRING_BACKEND=file. For headless runs, also set GOG_KEYRING_PASSWORD.)\n"+
+			"Note: switching backends applies to this home and does not move credentials stored in Secret Service; re-store any credentials needed in the file keyring before retrying.", err)
+	}
+
+	return err
+}
+
+func WrapOAuthClientSecretWriteError(err error, client string) error {
+	return wrapOAuthClientSecretWriteErrorForOS(err, client, runtime.GOOS)
+}
+
+func wrapOAuthClientSecretWriteErrorForOS(err error, client string, goos string) error {
+	if err == nil {
+		return nil
+	}
+
+	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
+		name := displayClientName(client)
+
+		return fmt.Errorf("%w\nThen store the credentials for client %q again (keeping any --home, --client %s, --domain, or --expand-env flags; if using `gog auth setup` after creating a project, omit `--create-project`).", err, name, name)
+	}
+
+	return err
+}
+
+func wrapKeychainOAuthTokenWriteError(err error, client string) error {
+	return wrapKeychainOAuthTokenWriteErrorForOS(err, client, runtime.GOOS)
+}
+
+func wrapKeychainOAuthTokenWriteErrorForOS(err error, client string, goos string) error {
+	err = wrapKeychainWriteErrorForOS(err, goos)
+	if err == nil {
+		return nil
+	}
+
+	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
+		name := displayClientName(client)
+
+		return fmt.Errorf("%w\nFor OAuth client %q, if you switched to the file keyring and need its client secret there, re-store it with:\n  %s\nthen retry (for `auth add --remote`, restart from `--step 1` with a fresh redirect URL).", err, name, oauthCredentialsSetCommand(name))
+	}
+
+	return err
+}
+
+func displayClientName(client string) string {
+	trimmed := strings.TrimSpace(client)
+	if trimmed == "" {
+		return config.DefaultClientName
+	}
+
+	return trimmed
+}
+
+func oauthCredentialsSetCommand(client string) string {
+	return fmt.Sprintf("gog [--home <dir>] --client %s auth credentials set <path>", displayClientName(client))
+}
+
+func isSecretServiceCollectionError(errStr string) bool {
+	lower := strings.ToLower(errStr)
+
+	return strings.Contains(lower, "object does not exist at path \"/\"") ||
+		strings.Contains(lower, "object does not exist at path \u201c/\u201d") ||
+		strings.Contains(lower, "object does not exist at path '/'") ||
+		strings.Contains(lower, "no such secret collection")
 }
 
 func fileKeyringPasswordFuncFrom(password string, passwordSet bool, isTTY bool) keyring.PromptFunc {
