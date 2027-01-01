@@ -958,7 +958,7 @@ func TestWrapKeychainWriteErrorForOS_LinuxSecretService(t *testing.T) {
 
 		msg := wrapped.Error()
 		for _, want := range []string{
-			"unlock your desktop keyring",
+			"try unlocking your desktop keyring",
 			"gog [--home <dir>] auth keyring file",
 			"--home/GOG_HOME",
 			"GOG_KEYRING_BACKEND=file",
@@ -967,6 +967,10 @@ func TestWrapKeychainWriteErrorForOS_LinuxSecretService(t *testing.T) {
 			if !strings.Contains(msg, want) {
 				t.Fatalf("expected %q in wrapped error, got: %v", want, msg)
 			}
+		}
+
+		if strings.Contains(msg, "if you already store credentials there") {
+			t.Fatalf("desktop keyring unlock hint should apply to first-time users too, got: %v", msg)
 		}
 
 		if strings.Contains(msg, "auth credentials set") {
@@ -991,8 +995,14 @@ func TestWrapOAuthWriteErrorsForOS_ResolvedClient(t *testing.T) {
 		t.Fatalf("expected errors.Is match, got: %v", workTokenErr)
 	}
 
-	if !strings.Contains(workTokenErr.Error(), "gog [--home <dir>] --client work auth credentials set <path>") || !strings.Contains(workTokenErr.Error(), "retry your original command") {
-		t.Fatalf("expected resolved --client work restore command and generic retry, got: %v", workTokenErr)
+	for _, want := range []string{
+		"need its client secret there",
+		"gog [--home <dir>] --client work auth credentials set <path>",
+		"restart from `--step 1` with a fresh redirect URL",
+	} {
+		if !strings.Contains(workTokenErr.Error(), want) {
+			t.Fatalf("expected %q in token write error, got: %v", want, workTokenErr)
+		}
 	}
 
 	if strings.Contains(workTokenErr.Error(), "retry authorization") {
@@ -1008,8 +1018,9 @@ func TestWrapOAuthWriteErrorsForOS_ResolvedClient(t *testing.T) {
 	if !errors.Is(workSecretErr, errTestSecretServiceCurly) ||
 		!strings.Contains(workSecretErr.Error(), "--client work") ||
 		!strings.Contains(workSecretErr.Error(), "--domain") ||
-		!strings.Contains(workSecretErr.Error(), "--expand-env") {
-		t.Fatalf("expected original credentials command retry hint with flags, got: %v", workSecretErr)
+		!strings.Contains(workSecretErr.Error(), "--expand-env") ||
+		!strings.Contains(workSecretErr.Error(), "omit `--create-project`") {
+		t.Fatalf("expected original credentials command retry hint with flags and setup guidance, got: %v", workSecretErr)
 	}
 
 	defaultSecretErr := wrapOAuthClientSecretWriteErrorForOS(errTestSecretServiceCurly, config.DefaultClientName, goosLinux)

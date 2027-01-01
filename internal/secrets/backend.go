@@ -154,7 +154,7 @@ func wrapKeychainWriteErrorForOS(err error, goos string) error {
 	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
 		return fmt.Errorf("%w\n\n"+
 			"Linux Secret Service could not create or unlock the keyring collection.\n"+
-			"First, unlock your desktop keyring (or allow creating the collection) if you already store credentials there.\n"+
+			"First, try unlocking your desktop keyring or allowing it to create the collection.\n"+
 			"Otherwise, switch to the encrypted file keyring (keeping the same --home/GOG_HOME):\n"+
 			"  gog [--home <dir>] auth keyring file\n"+
 			"(If GOG_KEYRING_BACKEND is set in your environment, it overrides the saved setting; use GOG_KEYRING_BACKEND=file. For headless runs, also set GOG_KEYRING_PASSWORD.)\n"+
@@ -174,7 +174,9 @@ func wrapOAuthClientSecretWriteErrorForOS(err error, client string, goos string)
 	}
 
 	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
-		return fmt.Errorf("%w\nThen re-run your original credentials command (keeping any flags such as --home, --client %s, --domain, or --expand-env).", err, displayClientName(client))
+		name := displayClientName(client)
+
+		return fmt.Errorf("%w\nThen store the credentials for client %q again (keeping any --home, --client %s, --domain, or --expand-env flags; if using `gog auth setup` after creating a project, omit `--create-project`).", err, name, name)
 	}
 
 	return err
@@ -193,7 +195,7 @@ func wrapKeychainOAuthTokenWriteErrorForOS(err error, client string, goos string
 	if goos == goosLinux && isSecretServiceCollectionError(err.Error()) {
 		name := displayClientName(client)
 
-		return fmt.Errorf("%w\nFor OAuth client %q, if you switched to the file keyring, re-store its credentials with:\n  %s\nthen retry your original command.", err, name, oauthCredentialsSetCommand(name))
+		return fmt.Errorf("%w\nFor OAuth client %q, if you switched to the file keyring and need its client secret there, re-store it with:\n  %s\nthen retry (for `auth add --remote`, restart from `--step 1` with a fresh redirect URL).", err, name, oauthCredentialsSetCommand(name))
 	}
 
 	return err
